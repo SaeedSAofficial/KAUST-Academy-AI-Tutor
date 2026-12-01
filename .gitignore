@@ -3,3 +3,6 @@ official/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Personal study progress (Masar). Remove this line only if your fork is private.
+progress/
