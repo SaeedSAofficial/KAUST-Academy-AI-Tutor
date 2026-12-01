@@ -1,0 +1,773 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/13_Mixture_of_Experts.pdf
+% Flattened from LaTeX/Natural_Language_Processing/13_Mixture_of_Experts.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Mixture of Experts Models]{Mixture of Experts Models}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/lrm+moe/cover ----
+\begin{frame}[plain]
+    \centering
+    \vspace{2.5cm}
+    {\Huge \textbf{Mixture of Experts Models}}\\[1.5ex]
+    {\large Scaling capacity without scaling compute}
+\end{frame}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/lrm+moe/motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \item \textbf{Why study Mixture of Experts?}
+        \begin{itemize}
+            \item Scaling dense LLMs is costly: every parameter participates in every forward pass, so capacity and compute grow together.
+            \item \textbf{MoE models} break that link: massive total capacity with far lower computation per token, because only a few experts activate per input.
+            \item Many frontier systems are MoE models (e.g.\ DeepSeek-V3/R1 with 671B total but 37B active parameters; Mixtral; Switch Transformer).
+        \end{itemize}
+        \item \textbf{Example:}
+        \begin{itemize}
+            \item \textit{A dense 671B model would be prohibitively expensive to serve; DeepSeek-R1 routes each token through a small subset of experts, giving 671B-scale capacity at roughly the inference cost of a 37B model.}
+        \end{itemize}
+        \item Large Reasoning Models build directly on these architectures: several leading reasoning systems are trained and served as MoE models.
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm+moe/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \vspace{0.5em}
+    \begin{itemize}
+        \item Explain the core idea of Mixture-of-Experts (MoE) architectures and why they decouple model capacity from per-token compute.
+        \item Contrast sparse and dense models and reason about their trade-offs.
+        \item Describe gating mechanisms, top-$k$ routing, and noisy gating.
+        \item Explain load balancing, the auxiliary loss, and expert-collapse failure modes.
+        \item Identify how MoE layers integrate into Transformers (Switch Transformer, GShard, Mixtral, DeepSeek) and how expert parallelism distributes them.
+        \item Assess the benefits and limitations of MoE models in practice.
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm+moe/mixture_of_experts_models ----
+\section{What is a Mixture of Experts (MoE)?}
+\begin{frame}[allowframebreaks]{}
+    \LARGE What is a Mixture of Experts (MoE)?
+\framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{images/lrm+moe/dense_vs_sparse_transformer_fedus_fig1.png}
+        \caption*{\scriptsize A dense model sends every token through the same FFN; a sparse expert model routes each token to a subset of the expert FFNs. Source: \href{https://arxiv.org/abs/2209.01667}{Fedus, Dean \& Zoph (2022)}, Fig.~1.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is a Mixture of Experts (MoE)?}
+    \begin{itemize}
+        \item \textbf{Definition}
+        \begin{itemize}
+            \item It combines multiple specialized models, called experts.
+            \item Each expert focuses on a specific subset of data or task.
+            \item This specialization enables efficient and effective learning.
+        \end{itemize}
+        \item \textbf{How does it work?}
+        \begin{itemize}
+            \item MoE uses a gating mechanism.
+            \item The gate selects which expert(s) to use for a given input.
+            \item The model adapts its behavior dynamically based on the input.
+            \item It draws on the strengths of different experts.
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+
+    \begin{itemize}
+        \item \textbf{Why is it important?}
+        \begin{itemize}
+            \item MoE models handle large-scale problems efficiently.
+            \item They distribute workload across multiple experts.
+            \item Combining expertise of different models improves performance on complex tasks.
+        \end{itemize}
+        \item \textbf{Challenges}
+        \begin{itemize}
+            \item Training MoE models is computationally expensive.
+            \item Multiple experts need to be trained.
+            \item Designing effective gating mechanisms is difficult.
+            \item Ensuring balanced expert utilization is challenging.
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Examples of Mixture of Experts Models}
+    \begin{itemize}
+        \item \textbf{Switch Transformer}
+        \begin{itemize}
+            \item Uses a gating mechanism to select one or a few experts per input.
+            \item Activates only a small subset of experts at a time.
+            \item Enables large-scale models without excessive computational costs.
+            \item \textit{Example:}
+            \begin{itemize}
+                \item Handles language modeling and translation.
+                \item Uses specialized experts for different aspects of the task.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.84\textheight,keepaspectratio]{images/lrm+moe/switch-transformer.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://arxiv.org/pdf/2101.03961}{Fedus et al. (2021)}}
+        \end{figure}
+    \framebreak
+        \item \textbf{GShard}
+        \begin{itemize}
+            \item Scales up the number of experts for very large datasets and models.
+            \item Distributes computation across multiple devices.
+            \item Enables efficient training of large models.
+            \item \textit{Example:}
+            \begin{itemize}
+                \item Trained a 600B-parameter MoE Transformer for machine translation from 100 languages into English.
+                \item Utilizes many experts to process different data parts.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/gshard-compare.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}\scriptsize GShard's SPMD (single program, multiple data) partitioner splits a single operator across devices, so compilation cost stays independent of how many devices are used. Source: \href{https://arxiv.org/pdf/2006.16668}{Lepikhin et al. (2020)}, Fig.~2.}
+        \end{figure}
+    \framebreak
+        \item \textbf{MoE in BERT}
+        \begin{itemize}
+            \item BERT can be extended with MoE layers.
+            \item MoE layers enhance performance on specific tasks.
+            \item Allows BERT to dynamically select experts based on input.
+            \item Improves ability to handle diverse tasks.
+            \item \textit{Example:}
+            \begin{itemize}
+                \item MoE-enhanced BERT performs better on sentiment analysis and question answering.
+                \item Uses specialized experts for different input types.
+            \end{itemize}
+        \end{itemize}
+        \item \textbf{MicroBERT: Distilling MoE-Based Knowledge}
+        \begin{itemize}
+            \item Distills a full-size BERT teacher into a much smaller student.
+            \item The distillation signal is a sentence-level feature alignment loss guided by a Mixture-of-Experts layer.
+            \item A discriminator trained adversarially pushes the student's predictions towards the teacher's.
+            \item Targets resource-constrained environments.
+            \item \textit{Key Points:}
+            \begin{itemize}
+                \item Teacher: BERT; Student: MicroBERT. The MoE sits in the distillation path, not in the teacher backbone.
+                \item Reported to perform about 2.24\% better than TinyBERT on GLUE at a reduced model size.
+                \item Reduces inference time and memory usage.
+                \item Suitable for deployment on edge devices.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.84\textheight,keepaspectratio]{images/lrm+moe/micro-bert.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://www.mdpi.com/2076-3417/14/14/6171}{Zheng et al. (2024)}}
+        \end{figure}
+    \framebreak
+        \item \textbf{Other MoE Models}
+        \begin{itemize}
+            \item MoE variants of these families exist: the Switch Transformer is built on T5, and GLaM matches GPT-3 quality using an MoE architecture.
+            \item MoE enables dynamic expert selection based on input.
+            \item Improves learning efficiency and effectiveness.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/lrm+moe/sparse_vs_dense_models ----
+\section{Sparse vs. Dense Models: Trade-offs \& Motivations}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Sparse vs. Dense Models: \textbf{Trade-offs \& Motivations}
+\framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/lrm+moe/dense_sparse.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2308.10110}{Zhang et al. (2023)}}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Sparse vs. Dense Models: Trade-offs \& Motivations}
+    \begin{itemize}
+        \item \textbf{Dense Models:}
+        \begin{itemize}
+            \item Use a large number of parameters.
+            \item All parameters participate for every input.
+            \item Compute cost is predictable and uniform.
+            \item Training is straightforward: no routing or selection needed.
+            \item Require more computational resources.
+            \item \textbf{Examples:}
+            \begin{itemize}
+                \item Standard Transformer models (e.g., BERT, GPT).
+                \item Fully-connected neural networks.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \item \textbf{Sparse Mixture-of-Experts (MoE) Models:}
+        \begin{itemize}
+            \item Only a subset (top-$k$) of experts are activated per input.
+            \item Enables scaling to billions of parameters without increasing per-token compute.
+            \item Requires a routing mechanism to select experts.
+            \item Focus on specific features or patterns in the data.
+            \item Efficient for large datasets with sparse representations.
+            \item \textbf{Examples:}
+            \begin{itemize}
+                \item Switch Transformer (Google).
+                \item GLaM (Google).
+                \item M6-T (Alibaba).
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/dense_sparse_flops.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://apxml.com/courses/mixture-of-experts/chapter-1-moe-foundations-sparse-models/dense-vs-sparse-activation}{Contrasting Dense vs. Sparse Activation}}
+        \end{figure}
+    \framebreak
+        \item \textbf{Trade-offs:}
+        \begin{itemize}
+            \item \textbf{Dense:} Simpler, stable, but limited by compute and memory.
+            \item \textbf{Sparse:} Higher capacity, efficient compute, but adds routing overhead.
+            \item Sparse models may face instability and load balancing issues.
+            \item Choice depends on scale, task complexity, and infrastructure.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/lrm+moe/gating_mechanism ----
+\section{Gating Mechanisms – How Experts Are Selected}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Gating Mechanisms – \textbf{How Experts Are Selected}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Gating Mechanisms – How Experts Are Selected}
+    \begin{itemize}
+        \item \textbf{Gating Mechanism:}
+        \begin{itemize}
+            \item A small neural network that decides which expert(s) to activate for a given input.
+            \item Uses a learned function to compute a score for each expert.
+            \item The scores are used to select the top-$k$ experts.
+        \end{itemize}
+    \framebreak
+        \item \textbf{How it works:}
+        \begin{itemize}
+            \item Input is passed through a gating network.
+            \item The gating network outputs a probability distribution over experts.
+            \item Only the experts with the highest probabilities are activated.
+            \item This allows the model to focus on relevant experts for each input.
+        \end{itemize}
+    \framebreak
+        \begin{itemize}
+            \item \textbf{MoE Formulation}
+            \begin{itemize}
+                \item Input token: $x$
+                \item Gating network $G$ calculates expert distribution.
+            \end{itemize}
+
+            \item \textbf{Gating Network Calculation}
+            \begin{itemize}
+                \item Linear transformation: $logits = W_g x$
+                \item Softmax activation: $P = \text{softmax}(logits)$
+                \item $W_g$: trainable weight matrix
+                \item $P$: probability vector for each expert
+            \end{itemize}
+        \framebreak
+            \item \textbf{Dense MoE Output}
+            \begin{itemize}
+                \item Output $y = \sum_{i=1}^N P_i E_i(x)$
+                \item Combines all experts with weights $P_i$.
+            \end{itemize}
+
+            \item \textbf{Sparse MoE Goal}
+            \begin{itemize}
+                \item Focus on computational efficiency.
+                \item Only activate a small subset of experts per token.
+                \item Requires a mechanism to select experts based on $P$.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{itemize}
+            \item \textbf{Prevalent Strategy}
+            \begin{itemize}
+                \item For sparse MoEs, selects a subset of experts.
+                \item Gating network chooses $k$ experts with highest probabilities.
+                \item Typically, $k$ is small (e.g., 1 or 2).
+            \end{itemize}
+        \framebreak
+            \item \textbf{Process Overview}
+            \begin{itemize}
+                \item \textbf{Compute Scores:} Calculate gating logits or probabilities ($P$).
+                \item \textbf{Select Top-k:} Identify indices $I = \{i_1, i_2, \dots, i_k\}$ for top $k$ values in $P$.
+                \item \textbf{Re-normalize Scores (Optional):} take $P_{sel}$, the sub-vector of $P$ for selected indices $I$, and re-normalize:
+                \[ P_j' = \frac{\exp(\text{logits}_{i_j})}{\sum_{l=1}^k \exp(\text{logits}_{i_l})} \quad \text{for } j=1 \dots k \]
+                \item \textbf{Compute Weighted Output:} $y = \sum_{j=1}^k P_j' E_{i_j}(x)$, using the (re-normalized) probabilities as weights.
+            \end{itemize}
+        \framebreak
+            \item \textbf{Choice of $\boldsymbol{k}$}
+            \begin{itemize}
+                \item $k=1$: Token routed to a single expert; maximizes sparsity but limits knowledge combination.
+                \item $k=2$: Token uses two experts; balances sparsity and representational capacity at double the computational cost of $k=1$.
+                \item $\boldsymbol{k}$ is a key hyperparameter affecting performance and cost.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/gating-network.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://apxml.com/courses/mixture-of-experts/chapter-2-advanced-moe-architectures/designing-gating-networks}{Designing Effective Gating Networks}}
+        \end{figure}
+    \end{itemize}
+    \framebreak
+        \begin{itemize}
+            \item \textbf{Noisy Top-$k$ Gating (Shazeer et al., 2017)}
+            \begin{itemize}
+                \item Adds learned noise to the gating scores before the top-$k$ cut is taken:
+                \[
+                    H(x)_i = (x W_g)_i + \varepsilon_i \cdot \mathrm{Softplus}\big((x W_{\text{noise}})_i\big),
+                    \qquad \varepsilon_i \sim \mathcal{N}(0,1)
+                \]
+                \[
+                    G(x) = \mathrm{softmax}\big(\mathrm{KeepTopK}(H(x), k)\big),
+                \]
+                \[
+                    \mathrm{KeepTopK}(v,k)_i =
+                    \begin{cases}
+                        v_i, & v_i \text{ among the } k \text{ largest} \\
+                        -\infty, & \text{otherwise}
+                    \end{cases}
+                \]
+                \item Both $W_g$ and $W_{\text{noise}}$ are trained, so the model learns how much noise each expert's score should carry.
+                \item Sending the discarded scores to $-\infty$ makes their softmax weights exactly zero, which is what turns a dense gate into a sparse one.
+                \item The noise exists for load balancing: an expert that starts slightly behind would otherwise never be selected, never train, and stay behind. Noise lets tokens that narrowly missed the cut reach it often enough to break that loop.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \begin{itemize}
+            \item \textbf{Load-Balanced + Entropy-Regularized Gating}
+            \begin{itemize}
+                \item Ensures efficient and equal expert utilization.
+                \item Prevents overloaded or underutilized experts.
+                \item \textbf{Load-Balanced:}
+                \begin{itemize}
+                    \item Penalty in loss encourages even token distribution.
+                    \item Avoids ``expert collapse.''
+                \end{itemize}
+                \item \textbf{Entropy-Regularized:}
+                \begin{itemize}
+                    \item Promotes diverse expert selection.
+                    \item Nudges model to use full range of experts.
+                \end{itemize}
+            \end{itemize}
+        \framebreak
+            \item \textbf{Examples in Practice}
+            \begin{itemize}
+                \item \textbf{Example 1: Switch Transformer Gating}
+                \begin{itemize}
+                    \item Primarily uses \textbf{Top-1 routing}.
+                    \item Incorporates \textbf{load balancing penalty}.
+                    \item Ensures experts are actively learning and distributed.
+                \end{itemize}
+                \item \textbf{Example 2: LLaMA-MoE}
+                \begin{itemize}
+                    \item Employs \textbf{Top-2 gating}.
+                    \item \textbf{Avoids token dropout}.
+                    \item Aims for smoother and consistent performance.
+                \end{itemize}
+            \end{itemize}
+        \end{itemize}
+\end{frame}% ---- sections/lrm+moe/routing_in_moe ----
+\section{Routing in MoE}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Routing in MoE
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Routing in MoE}
+    \begin{itemize}
+        \item \textbf{Key Concepts:}
+        \begin{itemize}
+            \item Assign tokens to experts per layer.
+            \item Routing can be token-level or batch-level.
+            \item Penalize overused experts (using load balancing loss).
+            \item Efficient hardware utilization is key.
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/routing-top-k.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://arxiv.org/abs/2403.07652}{Huang et al. (2024)}}
+        \end{figure}
+    \framebreak
+        \item \textbf{Example 1: DeepSpeed-MoE}
+        \begin{itemize}
+            \item Optimizes distributed routing and communication.
+            \item Achieves linear scaling to hundreds of experts.
+            \item Focuses on efficient data movement across devices.
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/deepspeed-moe-1.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://arxiv.org/abs/2201.05596}{DeepSpeed-MoE, Rajbhandari et al. (2022)}}
+        \end{figure}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/deepspeed-moe-2.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://arxiv.org/abs/2201.05596}{DeepSpeed-MoE, Rajbhandari et al. (2022)}}
+        \end{figure}
+    \framebreak
+        \item \textbf{Example 2: Tutel by Microsoft}
+        \begin{itemize}
+            \item Uses custom \textbf{CUDA kernels}.
+            \item For highly efficient token routing in MoE.
+            \item Reduces overhead and speeds up computation on GPUs.
+        \end{itemize}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/tutel.png}
+
+            {\usebeamerfont{caption}\usebeamercolor[fg]{caption}Source: \href{https://www.microsoft.com/en-us/research/blog/tutel-an-efficient-mixture-of-experts-implementation-for-large-dnn-model-training/}{Tutel (2021)}}
+        \end{figure}
+    \end{itemize}
+\end{frame}% ---- sections/lrm+moe/advanced_moe ----
+\section{MoE at Scale}
+\begin{frame}{}
+    \LARGE \textbf{MoE at Scale: Load Balancing, Switch Transformers, and Parallelism}
+\end{frame}
+
+\begin{frame}{Notable MoE Papers}
+    \begin{itemize}
+        \item Switch Transformer (Fedus et al., 2021): Efficient routing and scaling.
+        \item GShard (Lepikhin et al., 2020): Large-scale MoE for multilingual translation.
+        \item M6, GLaM, and recent GPT-MoE variants: Further advances in scaling and performance.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Load Balancing in MoEs}
+    \textbf{Problem:} Without intervention, the gating network tends to route most tokens to a few experts, leading to inefficient training and poor expert utilization.
+
+    \begin{itemize}
+        \item \textbf{Expert Overload:} Popular experts receive more tokens, train faster, and become even more favored.
+        \item \textbf{Underutilization:} Other experts receive few or no tokens, limiting their contribution.
+    \end{itemize}
+
+    \textbf{Solution:} Introduce an auxiliary loss to encourage balanced token distribution across experts.
+
+    \begin{itemize}
+        \item \textbf{Auxiliary Loss:} Penalizes uneven assignment of tokens, pushing the gating network to distribute tokens more uniformly.
+        \item \textbf{Expert Capacity:} Each expert is assigned a maximum number of tokens it can process (capacity). Excess tokens are dropped or rerouted.
+        \item \textbf{Implementation:} In transformer-based MoEs, this is often controlled via an \texttt{aux\_loss} parameter.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Auxiliary Loss (Switch Transformer, Eq.~4):} for a batch $\mathcal{B}$ of $T$ tokens routed over $N$ experts,
+    \[
+        L_{\text{aux}} = \alpha \cdot N \cdot \sum_{i=1}^{N} f_i P_i,
+        \qquad
+        f_i = \frac{1}{T}\sum_{x \in \mathcal{B}} \mathbf{1}\{\arg\max p(x) = i\},
+        \qquad
+        P_i = \frac{1}{T}\sum_{x \in \mathcal{B}} p_i(x)
+    \]
+
+    \begin{itemize}
+        \item $f_i$ is the fraction of tokens \emph{dispatched} to expert $i$; $P_i$ is the fraction of router \emph{probability} given to expert $i$; $p_i(x)$ is the router's softmax score.
+        \item $f_i$ comes from an $\arg\max$, so it carries no gradient. The router learns through $P_i$, which is differentiable: the loss pushes probability mass away from experts that are already receiving many tokens.
+        \item The dot product $\sum_i f_i P_i$ is minimised when both vectors are uniform, which is exactly an even split of tokens across experts.
+        \item The factor $N$ keeps the loss on the same scale as the number of experts changes; Fedus et al.\ use $\alpha = 10^{-2}$.
+    \end{itemize}
+
+\framebreak
+
+    \textbf{Benefits:}
+    \begin{itemize}
+        \item Ensures all experts are trained and utilized.
+        \item Improves model efficiency and generalization.
+        \item Prevents bottlenecks and overload in popular experts.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{MoEs and Transformers}
+    \textbf{Transformers and Scaling:} Transformers demonstrate that increasing the number of parameters improves performance. Google’s GShard project explored scaling transformers beyond 600 billion parameters using MoE layers.
+
+    \begin{itemize}
+        \item \textbf{GShard Approach:} Replaces every other feed-forward (FFN) layer with an MoE layer using top-2 gating in both encoder and decoder.
+        \item \textbf{Distributed Training:} MoE layers are shared across devices, while other layers are replicated, enabling efficient large-scale computation.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/lrm+moe/gshard.png}
+        \caption*{\scriptsize Source: \href{https://arxiv.org/pdf/2006.16668}{Lepikhin et al. (2020)}, Fig.~3.}
+    \end{figure}
+
+\framebreak
+
+    \textbf{Load Balancing and Efficiency:}
+    \begin{itemize}
+        \item \textbf{Random Routing:} In top-2 gating, the top expert is always selected, while the second expert is chosen probabilistically based on its gating weight.
+        \item \textbf{Expert Capacity:} Each expert has a maximum token capacity. Overflow tokens are either sent via residual connections or dropped, ensuring static tensor shapes and balanced computation.
+    \end{itemize}
+
+    \textbf{Why Expert Capacity?}
+    \begin{itemize}
+        \item Tensor shapes must be fixed at compile time, but token distribution to experts is dynamic. Capacity factors ensure compatibility and efficiency.
+    \end{itemize}
+
+\framebreak
+
+    \textbf{Inference Efficiency:}
+    \begin{itemize}
+        \item During inference, only a subset of experts is activated per input.
+        \item Shared computations (e.g., self-attention) are applied to all tokens, so the effective compute is much lower than the total parameter count.
+        \item Example: Mixtral 8x7B has about 47B total parameters but activates only about 13B per token with top-2 gating, so its inference compute is close to that of a 13B dense model.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Switch Transformers}
+    \textbf{Switch Transformers:} Address training and fine-tuning instabilities in MoEs by simplifying routing and improving efficiency. The authors released a 1.6T parameter MoE model with 2048 experts on Hugging Face, achieving a 4x pre-train speed-up over T5-XXL.
+
+    \begin{itemize}
+        \item \textbf{Switch Transformer Layer:} Replaces FFN layers with MoE layers, but routes each token to a single expert (single-expert strategy), reducing router computation and communication costs while preserving quality.
+        \item \textbf{Expert Capacity:} Defined as
+        \[
+            \text{Expert Capacity} = \left(\frac{\text{tokens per batch}}{\text{number of experts}}\right) \times \text{capacity factor}
+        \]
+        \item Low capacity factors (1--1.25) are effective, balancing efficiency and communication overhead.
+        \item \textbf{Load Balancing Loss:} Simplified auxiliary loss encourages uniform routing and is weighted by a hyperparameter.
+        \item \textbf{Selective Precision:} Experts are trained in bfloat16, while routing uses full precision to avoid instability. This reduces communication and computation costs without degrading quality.
+    \end{itemize}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/lrm+moe/switch_token_routing_capacity.png}
+        \caption*{\scriptsize Each expert processes a fixed batch of (tokens per batch / experts) $\times$ capacity factor. At a capacity factor of 1.0 an overloaded expert overflows and the extra token is dropped (dashed red); at 1.5 nothing is dropped, at the cost of padded empty slots (white). Source: \href{https://arxiv.org/pdf/2101.03961}{Fedus et al. (2021)}, Fig.~3.}
+    \end{figure}
+
+\framebreak
+
+    \textbf{Architecture:}
+    \begin{itemize}
+        \item Encoder-decoder setup, similar to T5 but with MoE layers.
+        \item Fine-tuning and summarization tasks are supported.
+    \end{itemize}
+
+    \textbf{GLaM and Scaling:}
+    \begin{itemize}
+        \item GLaM explores scaling MoEs further, matching GPT-3 quality with 1/3 the energy.
+        \item Uses decoder-only models, top-2 routing, and larger capacity factors.
+        \item Capacity factor can be adjusted during training and inference to control compute and efficiency.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{DeepSeekMoE: Fine-Grained and Shared Experts}
+    \textbf{Design:} DeepSeek-V3 has 671B total parameters and activates 37B of them per token; DeepSeek-R1 is trained from it and inherits the same architecture. Every feed-forward layer except the first three is an MoE layer holding 1 shared expert and 256 routed experts, of which 8 are activated per token.
+
+    \begin{itemize}
+        \item \textbf{Fine-grained segmentation:} each expert is made smaller and more of them are activated. Splitting $N$ experts into $mN$ smaller ones and activating $mk$ instead of $k$ leaves the active parameter count unchanged, but gives far more distinct combinations of experts, so each one can specialise more narrowly.
+        \item \textbf{Shared experts:} a small number of experts are always active for every token. They absorb the knowledge every token needs, which keeps that knowledge from being duplicated inside every routed expert.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Parallelism in MoE}
+    \textbf{Parallelism Overview:}
+    \begin{itemize}
+        \item \textbf{Data Parallelism:} Replicates model weights across all cores; data is partitioned so each core processes a different batch.
+        \item \textbf{Model Parallelism:} Splits the model across cores; each core holds a part of the model, and data is replicated.
+        \item \textbf{Model and Data Parallelism:} Both model and data are partitioned; different cores process different batches and hold different model segments.
+        \item \textbf{Expert Parallelism:} Experts are distributed across workers. Each worker processes a different batch, and MoE layers route tokens to the appropriate expert on each worker.
+    \end{itemize}
+
+    \textbf{Expert Parallelism Details:}
+    \begin{itemize}
+        \item For non-MoE layers, expert parallelism acts like data parallelism.
+        \item For MoE layers, tokens are dynamically routed to the worker hosting the selected expert.
+        \item Enables scaling to large numbers of experts and efficient distributed training.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.6\textheight,width=1\textwidth,keepaspectratio]{images/recent-advance/moe-parallelism.png}
+        \caption*{\scriptsize Each $4\times4$ grid is 16 cores; the top row shows how model weights are split across them and the bottom row how the batch of tokens is split. Source: \href{https://arxiv.org/pdf/2101.03961}{Fedus et al. (2021)}, Fig.~9.}
+    \end{figure}
+\end{frame}
+
+% ---- sections/lrm+moe/benefits_of_moe ----
+\section{Benefits of MoE}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Benefits of MoE
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Benefits of MoE}
+    \begin{itemize}
+        \item \textbf{Scalability:}
+        \begin{itemize}
+            \item Can scale to billions of parameters.
+            \item Only a small subset of experts is activated for each input.
+            \item Allows for larger models without proportional increases in compute.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Efficient Computation:}
+        \begin{itemize}
+            \item Activates only a small fraction of the total parameters per token: roughly $k$ out of $N$ experts, so the fraction shrinks as $N$ grows at fixed $k$.
+            \item Mixtral 8x7B activates about 13B of 47B parameters ($\sim$28\%); DeepSeek-V3 activates 37B of 671B ($\sim$5.5\%).
+            \item Reduces computational cost per token.
+            \item Sparse activation means fewer parameters are active at any time.
+            \item Enables training on larger datasets with limited resources.
+            \item Leads to lower latency and inference cost.
+            \item Allows for models with vastly more parameters.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Flexibility:}
+        \begin{itemize}
+            \item Different experts can specialize in different tasks or data distributions.
+            \item Allows for more nuanced model behavior and adaptability.
+            \item Can be tailored to specific applications or domains.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Specialization:}
+        \begin{itemize}
+            \item Experts can focus on specific domains (e.g., math, code, biology, logic).
+            \item Improves accuracy and performance in specialized tasks.
+        \end{itemize}
+        \item \textbf{Example 1: MoE with Domain Experts}
+        \begin{itemize}
+            \item A math expert becomes active only on arithmetic inputs.
+            \item Improves accuracy specifically for math problems.
+            \item Outperforms generalist models on these tasks.
+        \end{itemize}
+        \item \textbf{Example 2: MoRE (Mixture-of-Reasoning-Experts)}
+        \begin{itemize}
+            \item Specialises one backbone model into four reasoning experts by prompting: factual, multihop, mathematical, and commonsense.
+            \item Every expert answers every question and a trained selector picks the best answer, so this buys generality and interpretability rather than the compute saving a routed MoE gives.
+            \item Agreement between experts also tells the system when to abstain.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Performance:}
+        \begin{itemize}
+            \item Often achieves state-of-the-art results on various benchmarks.
+            \item Combines the strengths of multiple models without the overhead of training them separately.
+            \item Can outperform dense models with fewer active parameters.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/lrm+moe/limitations ----
+\section{Limitations of MoE Models}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Limitations of MoE Models
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Limitations of MoE Models}
+    \begin{itemize}
+        \item \textbf{Training instability:} Some experts may be underused, leading to ``expert collapse.''
+        \item This is often addressed with load balancing.
+        \item \textbf{Hard to debug:} Expert specialization may not always align with human-interpretable domains.
+        \item Makes understanding model behavior challenging.
+        \item \textbf{Distributed training cost:} Load balancing across GPUs adds significant engineering overhead.
+        \item Requires complex distributed systems.
+    \framebreak
+        \item \textbf{Example 1: GShard training instability}
+        \begin{itemize}
+            \item Some experts never activate after several epochs of training.
+            \item Requires manual intervention or advanced balancing techniques.
+        \end{itemize}
+        \item \textbf{Example 2: Switch Transformer}
+        \begin{itemize}
+            \item Needed custom gradient balancing.
+            \item To prevent expert overload or dropout during training.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm+moe/references ----
+\section{References \& Further Reading}
+\begin{frame}[allowframebreaks]{}
+    \LARGE References \& Further Reading
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References \& Further Reading}
+\begin{itemize}
+
+\item DeepSeek-AI et al. (2025). \emph{DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning}. \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}.
+
+\item Financial Times. (2025). \emph{Transcript: The story behind DeepSeek's breakthrough}. \href{https://www.ft.com/content/d23a01d8-4256-4142-a52c-a393ed6df1bc}{ft.com}.
+
+\item Shazeer, N., Mirhoseini, A., Maziarz, K., Davis, A., Le, Q., Hinton, G., \& Dean, J. (2017). \emph{Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer}. \href{https://arxiv.org/abs/1701.06538}{arXiv:1701.06538}.
+
+\item Lepikhin, D., Lee, H., Xu, Y., Chen, D., Firat, O., Huang, Y., Krikun, M., Shazeer, N., \& Chen, Z. (2020). \emph{GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding}. \href{https://arxiv.org/abs/2006.16668}{arXiv:2006.16668}.
+
+\item Fedus, W., Zoph, B., \& Shazeer, N. (2021). \emph{Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity}. \href{https://arxiv.org/abs/2101.03961}{arXiv:2101.03961}. JMLR 23(120), 2022.
+
+\item Du, N., Huang, Y., Dai, A. M., et al. (2021). \emph{GLaM: Efficient Scaling of Language Models with Mixture-of-Experts}. \href{https://arxiv.org/abs/2112.06905}{arXiv:2112.06905}. ICML 2022.
+
+\item Fedus, W., Dean, J., \& Zoph, B. (2022). \emph{A Review of Sparse Expert Models in Deep Learning}. \href{https://arxiv.org/abs/2209.01667}{arXiv:2209.01667}.
+
+\item Rajbhandari, S., Li, C., Yao, Z., et al. (2022). \emph{DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training to Power Next-Generation AI Scale}. \href{https://arxiv.org/abs/2201.05596}{arXiv:2201.05596}. ICML 2022.
+
+\item Cui, W., Xiong, Y., Cheng, P., \& Salas, R. (2021). \emph{Tutel: An Efficient Mixture-of-Experts Implementation for Large DNN Model Training}. Microsoft Research Blog. \href{https://www.microsoft.com/en-us/research/blog/tutel-an-efficient-mixture-of-experts-implementation-for-large-dnn-model-training/}{microsoft.com}.
+
+\item Jiang, A. Q., Sablayrolles, A., Roux, A., et al. (2024). \emph{Mixtral of Experts}. \href{https://arxiv.org/abs/2401.04088}{arXiv:2401.04088}.
+
+\item Dai, D., Deng, C., Zhao, C., et al. (2024). \emph{DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models}. \href{https://arxiv.org/abs/2401.06066}{arXiv:2401.06066}.
+
+\item DeepSeek-AI et al. (2024). \emph{DeepSeek-V3 Technical Report}. \href{https://arxiv.org/abs/2412.19437}{arXiv:2412.19437}.
+
+\item Shen, S., Hou, L., Zhou, Y., Du, N., Longpre, S., Wei, J., Chung, H. W., Zoph, B., Fedus, W., Chen, X., et al. (2023). \emph{Mixture-of-Experts Meets Instruction Tuning: A Winning Combination for Large Language Models}. \href{https://arxiv.org/abs/2305.14705}{arXiv:2305.14705}.
+
+\item Zhang, Y., Cai, R., Chen, T., et al. (2023). \emph{Robust Mixture-of-Expert Training for Convolutional Neural Networks}. \href{https://arxiv.org/abs/2308.10110}{arXiv:2308.10110}. ICCV 2023.
+
+\item Huang, Q., An, Z., Zhuang, N., et al. (2024). \emph{Harder Tasks Need More Experts: Dynamic Routing in MoE Models}. \href{https://arxiv.org/abs/2403.07652}{arXiv:2403.07652}.
+
+\item Zheng, D., Li, J., Yang, Y., Wang, Y., \& Pang, P. C.-I. (2024). \emph{MicroBERT: Distilling MoE-Based Knowledge from BERT into a Lighter Model}. \emph{Applied Sciences}, 14(14), 6171. \href{https://www.mdpi.com/2076-3417/14/14/6171}{mdpi.com}.
+
+\item Kranen, K., \& Nguyen, V. (2024). \emph{Applying Mixture of Experts in LLM Architectures}. NVIDIA Technical Blog. \href{https://developer.nvidia.com/blog/applying-mixture-of-experts-in-llm-architectures/}{developer.nvidia.com}.
+
+\item Cai, W., Jiang, J., Wang, F., Tang, J., Kim, S., \& Huang, J. (2024). \emph{A Survey on Mixture of Experts in Large Language Models}. \href{https://arxiv.org/abs/2407.06204}{arXiv:2407.06204}.
+
+\item DataCamp. (2024). \emph{What Is Mixture of Experts (MoE)? How It Works, Use Cases \& More}. \href{https://www.datacamp.com/blog/mixture-of-experts-moe}{datacamp.com}.
+
+\item Si, C., et al. (2023). \emph{Getting MoRE out of Mixture of Language Model Reasoning Experts}. In \emph{Findings of EMNLP 2023}. \href{https://aclanthology.org/2023.findings-emnlp.552.pdf}{ACL Anthology}.
+\end{itemize}
+\end{frame}
+
+\end{document}

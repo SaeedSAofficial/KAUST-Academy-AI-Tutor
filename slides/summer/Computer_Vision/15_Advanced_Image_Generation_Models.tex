@@ -1,0 +1,644 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/15_Advanced_Image_Generation_Models.pdf
+% Flattened from LaTeX/Computer_Vision/15_Advanced_Image_Generation_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Advanced Image Generation Models]{Advanced Image Generation Models}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/adv-img-gen/toc ----
+\begin{frame}[allowframebreaks]{Table of Contents}
+\begin{enumerate}
+    \item Motivation
+    \item Learning Outcomes
+    \item Cascaded Diffusion Models
+    \item Score-Based Diffusion Models
+    \item PDE-Based Diffusion Models
+    \item Text-Conditioned Diffusion Models
+    \item CLIP-Guided Generation and Editing (VQ-GAN, StyleCLIP)
+    \item Limitations
+    \item References
+\end{enumerate}
+\end{frame}
+% ---- sections/adv-img-gen/motivation ----
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight,width=1\textwidth,keepaspectratio]{images/adv-img-gen/architecture.png}
+        \caption*{\scriptsize Rombach et al., ``High-Resolution Image Synthesis with Latent Diffusion Models,'' CVPR 2022, Fig.~3; reproduced in Jay Alammar, ``The Illustrated Stable Diffusion'', \url{https://jalammar.github.io/illustrated-stable-diffusion/}}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \item Earlier lectures covered why diffusion displaced GANs and how the core denoising recipe works; this lecture pushes beyond the base recipe.
+    \end{itemize}
+
+    \vspace{1em}
+    \textbf{Advanced Image Generation Models}
+
+    \begin{itemize}
+        \item \textit{Why it matters:}
+        \begin{itemize}
+            \item Diffusion models are reshaping creativity, art, and design.
+            \item From AI avatars to realistic landscapes, they have endless applications.
+            \item You'll gain insight into how these models work, and how to use them yourself.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/adv-img-gen/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+After this session, you will be able to:
+\begin{itemize}
+    \item Describe cascaded diffusion pipelines for high-resolution generation.
+    \item Summarize score-based diffusion models and their applications (DreamFusion, text-to-SVG, video adapters).
+    \item Explain how diffusion models can be used to solve PDEs (DiffusionPDE).
+    \item Utilize text-conditioned diffusion models for controlled image generation.
+    \item Explain CLIP-guided generation and editing with VQ-GAN and StyleCLIP.
+\end{itemize}
+\end{frame}
+% Scope: Stable Diffusion proper, classifier-free guidance and DreamBooth/LoRA
+% fine-tuning belong to the Stable Diffusion lecture, not here.
+% ---- sections/adv-img-gen/cascaded-diffusion ----
+\begin{frame}[allowframebreaks]{Cascaded Diffusion Models}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_102_1_img.png}
+        \caption*{\scriptsize Ho et al., ``Cascaded Diffusion Models for High Fidelity Image Generation,'' \textit{JMLR} 23(47), 2022, Fig.~1.}
+    \end{figure}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_102_2_img.png}
+        \caption*{Ho, Jonathan, Chitwan Saharia, William Chan, David J. Fleet, Mohammad Norouzi, and Tim Salimans. ``Cascaded Diffusion Models for High Fidelity Image Generation.'' \textit{Journal of Machine Learning Research} 23(47):1-33, 2022.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{itemize}
+        \item Train one base low-resolution model (class-conditional in CDM); the remaining models are super-resolution models conditioned on the previous stage's output.
+        \item Condition on the low-resolution image, perform bilinear or bicubic upsampling, and concatenate the result to the noised input.
+        \item Models can be trained independently.
+        \item Hyperparameters can be tuned specifically for each resolution.
+    \end{itemize}
+
+    \framebreak
+
+    Conditioning Augmentation: Augment the low-res input $z$
+    \begin{itemize}
+        \item Method 1: Blurring
+        \begin{itemize}
+            \item Apply a Gaussian blurring filter
+            \item Effective for models at 128, 256 resolution
+        \end{itemize}
+        \item Method 2: Non-truncated Conditioning Augmentation
+        \begin{itemize}
+            \item Train the super-resolution $p(x|z_0)$ model conditioned on samples from the prior $p(z_0)$ with added corruption from the forward process $q(z_s|z_0)$
+            \item $s$ (corruption / noise strength) is a hyperparameter
+            \item Effective for resolutions $< 128$
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=0.85\textheight,keepaspectratio]{images/adv-img-gen/slide_105_1_img.png}
+        \caption*{\scriptsize Ho et al., ``Cascaded Diffusion Models for High Fidelity Image Generation,'' \textit{JMLR} 23(47), 2022, Fig.~9(a,b).}
+    \end{figure}
+
+    \framebreak
+    Large improvements in using conditioning augmentation
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=0.65\textheight,keepaspectratio]{images/adv-img-gen/slide_106_1_img.png}
+        \caption*{\scriptsize Ho et al., ``Cascaded Diffusion Models for High Fidelity Image Generation,'' \textit{JMLR} 23(47), 2022, Table~2(b).}
+    \end{figure}
+    
+\end{frame}% ---- sections/adv-img-gen/score-based-diffusion ----
+\begin{frame}{}
+    \LARGE Advanced Diffusion Models: \textbf{Score-Based Diffusion Models}
+\end{frame}
+
+% ---- sections/adv-img-gen/score-based/dreamfusion ----
+\begin{frame}[allowframebreaks]{DreamFusion: Text-to-3D Generation}
+    \large How can you use a pretrained text-image model to generate 3D objects?
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.82\linewidth,height=0.55\textheight,keepaspectratio]{images/adv-img-gen/slide_151_1_img.png}
+        \caption*{Poole, Ben, Ajay Jain, Jonathan T. Barron, and Ben Mildenhall. ``DreamFusion: Text-to-3D using 2D Diffusion.'' \textit{International Conference on Learning Representations} (ICLR), 2023.}
+    \end{figure}
+
+    \framebreak
+    \large Start with a randomly initialized parameterized 3D representation (NeRF)
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_152_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion: Text-to-3D using 2D Diffusion,'' ICLR 2023, Fig.~3 (annotated).}
+    \end{figure}
+
+    \framebreak
+    \large Randomly sample camera angle and lighting
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_153_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion: Text-to-3D using 2D Diffusion,'' ICLR 2023, Fig.~3 (annotated).}
+    \end{figure}
+
+    \framebreak
+    \large Render the image $(64 \times 64)$
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_154_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion: Text-to-3D using 2D Diffusion,'' ICLR 2023, Fig.~3 (annotated).}
+    \end{figure}
+
+    \framebreak
+    \large Noise the image and feed it through the diffusion model to predict the noise
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_155_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion: Text-to-3D using 2D Diffusion,'' ICLR 2023, Fig.~3 (annotated).}
+    \end{figure}
+
+    \framebreak
+    \large Compute the Score Distillation Sampling (SDS) loss and backpropagate
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_156_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion: Text-to-3D using 2D Diffusion,'' ICLR 2023, Fig.~3 (annotated).}
+    \end{figure}
+
+    \framebreak
+
+    Intuitively, we want the NeRF parameters to produce images that minimize the diffusion loss
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.62\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_157_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion,'' ICLR 2023, Eq.~(1).}
+    \end{figure}\begin{figure}
+        \centering
+        \includegraphics[width=0.80\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_157_2_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion,'' ICLR 2023, Eq.~(2).}
+    \end{figure}
+    But the objective is generally brittle / expensive (backprop through the U-Net)
+
+    \framebreak
+    It works better to just remove the U-Net Jacobian
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.80\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_158_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion,'' ICLR 2023, Eq.~(2).}
+    \end{figure}\begin{figure}
+        \centering
+        \includegraphics[width=0.62\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_158_2_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion,'' ICLR 2023, Eq.~(3).}
+    \end{figure}
+    There is a theoretical motivation (see Appendix in \href{https://arxiv.org/abs/2209.14988}{paper})
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=0.80\textheight,keepaspectratio]{images/adv-img-gen/slide_159_1_img.png}
+    \caption*{\scriptsize Poole et al., ``DreamFusion: Text-to-3D using 2D Diffusion,'' ICLR 2023, Fig.~1.}
+    \end{figure}
+\end{frame}% ---- sections/adv-img-gen/score-based/text-to-svg ----
+\begin{frame}[allowframebreaks]{Text-to-SVG}
+    \begin{itemize}
+        \item Text-to-SVG generation is a novel application of diffusion models, enabling the creation of vector graphics from textual descriptions.
+        \item No SVG training data is used: SVG path parameters are optimized through a differentiable rasterizer (DiffVG), guided by a pretrained text-to-image diffusion model.
+        \item The model generates SVG paths, which are inherently vector-based and scalable without loss of quality.
+    \end{itemize}
+    \framebreak
+    
+    \begin{itemize}
+        \item Using SDS loss is not limited to text-to-3D.
+        \item SDS provides a general way to backpropagate and learn through any differentiable “rendering” pipeline.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.85\linewidth,height=0.40\textheight,keepaspectratio]{images/adv-img-gen/slide_160_1_img.png}
+        \caption*{Jain, Ajay, Amber Xie, and Pieter Abbeel. ``VectorFusion: Text-to-SVG by Abstracting Pixel-Based Diffusion Models.'' \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition} (CVPR), pp. 1911-1920, 2023.}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\linewidth,height=0.8\textheight,keepaspectratio]{images/adv-img-gen/slide_161_1_img.png}
+    \caption*{\scriptsize Jain, Xie and Abbeel, ``VectorFusion: Text-to-SVG by Abstracting Pixel-Based Diffusion Models,'' CVPR 2023, Fig.~2.}
+    \end{figure}
+\end{frame}% ---- sections/adv-img-gen/score-based/video-adapter ----
+\begin{frame}[allowframebreaks]{VideoAdapter}
+DDPMs as Energy-Based Models (EBMs)
+\begin{figure}
+    \centering
+    \includegraphics[width=0.35\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_162_1_img.png}
+    \caption*{\scriptsize Yang, Mengjiao, Yilun Du, Bo Dai, Dale Schuurmans, Joshua B. Tenenbaum, and Pieter Abbeel. ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, arXiv:2306.01872.}
+\end{figure}
+\vspace{1em}
+Since the denoising function ($\epsilon$) models the score, we have
+\begin{figure}
+    \centering
+    \includegraphics[width=0.4\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_162_2_img.png}
+\caption*{\scriptsize Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Sec.~2.}
+\end{figure}
+
+\framebreak
+Learn a distribution as a product of a pretrained (large) model and domain specific (small) model
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_163_1_img.png}
+\caption*{\scriptsize Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Eq.~(5).}
+\end{figure}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.85\linewidth,height=0.32\textheight,keepaspectratio]{images/adv-img-gen/slide_163_2_img.png}
+\caption*{\scriptsize Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Fig.~2.}
+\end{figure}
+
+\framebreak
+Under the product assumption, we can use the EBM interpretation to combine the scores of the diffusion models
+\vspace{1em}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_164_1_img.png}
+\caption*{\scriptsize After Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Sec.~2.}
+\end{figure}
+\vspace{1em}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_164_2_img.png}
+\caption*{\scriptsize After Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Sec.~2.}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_165_1_img.png}
+\caption*{\scriptsize Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Algorithm~1.}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_166_1_img.png}
+\caption*{\scriptsize Yang et al., ``Probabilistic Adaptation of Black-Box Text-to-Video Models'' (Video Adapter), ICLR 2024, Table~1.}
+\end{figure}
+
+\framebreak
+Can adapt to different domains (robot trajectories, ego-centric camera)
+\begin{columns}
+    \column{0.5\textwidth}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_167_1_img.png}
+        \caption*{\scriptsize Video Adapter sample, Bridge robot data (Yang et al., ICLR 2024). \href{https://drive.google.com/file/d/1l3UCX-6TzMOqymeQwu3aYdPopSxV64cr/view?usp=sharing}{Link: GIF}}
+    \end{figure}
+    \column{0.5\textwidth}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/adv-img-gen/slide_167_2_img.png}
+        \caption*{\scriptsize Video Adapter sample, Ego4D egocentric data (Yang et al., ICLR 2024). \href{https://drive.google.com/file/d/15EoGTelZTxyMg6kLnoQc2PmlkRn1OTB8/view?usp=sharing}{Link: GIF}}
+    \end{figure}
+\end{columns}
+\end{frame}% ---- sections/adv-img-gen/pde-based-diffusion ----
+\begin{frame}{}
+    \LARGE Advanced Diffusion Models: \textbf{PDE-based Diffusion Models}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{PDE-based Diffusion Models}
+    \begin{itemize}
+        \item Use diffusion models, originally built for image generation, to solve and analyze PDEs.
+        \item Learn complex PDE relationships by adding noise to solutions and reversing the process.
+        \item Effective for handling incomplete or uncertain data.
+        \item Valuable in scientific and engineering applications.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Core Idea}
+    \begin{itemize}
+        \item Diffusion models transform data into a simple distribution (e.g., Gaussian noise) via a forward process.
+        \item A reverse process is learned to reconstruct the original data from noise.
+        \item For PDEs, the model maps input or boundary conditions to PDE solutions, capturing the equation's dynamics.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Use Diffusion Models for PDEs?}
+    \begin{itemize}
+        \item \textbf{Generative Solutions:} Can produce multiple plausible PDE solutions, useful under uncertainty or incomplete information.
+        \item \textbf{Uncertainty Modeling:} Capture a distribution of possible solutions, not just a single answer.
+        \item \textbf{Partial Data Learning:} Train effectively on datasets with missing or incomplete data, suitable for real-world scenarios.
+        \item \textbf{Flexibility:} Adaptable to both forward (solving PDEs) and inverse (parameter estimation) problems.
+    \end{itemize}
+\end{frame}
+
+% ---- sections/adv-img-gen/pde-based/diffusion-pde ----
+\begin{frame}[allowframebreaks]{DiffusionPDE}
+    The diffusion equation is a fundamental PDE describing the distribution of a quantity (such as heat or particles) diffusing through a medium:
+    \begin{equation}
+        \frac{\partial u}{\partial t} = D \nabla^2 u
+    \end{equation}
+    where:
+    \begin{itemize}
+        \item $u = u(\mathbf{x}, t)$ is the quantity of interest (e.g., concentration, temperature)
+        \item $D$ is the diffusion coefficient
+        \item $\nabla^2$ is the Laplacian operator
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/diffusionpde-1.png}
+    \caption*{\scriptsize Huang et al., ``DiffusionPDE: Generative PDE-Solving Under Partial Observation,'' NeurIPS 2024, Fig.~1.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/diffusionpde-algo-1.png}
+    \caption*{\scriptsize Huang et al., ``DiffusionPDE: Generative PDE-Solving Under Partial Observation,'' NeurIPS 2024, Algorithm~1.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/diffusionpde-2.png}
+    \caption*{\scriptsize Huang et al., ``DiffusionPDE: Generative PDE-Solving Under Partial Observation,'' NeurIPS 2024, Fig.~2.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/diffusionpde-3.png}
+        \caption*{Huang, Jiahe, Guandao Yang, Zichen Wang, and Jeong Joon Park. ``DiffusionPDE: Generative PDE-Solving Under Partial Observation.'' \textit{Advances in Neural Information Processing Systems} (NeurIPS), 2024.}
+    \end{figure}
+\end{frame}
+% ---- sections/adv-img-gen/text-conditioning ----
+\begin{frame}{}
+    \LARGE Advanced Diffusion Models: \textbf{Text-Conditioned}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Text-Conditioned Diffusion Models}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/adv-img-gen/conditioning.png}
+        \caption*{\scriptsize Diagram after Rombach et al., ``High-Resolution Image Synthesis with Latent Diffusion Models,'' CVPR 2022, Fig.~3.}
+    \end{figure}
+    \framebreak
+\begin{itemize}
+    \item \textbf{Overview:} Text-conditioned diffusion models enable the generation of highly specific images from textual prompts, such as \emph{``a cat wearing sunglasses standing in Times Square''}. These models use a pretrained text encoder, such as CLIP or a transformer language model, to extract semantic representations from the input text.
+
+    \item \textbf{Text Conditioning:}
+    \begin{itemize}
+        \item The text encoder maps the prompt $y$ to an embedding $e_y = \mathrm{TextEncoder}(y)$.
+        \item This embedding is injected into the denoising U-Net via \textbf{cross-attention}: the general attention layer covered earlier, with the queries taken from the image feature map and the keys and values taken from $e_y$. Each spatial position therefore attends to the tokens of the prompt.
+        \item The details of where these layers sit inside the U-Net are covered later.
+    \end{itemize}
+
+    \item \textbf{The only change to the diffusion recipe:} everything from the base denoising recipe covered earlier carries over; the noise predictor simply takes the text embedding as an extra input, $\epsilon_\theta(x_t, t, e_y)$, in both the training objective and every denoising step.
+
+    \item \textbf{Effect of Conditioning:} By conditioning the denoising process on $e_y$, the model generates images that faithfully reflect the textual description. Cross-attention ensures that relevant parts of the text influence corresponding regions in the image, enabling complex and coherent scene synthesis.
+\end{itemize}
+\end{frame}
+
+% Scope: GLIDE / DALL-E 2 / Imagen showcases belong to the base diffusion and
+% Stable Diffusion lectures, so this section stays on the conditioning mechanism.
+% ---- sections/adv-img-gen/clip-guided-generation ----
+% VQ-GAN and StyleCLIP are taught only here, so this section carries their full setup.
+\section{CLIP-Guided Generation and Editing}
+\begin{frame}{}
+    \LARGE Advanced Image Generation: \\[1ex] \textbf{CLIP-Guided Generation and Editing}
+\end{frame}
+
+% ---- sections/adv-img-gen/vq-gan ----
+\subsection{VQ-GAN: Vector Quantized Generative Adversarial Network}
+\begin{frame}[allowframebreaks]{VQ-GAN}
+    \large VQ-GAN: Vector Quantized Generative Adversarial Network \\[1em]
+    \textbf{VQ-GAN} is a generative model that combines the strengths of vector quantization and GANs to generate high-quality images.
+
+    \begin{itemize}
+        \item \textbf{Vector Quantization:} Encodes images into discrete latent codes, allowing for efficient representation and generation.
+        \item \textbf{GAN Framework:} Uses a discriminator to guide the generator in producing realistic images.
+        \item \textbf{Applications:} Image synthesis, super-resolution, and style transfer.
+    \end{itemize}
+\framebreak
+    \textbf{Architecture:} VQ-GAN consists of an encoder, a quantizer, a decoder, and a discriminator.
+    \begin{itemize}
+        \item \textbf{Encoder:} Maps input images to a continuous latent space.
+        \item \textbf{Quantizer:} Discretizes the continuous latent space into a finite set of codes.
+        \item \textbf{Decoder:} Reconstructs images from the quantized latent codes.
+        \item \textbf{Discriminator:} Evaluates the realism of generated images, providing feedback to the generator.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.85\textheight,keepaspectratio]{images/video/slide_59_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[Taming Transformers for High-Resolution Image Synthesis, Esser, Rombach \& Ommer, CVPR 2021]}}
+\end{frame}
+% ---- sections/adv-img-gen/vq-gan+clip ----
+\subsection{VQ-GAN + CLIP}
+\begin{frame}[allowframebreaks]{VQ-GAN + CLIP}
+    \large
+    \textbf{VQ-GAN + CLIP} pairs two models so that vector quantization supplies the image generator and contrastive language-image pretraining supplies the text-based objective.
+
+    \begin{itemize}
+        \item \textbf{VQ-GAN:} A generative model that uses vector quantization to encode images into discrete latent codes, enabling efficient representation and high-quality image synthesis.
+        \item \textbf{CLIP:} A model that learns visual representations by aligning images and text, allowing for zero-shot classification and improved understanding of visual content.
+    \end{itemize}
+\framebreak
+    \textbf{How They Work Together:}
+    \begin{itemize}
+        \item \textbf{Image Generation:} VQ-GAN generates images by decoding quantized latent codes, while CLIP provides a text-based conditioning mechanism that guides the generation process.
+        \item \textbf{Text Conditioning:} CLIP's text embeddings can be used to condition the VQ-GAN generator, allowing it to produce images that match specific textual descriptions.
+        \item \textbf{Loss Function:} The similarity between generated image embeddings and text embeddings from CLIP can be used as a loss function to optimize the VQ-GAN generator, ensuring that the generated images align with the given text prompts.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.8\textheight,keepaspectratio]{images/video/slide_60_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[VQGAN-CLIP: Open Domain Image Generation and Editing with Natural Language Guidance, Crowson et al., ECCV 2022]}}
+
+\framebreak
+    \large
+    \textbf{Applications:}
+    \begin{itemize}
+        \item \textbf{Text-to-Image Synthesis:} VQ-GAN + CLIP can generate images based on textual descriptions, enabling creative applications like art generation and design.
+        \item \textbf{Image Editing:} The combination allows for editing images based on text prompts, such as changing the style or content of an image while preserving its structure.
+        \item \textbf{Zero-Shot Learning:} CLIP's zero-shot capabilities classify generated images into categories without additional training.
+    \end{itemize}
+
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.85\textheight,keepaspectratio]{images/video/slide_61_1_img.png}
+    \end{figure}
+    {\footnotesize{[VQGAN-CLIP, Crowson et al., ECCV 2022, Fig.~2]}}
+\end{frame}% ---- sections/adv-img-gen/vq-gan+clip_editing ----
+\subsection{VQ-GAN + CLIP Editing}
+\begin{frame}[allowframebreaks]{Using CLIP for generative tasks}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.72\textheight,keepaspectratio]{images/video/slide_62_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[Composite slide figure; generated image from VQGAN-CLIP, Crowson et al., ECCV 2022, Fig.~2]}}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{VQ-GAN + CLIP Editing}
+    \large Editing needs no new machinery: only the starting point changes. \\[1em]
+    \normalsize
+    \begin{itemize}
+        \item \textbf{Initialization is the whole difference:} for generation the initial image is random pixel values; for editing it is the image we want to modify. The architecture and the loss are unchanged.
+        \item \textbf{The prompt is used identically:} the text describing the desired change enters the CLIP similarity loss exactly as a generation prompt would.
+        \item \textbf{Structure is retained} because the optimization starts from the source image. Where a region must be held fixed, the gradients on the corresponding parts of the latent vector can be zeroed out (masking).
+        \item \textbf{Applications:} recolouring, weather and texture changes, and style transfer on real photographs, not only synthesis from scratch.
+    \end{itemize}
+    \vspace{0.5em}
+    {\footnotesize{[VQGAN-CLIP, Crowson et al., ECCV 2022, Sections 2.5 and 4]}}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.8\textheight,keepaspectratio]{images/video/slide_63_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[VQGAN-CLIP: Open Domain Image Generation and Editing with Natural Language Guidance, Crowson et al., ECCV 2022]}}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.72\textheight,keepaspectratio]{images/video/slide_64_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[VQGAN-CLIP: Open Domain Image Generation and Editing with Natural Language Guidance, Crowson et al., ECCV 2022, Fig.~7]}}
+\end{frame}% ---- sections/adv-img-gen/style_clip ----
+\subsection{StyleCLIP}
+\begin{frame}[allowframebreaks]{StyleCLIP}
+    \textbf{StyleCLIP} combines CLIP (Contrastive Language-Image Pretraining) with StyleGAN to generate images based on text prompts, allowing for fine-grained control over image attributes.
+
+    \begin{itemize}
+        \item \textbf{CLIP Embeddings:} Uses CLIP to encode text prompts into embeddings that capture semantic information.
+        \item \textbf{StyleGAN Manipulation:} Applies these embeddings to manipulate the latent space of StyleGAN, enabling the generation of images that match the desired attributes described in the text.
+        \item \textbf{Applications:} Useful for tasks like image editing, attribute manipulation, and creative content generation.
+        \item \textbf{Benefits:} Generates diverse images from textual descriptions without retraining StyleGAN.
+        \item \textbf{Costs:} Bound to the attributes StyleGAN already models; edits outside its latent space either fail or introduce artifacts.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.85\textheight,keepaspectratio]{images/video/slide_65_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[StyleCLIP: Text-Driven Manipulation of StyleGAN Imagery, Patashnik et al., ICCV 2021]}}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.85\textheight,keepaspectratio]{images/video/slide_66_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[StyleCLIP, Patashnik et al., ICCV 2021, Fig.~8 (AFHQ dogs)]}}
+
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.85\textheight,keepaspectratio]{images/video/slide_67_1_img.jpg}
+    \end{figure}
+    {\footnotesize{[StyleCLIP, Patashnik et al., ICCV 2021, Fig.~19 (LSUN Church)]}}
+\end{frame}% ---- sections/adv-img-gen/limitations ----
+\begin{frame}{}
+    \LARGE Advanced Diffusion Models: \textbf{Limitations}
+\end{frame}
+
+\begin{frame}{Limitations}
+\begin{tabular}{p{3.5cm} p{8cm}}
+\textbf{Challenge} & \textbf{Explanation} \\
+\hline
+Compute cost & Denoising many steps can be slow / costly \\[0.8em]
+Biases \& ethics & Models reflect biased training data \\[0.8em]
+Guidance artifacts & High guidance can oversharpen or distort \\[0.8em]
+Fine-tune data needs & Requires quality, diverse data \\[0.8em]
+Legal concerns & Generated content may face IP issues \\
+\end{tabular}
+\end{frame}% ---- sections/adv-img-gen/references ----
+\begin{frame}{}
+    \LARGE Advanced Diffusion Models: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \footnotesize
+    \begin{thebibliography}{99}
+
+    \bibitem{ho2022cascaded}
+    Ho, Jonathan, Chitwan Saharia, William Chan, David J. Fleet, Mohammad Norouzi, and Tim Salimans. ``Cascaded Diffusion Models for High Fidelity Image Generation.'' \textit{Journal of Machine Learning Research} 23(47):1-33, 2022.
+
+    \bibitem{song2021score}
+    Song, Yang, Jascha Sohl-Dickstein, Diederik P. Kingma, Abhishek Kumar, Stefano Ermon, and Ben Poole. ``Score-Based Generative Modeling through Stochastic Differential Equations.'' In \textit{International Conference on Learning Representations (ICLR)}, 2021.
+
+    \bibitem{poole2023dreamfusion}
+    Poole, Ben, Ajay Jain, Jonathan T. Barron, and Ben Mildenhall. ``DreamFusion: Text-to-3D using 2D Diffusion.'' In \textit{International Conference on Learning Representations (ICLR)}, 2023.
+
+    \bibitem{jain2023vectorfusion}
+    Jain, Ajay, Amber Xie, and Pieter Abbeel. ``VectorFusion: Text-to-SVG by Abstracting Pixel-Based Diffusion Models.'' In \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp. 1911-1920, 2023.
+
+    \bibitem{yang2024videoadapter}
+    Yang, Mengjiao, Yilun Du, Bo Dai, Dale Schuurmans, Joshua B. Tenenbaum, and Pieter Abbeel. ``Probabilistic Adaptation of Black-Box Text-to-Video Models.'' In \textit{International Conference on Learning Representations (ICLR)}, 2024. arXiv:2306.01872.
+
+    \bibitem{huang2024diffusionpde}
+    Huang, Jiahe, Guandao Yang, Zichen Wang, and Jeong Joon Park. ``DiffusionPDE: Generative PDE-Solving Under Partial Observation.'' In \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+
+    \bibitem{esser2021taming}
+    Esser, Patrick, Robin Rombach, and Björn Ommer. ``Taming Transformers for High-Resolution Image Synthesis'' (VQ-GAN). In \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp. 12873-12883, 2021.
+
+    \bibitem{crowson2022vqganclip}
+    Crowson, Katherine, Stella Biderman, Daniel Kornis, Dashiell Stander, Eric Hallahan, Louis Castricato, and Edward Raff. ``VQGAN-CLIP: Open Domain Image Generation and Editing with Natural Language Guidance.'' In \textit{European Conference on Computer Vision (ECCV)}, 2022.
+
+    \bibitem{patashnik2021styleclip}
+    Patashnik, Or, Zongze Wu, Eli Shechtman, Daniel Cohen-Or, and Dani Lischinski. ``StyleCLIP: Text-Driven Manipulation of StyleGAN Imagery.'' In \textit{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, pp. 2085-2094, 2021.
+
+    \bibitem{radford2021clip}
+    Radford, Alec, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal, Girish Sastry et al. ``Learning Transferable Visual Models From Natural Language Supervision'' (CLIP). In \textit{International Conference on Machine Learning (ICML)}, pp. 8748-8763, 2021.
+
+    \bibitem{rombach2022latent}
+    Rombach, Robin, Andreas Blattmann, Dominik Lorenz, Patrick Esser, and Björn Ommer. ``High-Resolution Image Synthesis with Latent Diffusion Models.'' In \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp. 10684-10695, 2022.
+
+    \bibitem{cs294-158}
+    Abbeel, Pieter, Wilson Yan, Kevin Frans, and Philipp Wu. ``CS294-158 Deep Unsupervised Learning, Lecture 6: Diffusion Models.'' UC Berkeley, Spring 2024. \url{https://sites.google.com/view/berkeley-cs294-158-sp24/home}
+
+    \end{thebibliography}
+\end{frame}
+
+
+
+\end{document} 

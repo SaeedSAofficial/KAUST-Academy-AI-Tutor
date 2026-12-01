@@ -1,0 +1,1690 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/19_Long_Context_Modeling.pdf
+% Flattened from LaTeX/Natural_Language_Processing/19_Long_Context_Modeling.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% 90-120 minute graduate lecture: long-context modeling, effective context, context compression,
+% hierarchical and block-sparse attention, and recurrent memory.
+% Narrative thread: measure what a long window really delivers, then shrink what the model reads,
+% choose where it looks, and carry a state across segments, and finally compare the three.
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, fit, backgrounds, decorations.pathreplacing}
+
+
+\title[Long-Context Modeling]{Long-Context Modeling}
+\subtitle{Context Compression, Hierarchical Attention, and Recurrent Memory}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/long-context/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.1em\footnotesize
+    \item Motivation: what long context is for, the three costs that grow with length, and three families of techniques
+    \item Effective context: lost in the middle, needle tests, RULER, BABILong and NoLiMa, and extending the window
+    \item Prompt compression: token dropping, question-aware and learned compression, gist tokens, and memory slots
+    \item KV-cache compression: attention sinks, heavy hitters, SnapKV, and per-layer budgets
+    \item Hierarchical attention: HAN, two-level document models, Longformer, BigBird, and H-Transformer-1D
+    \item Block-sparse attention: landmark tokens, MoBA, Native Sparse Attention, and DeepSeek Sparse Attention
+    \item Segment recurrence: Transformer-XL, Compressive and Memorizing Transformers, and the Recurrent Memory Transformer
+    \item Linear-attention memory: linear attention as an RNN, the delta rule, Infini-attention, Titans, and hybrids
+    \item Choosing a technique: retrieval or a longer window, routing between them, and a comparison
+    \item Summary and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/long-context/motivation ----
+\begin{frame}{What a Long Context Is For}
+  \begin{itemize}\itemsep0.45em
+    \item[\textcolor{red}{$\blacktriangleright$}] Many real inputs do not fit in a few thousand tokens: a code repository and the issue filed against it, a contract or a book, hours of transcribed audio, and the trace an agent accumulates as tool calls pile up.
+    \item[\textcolor{red}{$\blacktriangleright$}] Context windows have grown from 2K tokens to 128K and beyond. The Gemini~1.5 report goes further: \textbf{near-perfect retrieval (\textgreater 99\%) up to at least 10M tokens} in its experiments.
+    \item[\textcolor{red}{$\blacktriangleright$}] A long window lets a model use material it was never trained on. Given a grammar manual for Kalamang, a language with fewer than 200 speakers, Gemini~1.5 translated English to Kalamang at a level similar to a person who learned from the same materials.
+    \item[\textcolor{red}{$\blacktriangleright$}] The window is a capacity, and an expensive one. Three questions organise this lecture: what a long context costs, how much of it a model actually uses, and which techniques make long inputs affordable.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Gemini Team, Google, ``Gemini 1.5: Unlocking Multimodal Understanding Across Millions of Tokens of Context,'' 2024, \href{https://arxiv.org/abs/2403.05530v5}{arXiv:2403.05530v5}, abstract.}
+\end{frame}
+
+\begin{frame}{Three Costs That Grow With Length}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Compute.} Over a causal sequence of $n$ tokens, attention costs about $2n^2d$ FLOPs per layer and the weight matrices $2nP$ ($d$: model width, $P$: parameters per layer). Attention dominates once $n > P/d$.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Memory.} The KV cache holds a key and a value per token, layer and KV head:
+          \[ \text{bytes} = 2 \cdot L \cdot h_{kv} \cdot d_h \cdot (\text{bytes per value}) \cdot n, \]
+          for $L$ layers and $h_{kv}$ KV heads of dimension $d_h$. It is linear in $n$ and kept per request.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Use.} Positions past the training length are out of distribution (RoPE rescaling), and models under-use even trained positions.
+        \item[\textcolor{red}{$\blacktriangleright$}] Llama~3 trains on long sequences last because ``the compute in self-attention layers grows quadratically in the sequence length.''
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      {\footnotesize Worked example: Llama~3.1~8B}\\[0.3em]
+      {\scriptsize
+      \begin{tabular}{rrr}
+        \toprule
+        $n$ (tokens) & KV cache & attention / weights \\
+        \midrule
+        8,192 & 1\,GiB & 0.15 \\
+        32,768 & 4\,GiB & 0.62 \\
+        131,072 & 16\,GiB & 2.46 \\
+        1,048,576 & 128\,GiB & 19.7 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      \begin{itemize}\scriptsize\itemsep0.15em
+        \item $L = 32$, $h_{kv} = 8$, $d_h = 128$, $d = 4096$, FFN width 14,336, bf16.
+        \item $2 \cdot 32 \cdot 8 \cdot 128 \cdot 2 = 131{,}072$ bytes: 128\,KiB per token, so one 128K-token request needs 16\,GiB, about the size of the bf16 weights.
+        \item $P \approx 218$ million parameters per layer, so $P/d = 53{,}248$ tokens.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Llama Team, AI @ Meta, ``The Llama 3 Herd of Models,'' 2024, \href{https://arxiv.org/abs/2407.21783v3}{arXiv:2407.21783v3}, Table~3 and Section~3.4.2; table values computed from that configuration.}
+\end{frame}
+
+\begin{frame}{Three Families of Techniques}
+  \centering
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.92,
+      every node/.style={transform shape},
+      fam/.style={draw, rounded corners=0.1cm, align=center, text width=3.9cm, minimum height=1.05cm},
+      det/.style={align=left, text width=3.9cm, font=\sffamily\scriptsize},
+      src/.style={draw, rounded corners=0.1cm, fill=gray!10, align=center, minimum width=3.6cm, minimum height=0.7cm}]
+    \node[src] (input) at (0,2.7) {a long input of $n$ tokens};
+    \node[fam, fill=blue!12] (comp) at (-4.6,1.0) {\textbf{Compress}\\shrink what is read or stored};
+    \node[fam, fill=green!14] (sel) at (0,1.0) {\textbf{Select}\\attend to a few places};
+    \node[fam, fill=orange!16] (rec) at (4.6,1.0) {\textbf{Recur}\\carry a memory across segments};
+    \draw[->, thick] (input.south) -- ++(0,-0.3) -| (comp.north);
+    \draw[->, thick] (input.south) -- (sel.north);
+    \draw[->, thick] (input.south) -- ++(0,-0.3) -| (rec.north);
+    \node[det, anchor=north] at (-4.6,0.3) {Prompt compression, KV-cache eviction\\[0.2em]\textbf{Shrinks:} $n$ itself, or the cache to a budget $B \ll n$\\[0.2em]\textbf{Risk:} the dropped token was needed};
+    \node[det, anchor=north] at (0,0.3) {Hierarchical patterns, block-sparse attention\\[0.2em]\textbf{Shrinks:} the $n^2$ term\\[0.2em]\textbf{Risk:} the right block is not chosen};
+    \node[det, anchor=north] at (4.6,0.3) {Segment recurrence, linear-attention memory\\[0.2em]\textbf{Shrinks:} memory to a fixed size\\[0.2em]\textbf{Risk:} a fixed state forgets details};
+  \end{tikzpicture}\\[0.8em]
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] Each family trades exactness for cost in a different place. The lecture first measures how much context models really use, then takes the three families in turn and ends with how to choose between them and retrieval.
+  \end{itemize}
+\end{frame}
+% ---- sections/long-context/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  By the end of this lecture you should be able to:
+  \begin{itemize}\small\itemsep0.25em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Compute} the attention FLOPs and KV-cache memory of a long context for a given model, and name which of the three costs a technique reduces.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Explain} the gap between a claimed and an effective context length, and \textbf{choose} benchmarks that expose it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Compare} prompt-compression methods and KV-cache eviction policies, and predict what each one loses.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Explain} hierarchical attention, from fixed local and global patterns to learned block selection, and \textbf{compute} its cost.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Derive} segment-level recurrence and linear-attention memory, and state what a fixed-size memory can and cannot recall.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Choose} between a longer window, retrieval, compression and memory for a given workload.
+  \end{itemize}
+  \begin{itemize}\scriptsize
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prerequisite knowledge:} the KV cache and its quantization, GQA and MLA, FlashAttention; RoPE rescaling, sliding-window attention; RNNs, state-space models and their copying limit, mixture of experts; soft prompts, LoRA, RAG.
+  \end{itemize}
+\end{frame}
+% ---- sections/long-context/effective-context ----
+\begin{frame}{Claimed Versus Effective Context Length}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.4em
+        \item[\textcolor{red}{$\blacktriangleright$}] A model's \textbf{claimed} context length is the longest input it accepts, $n$ tokens. It states a capacity; how much of it the model uses has to be measured.
+        \item[\textcolor{red}{$\blacktriangleright$}] RULER, a benchmark of 13 synthetic tasks, defines the \textbf{effective} context length as the longest tested length whose score still clears a pass mark:
+          \[ n_{\text{eff}} = \max\{\, n \in \mathcal{N} : a(n) > \tau \,\}, \]
+          where $a(n)$ is the mean accuracy over the tasks at length $n$, $\mathcal{N}$ the set of tested lengths (4K to 128K) and $\tau$ the pass mark.
+        \item[\textcolor{red}{$\blacktriangleright$}] RULER sets $\tau = 85.6\%$, the score of Llama-2-7B, a 4K-context model, at 4K. In its words, ``almost all models fall below the threshold before reaching the claimed context lengths.''
+        \item[\textcolor{red}{$\blacktriangleright$}] $n_{\text{eff}}$ belongs to a benchmark and a threshold; quote both with the number.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.6em}
+      {\scriptsize
+      \setlength{\tabcolsep}{3.5pt}\begin{tabular}{lrrrr}
+        \toprule
+        \textbf{Model} & \textbf{Claimed} & \textbf{Effective} & \textbf{4K} & \textbf{128K} \\
+        \midrule
+        Gemini-1.5-Pro & 1M & $>$128K & 96.7 & 94.4 \\
+        GPT-4 & 128K & 64K & 96.6 & 81.2 \\
+        Llama3.1 (70B) & 128K & 64K & 96.5 & 66.6 \\
+        Llama3.1 (8B) & 128K & 32K & 95.5 & 77.0 \\
+        Yi (34B) & 200K & 32K & 93.3 & 77.3 \\
+        GradientAI/Llama3 (70B) & 1M & 16K & 95.1 & 72.1 \\
+        LWM (7B) & 1M & $<$4K & 82.3 & 65.0 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.5em}
+      {\scriptsize Mean accuracy (\%) over the 13 tasks at 4K and 128K tokens. LWM (7B) starts below the pass mark at 4K, so its effective length is under 4K although it degrades slowly.\par}
+      \vspace{0.6em}
+      {\scriptsize Hsieh et al., ``RULER: What's the Real Context Size of Your Long-Context Language Models?'' COLM 2024, \href{https://arxiv.org/abs/2404.06654v3}{arXiv:2404.06654v3}, Sections~1 and~4, Table~3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Lost in the Middle}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Liu et al. measured the edge bias under controlled conditions. Each prompt holds $p$ Wikipedia passages of at most 100 tokens: one answers a NaturalQuestions-Open question, and the other $p-1$ are the passages a retriever ranks highest among those without the answer. Only the position of the answering passage changes.
+        \item[\textcolor{red}{$\blacktriangleright$}] GPT-3.5-Turbo with $p = 20$ is right 75.8\% of the time with the passage first, 63.2\% with it last, and 53.8\% at position 10: a U-shaped curve of primacy and recency.
+        \item[\textcolor{red}{$\blacktriangleright$}] With no passages (closed book) it scores 56.1\%; with only the answering passage, 88.3\%. At position 10 it does worse than with no passages at all.
+        \item[\textcolor{red}{$\blacktriangleright$}] A longer window does not change the curve. GPT-3.5-Turbo (16K) and Claude-1.3 (100K) score almost exactly like their 4K and 8K versions on inputs that fit in both.
+        \item[\textcolor{red}{$\blacktriangleright$}] What to report: accuracy as a function of position, and the gap between the best and the worst position. An average over positions hides the middle.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/long-context/litm_fig1_position_u_curve.png}\\[0.2em]
+      {\scriptsize Accuracy against the position of the answering passage; the dashed line is closed-book accuracy. Liu et al., ``Lost in the Middle: How Language Models Use Long Contexts,'' TACL 2024, \href{https://arxiv.org/abs/2307.03172v3}{arXiv:2307.03172v3}, Figure~1; numbers from Tables~1 and~6.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Needle-in-a-Haystack Test}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Needle in a haystack (NIAH)}, released by Greg Kamradt in November 2023: insert one sentence, the needle, at depth $x\%$ of a haystack of Paul Graham essays cut to $n$ tokens, ask for it, and sweep $x$ and $n$ into a heatmap.
+        \item[\textcolor{red}{$\blacktriangleright$}] Needle: ``The best thing to do in San Francisco is eat a sandwich and sit in Dolores Park on a sunny day.'' Question: ``What is the best thing to do in San Francisco?'' (``most fun thing'' in the code released in November 2023). An LLM judge scores the answer from 1 to 10.
+        \item[\textcolor{red}{$\blacktriangleright$}] It tests literal retrieval of one fact. On GPT-4 128K, accuracy ``started to degrade at large context lengths when the fact was placed between 10\%--50\% document depth''.
+        \item[\textcolor{red}{$\blacktriangleright$}] A pass is weak evidence: the question repeats the needle's words, there is one fact and nothing to combine, and recent models score near-perfectly.
+        \item[\textcolor{red}{$\blacktriangleright$}] Models with ``nearly perfect accuracy in the vanilla NIAH test'' still show ``large performance drops as the context length increases'' on RULER. Across 59 models, HELMET finds that ``synthetic tasks like NIAH do not reliably predict downstream performance.''
+      \end{itemize}
+    \column{0.54\textwidth}
+      \centering
+      \vspace{0.6em}
+      \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{images/long-context/niah_gpt4_128k_heatmap.png}\\[0.2em]
+      {\scriptsize Source: G.~Kamradt, \texttt{needle-in-a-haystack} repository, \href{https://github.com/gkamradt/needle-in-a-haystack}{github.com/gkamradt/needle-in-a-haystack} (\texttt{img/GPT\_4\_testing.png}), run of 8~Nov.\ 2023, MIT licence.\par}
+      \vspace{0.6em}
+      {\scriptsize Quotes: Hsieh et al., \href{https://arxiv.org/abs/2404.06654v3}{arXiv:2404.06654v3}, abstract; Yen et al., ``HELMET: How to Evaluate Long-Context Language Models Effectively and Thoroughly,'' ICLR 2025, \href{https://arxiv.org/abs/2410.02694v3}{arXiv:2410.02694v3}, abstract.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{RULER: Thirteen Tasks Beyond One Needle}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Synthetic tasks with controllable length and difficulty: 500 examples per task at each length from 4K to 128K, and an answer counts when it contains the target. Four categories:\par
+          \begin{itemize}\scriptsize\itemsep0.1em
+            \item \textbf{Retrieval:} NIAH with word, number or UUID (random 32-digit identifier) needles; extra needles with other keys as distractors; several values or several keys to return.
+            \item \textbf{Multi-hop tracing:} in ``VAR X1 = 12345 \ldots{} VAR X2 = X1 \ldots{} VAR X3 = X2'', name every variable that holds 12345.
+            \item \textbf{Aggregation:} return the most frequent words of a long word list, a proxy for summarization.
+            \item \textbf{Question answering:} the paragraphs that answer SQuAD and HotpotQA questions, hidden among other paragraphs of the same dataset.
+          \end{itemize}
+        \item[\textcolor{red}{$\blacktriangleright$}] The 17 models tested all claim 32K or more, yet ``only half of them can maintain satisfactory performance at the length of 32K'' (10 of the 17 in Table~3).
+        \item[\textcolor{red}{$\blacktriangleright$}] Yi-34B claims 200K and keeps 100\% on passkey retrieval (a number hidden in repeated filler text) and vanilla NIAH up to 256K. UUID needles and distractor keys pull it down; with the haystack full of distractor needles it loses 40 points at 256K.
+      \end{itemize}
+    \column{0.51\textwidth}
+      \centering
+      \vspace{1.0em}
+      \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/long-context/ruler_fig2ab_yi34b_niah_variants.png}\\[0.2em]
+      {\scriptsize Yi-34B with different needle types (left; K and V give the key and value type: W words, U UUIDs) and with $\#K$ keys, one of them the target (right). Hsieh et al., \href{https://arxiv.org/abs/2404.06654v3}{arXiv:2404.06654v3}, Figure~2, first two of four panels.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BABILong: Reasoning Over Scattered Facts}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Start from a bAbI task (Weston et al., 2016): a short generated story about people, objects and places, followed by a question. Hide the story's sentences, in order, between sentences of books from the PG19 corpus until the sample is $n$ tokens long.
+        \item[\textcolor{red}{$\blacktriangleright$}] 20 tasks: fact chaining, induction, deduction, counting, lists and sets. QA1 needs one supporting fact, QA2 two and QA3 three; the story's other facts act as distractors. Ready-made splits go up to 10M tokens, and the generator extends to any length.
+        \item[\textcolor{red}{$\blacktriangleright$}] Order matters. In the figure, F1 and F3 both mention Mary, and only the later one answers ``Where is Mary?''. Because the facts are generated, they cannot have leaked into pre-training data.
+        \item[\textcolor{red}{$\blacktriangleright$}] Pass mark: 85\% accuracy. Of 34 LLMs tested without fine-tuning on BABILong, most pass QA1 only up to 4K tokens and the best hold to 64K; with background text none reaches 85\% on QA2, and the best QA3 score stays below 80\%.
+        \item[\textcolor{red}{$\blacktriangleright$}] The authors' summary: ``popular LLMs effectively utilize only 10--20\% of the context.'' BABILong is also used to test memory-based models.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/long-context/babilong_fig1a_construction.png}\\[0.2em]
+      {\scriptsize Kuratov et al., ``BABILong: Testing the Limits of LLMs with Long Context Reasoning-in-a-Haystack,'' NeurIPS 2024 Datasets and Benchmarks, \href{https://arxiv.org/abs/2406.10149v2}{arXiv:2406.10149v2}, Figure~1(a); numbers from the abstract, Table~1 and Section~3.1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{NoLiMa: Needles Without Literal Overlap}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] The question shares no keyword with the needle; linking them takes one or two steps of world knowledge or common sense.\par
+          \begin{itemize}\scriptsize\itemsep0.05em
+            \item Needle: ``Actually, Yuki lives next to the Semper Opera House.''
+            \item One hop: ``Which character has been to Dresden?''
+            \item Two hops: ``Which character has been to the state of Saxony?''
+          \end{itemize}
+        \item[\textcolor{red}{$\blacktriangleright$}] Overlap as ROUGE-1 precision, the share of the question's words that also occur in the needle: 0.905 for vanilla NIAH, 0.571 for RULER's single needle, 0.553 for BABILong, 0.069 for NoLiMa.
+        \item[\textcolor{red}{$\blacktriangleright$}] Haystacks are snippets of 10 open-license books, filtered so that no other sentence answers the question. 58 question--needle pairs, 26 needle positions, lengths from 250 to 32K tokens.
+        \item[\textcolor{red}{$\blacktriangleright$}] The pass mark is relative: 85\% of each model's own score at 250 to 1K tokens. Of 13 models claiming at least 128K, 11 score at most half of their short-context score at 32K. GPT-4o falls from 99.3\% to 69.7\% and is effective only to 8K.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.6em}
+      {\scriptsize Llama~3.3 70B, accuracy (\%) by context length\\[0.3em]
+      \setlength{\tabcolsep}{4pt}\begin{tabular}{lrrr}
+        \toprule
+        \textbf{Question} & \textbf{8K} & \textbf{16K} & \textbf{32K} \\
+        \midrule
+        Direct (keyword in question) & 98.3 & 98.5 & 98.5 \\
+        One hop & 84.1 & 73.2 & 56.2 \\
+        Two hops & 57.4 & 42.7 & 25.9 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.6em}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Same needles and haystacks; only the question changes. With the needle's keyword in the question, accuracy stays flat to 32K.
+        \item[\textcolor{red}{$\blacktriangleright$}] For two-hop questions, accuracy falls with context length even when the needle stays in the last 2K tokens, at a fixed distance from the question, so position alone does not explain the drop.
+      \end{itemize}
+      \vspace{0.3em}
+      {\scriptsize Modarressi et al., ``NoLiMa: Long-Context Evaluation Beyond Literal Matching,'' ICML 2025, \href{https://arxiv.org/abs/2502.05167v3}{arXiv:2502.05167v3}, Sections~3 and~4, Tables~1, 3 and~6.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Extending the Window Is the Cheap Part}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Fu et al. take LLaMA-2 7B, pre-trained on 4K-token sequences, adjust the base that sets its RoPE rotation frequencies (RoPE rescaling) and continue pre-training the full model on 80K-token sequences in batches of 4M tokens.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Per-source length upsampling.} Keep each source's share of the SlimPajama corpus (67\% CommonCrawl, 15\% C4, 4.5\% each for GitHub, Wikipedia and books, \ldots) and, inside every source, raise the share of documents longer than 4K from about 30\% to about 70\%. Upsampling long domains such as books instead, a common earlier practice, did worse and could hurt other domains.
+        \item[\textcolor{red}{$\blacktriangleright$}] 500M tokens recover most of the needle accuracy over lengths 1K to 128K, though not yet beyond the 80K training length; about 5B saturate it at 88.0, against 87.1 for GPT-4-Turbo 128K. The run takes about 5 days on 8 A100 GPUs.
+        \item[\textcolor{red}{$\blacktriangleright$}] LLaMA~3 also reached 128K by continued pre-training after an 8K main run.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.4em}
+      {\scriptsize NIAH accuracy at up to 128K tokens\\[0.3em]
+      \setlength{\tabcolsep}{3pt}\begin{tabular}{lrrrrrr}
+        \toprule
+        \textbf{Tokens} & 100M & 300M & 500M & 1B & 5B & 10B \\
+        \midrule
+        \textbf{Accuracy} & 37.8 & 59.0 & 81.1 & 85.3 & 88.0 & 84.0 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.6em}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The gap.} On a 128K-token book question-answering benchmark the same 7B model scores 27.4, ahead of the open baselines (24.3 and 26.3) and well behind GPT-4-Turbo (37.4).
+        \item[\textcolor{red}{$\blacktriangleright$}] Llama~3.1 70B, a 128K model, is effective to 64K on RULER, 16K on BABILong QA1 and 2K on NoLiMa, each by its own pass mark.
+        \item[\textcolor{red}{$\blacktriangleright$}] A few billion tokens buy a longer window. Each technique for making a model use that window, and making it affordable, should be judged with the tests above, at the length it targets.
+      \end{itemize}
+      \vspace{0.3em}
+      {\scriptsize Fu et al., ``Data Engineering for Scaling Language Models to 128K Context,'' ICML 2024, \href{https://proceedings.mlr.press/v235/fu24d.html}{proceedings.mlr.press/v235/fu24d}, Sections~3--5, Figure~3, Tables~3 and~4. Effective lengths: RULER Table~3, BABILong Section~3.1, NoLiMa Table~3.\par}
+  \end{columns}
+\end{frame}
+% ---- sections/long-context/prompt-compression ----
+\begin{frame}{A Map of Prompt Compression}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.45em
+        \item[\textcolor{red}{$\blacktriangleright$}] Prompt compression shortens the input itself: fewer tokens, or a few vectors in place of many tokens. The model then runs as usual on the shorter input, so it stacks with the other techniques.
+        \item[\textcolor{red}{$\blacktriangleright$}] The \textbf{compression ratio} is $n/\tilde n$, where $n$ is the number of tokens in the original prompt and $\tilde n$ the number of tokens or vectors the LLM reads instead. LLMLingua cuts a 2,366-token prompt to 117 tokens (next slide), a ratio of about $20\times$.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Hard} methods output text: here a subset of the original tokens, though paraphrasing methods also count as hard. A \textbf{black-box} model, reachable only through a text API, can read it, and a person can audit it.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Soft} methods output vectors the LLM reads in place of tokens, as input embeddings or as keys and values at every layer. They need the weights and some training.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Query-aware} methods see the question and keep what it needs; \textbf{query-agnostic} methods compress once and reuse the result for any question.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.2em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.95,
+          every node/.style={transform shape},
+          cell/.style={draw, rounded corners=0.1cm, align=center, minimum width=2.55cm, minimum height=1.55cm},
+          hardcell/.style={cell, fill=blue!10},
+          softcell/.style={cell, fill=orange!16},
+          emptycell/.style={cell, dashed, draw=gray!70, fill=gray!6, text=gray},
+          head/.style={align=center, text width=2.55cm},
+          rowhead/.style={align=center, text width=1.6cm}]
+        \node[head] at (2.95,3.25) {\textbf{query-agnostic}\\compress once, reuse};
+        \node[head] at (5.65,3.25) {\textbf{query-aware}\\compress per question};
+        \node[rowhead] at (0.75,1.85) {\textbf{hard}\\text out\\any API};
+        \node[rowhead] at (0.75,0.15) {\textbf{soft}\\vectors out\\needs weights};
+        \node[hardcell] at (2.95,1.85) {Selective Context\\LLMLingua\\LLMLingua-2};
+        \node[hardcell] at (5.65,1.85) {LongLLMLingua};
+        \node[softcell] at (2.95,0.15) {Gist tokens\\ICAE\\AutoCompressors};
+        \node[emptycell] at (5.65,0.15) {none in this\\section};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Two independent choices: what the compressor outputs, and whether it sees the question. Every soft method here compresses without the question, so its vectors can be computed once and cached.\par}
+      \vspace{0.3em}
+      {\scriptsize Hard/soft split after Li et al., ``Prompt Compression for Large Language Models: A Survey,'' NAACL 2025, \href{https://aclanthology.org/2025.naacl-long.368/}{aclanthology.org/2025.naacl-long.368}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Deleting Low-Information Tokens}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Selective Context} scores each token with a small causal LM by its \textbf{self-information}
+          \[ I(x_t) = -\log_2 p(x_t \mid x_{<t}), \]
+          where $x_t$ is the $t$-th prompt token and $p$ the small model's next-token probability. Predictable tokens carry little information. Perplexity is 2 raised to the mean of $I$.
+        \item[\textcolor{red}{$\blacktriangleright$}] Token scores are summed over noun phrases (self-information is additive) and phrases below a chosen percentile are deleted. Deleting half cut per-token time from 110.8 to 76.3\,ms in the paper's Vicuna-13B example. Averaged over all models, BERTScore, an embedding similarity to the full-context answer, fell by 0.023.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{LLMLingua} adds three parts. A \textbf{budget controller} keeps 85\% of the instruction and 90\% of the question, and drops whole demonstrations first, lowest perplexity first. \textbf{Iterative token-level compression} scores 100-token segments given the text already compressed, because a deletion changes how surprising the next token is. \textbf{Distribution alignment} instruction-tunes the small LM on text generated by the target LLM.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/long-context/llmlingua_fig1_framework.png}\\[0.2em]
+      {\scriptsize GSM8K on GPT-3.5-Turbo: the 2,366-token chain-of-thought prompt shrinks to 117 tokens ($20\times$) while exact match moves from 78.85 to 77.33. Selective Context reaches 44.20 at $15\times$.\par}
+      \vspace{0.3em}
+      {\scriptsize Jiang et al., ``LLMLingua: Compressing Prompts for Accelerated Inference of Large Language Models,'' EMNLP 2023, \href{https://arxiv.org/abs/2310.05736v2}{arXiv:2310.05736v2}, Figure~1; numbers from Table~2. Selective Context: Li et al., ``Compressing Context to Enhance Inference Efficiency of Large Language Models,'' EMNLP 2023, \href{https://arxiv.org/abs/2310.06201v1}{arXiv:2310.06201v1}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Question-Aware Compression: LongLLMLingua}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Question-agnostic deletion keeps whatever is surprising, relevant or not. On NaturalQuestions with 20 retrieved documents at $4\times$, LLMLingua scores 23.5 with the answer in document 10, below the 56.1 of GPT-3.5-Turbo given no documents.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Coarse step:} rank documents by the perplexity of the question given each document, with ``We can get the answer to this question in the given documents'' appended to the question. Lowest perplexity ranks first.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fine step:} score each token by its \textbf{contrastive perplexity}
+          \[ c_i = \mathrm{ppl}(x_i \mid x_{<i}) - \mathrm{ppl}(x_i \mid x^{\mathrm{q}}, x_{<i}), \]
+          where $x^{\mathrm{q}}$ is the question and $\mathrm{ppl}$ the small LM's perplexity of token $x_i$. Tokens that the question makes predictable score high.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reordering} puts the top-ranked documents first, against the position bias, and top-ranked documents keep more tokens. \textbf{Subsequence recovery} swaps entity fragments the LLM copies into its answer for the full span in the original prompt.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/long-context/longllmlingua_fig1b_answer_position.png}\\[0.2em]
+      {\scriptsize Accuracy against the position of the answer document among 20 (GPT-3.5-Turbo, NaturalQuestions). With the answer in document 10: 54.1 on the full 2,946-token prompt, 71.2 at 748 tokens ($3.9\times$), 75.5 with reordering, at half the end-to-end latency.\par}
+      \vspace{0.3em}
+      {\scriptsize Jiang et al., ``LongLLMLingua: Accelerating and Enhancing LLMs in Long Context Scenarios via Prompt Compression,'' ACL 2024, \href{https://arxiv.org/abs/2310.06839v2}{arXiv:2310.06839v2}, Figure~1(b); numbers from Table~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{LLMLingua-2: Deletion as Token Classification}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Self-information from a causal LM is a proxy: it sees only the left context, and nothing trains it to compress.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Data distillation:} GPT-4 compresses MeetingBank meeting transcripts in chunks of at most 512 tokens under strict rules: remove words only, keep their order, add nothing. As in knowledge distillation, a large model's outputs become the training labels of a small one.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Labels:} each original word is marked keep or drop by fuzzy matching against GPT-4's output, which tolerates changes of tense or plural. Samples with the 5\% highest variation rate (words GPT-4 invented) or the 10\% largest alignment gap are discarded.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Compressor:} a bidirectional encoder (XLM-RoBERTa-large, or multilingual BERT for the small version) with a linear keep/drop head, trained with cross-entropy. For a budget of $\tilde n$ words it keeps the $\tilde n$ words with the highest keep probability, in their original order.
+        \item[\textcolor{red}{$\blacktriangleright$}] Trained on meetings only, it beats LLMLingua on LongBench, a suite of long-input tasks, under a 2,000-token budget (average 39.1 against 34.6) but trails the question-aware LongLLMLingua (48.0).
+      \end{itemize}
+    \column{0.52\textwidth}
+      {\scriptsize The same GSM8K demonstration under both compressors (start shown):\par}
+      \vspace{0.1em}
+      \begin{tcolorbox}[colframe=gray!60, colback=gray!6, boxrule=0.4pt, left=3pt, right=3pt, top=2pt, bottom=2pt]
+        \scriptsize\textbf{Original, 249 tokens:} Sam bought a dozen boxes, each with 30 highlighter pens inside, for \$10 each box. He rearranged five of these boxes\ldots\\[0.1em]
+        \textbf{LLMLingua, 144} (117 in LLMLingua's Figure~1): Sam bought a dozen boxes each 30 highl pens inside, \$10 each. He reanged five of boxes\ldots\\[0.1em]
+        \textbf{LLMLingua-2, 138:} Sam bought dozen 30 highlighter pens \$10 rearranged five boxes into six highlighters\ldots
+      \end{tcolorbox}
+      \vspace{0.2em}
+      {\scriptsize Seconds on one V100 GPU (MeetingBank); rows 1--3 time the compressor alone. Uncompressed end to end: 14.9.\par}
+      \vspace{0.1em}
+      {\centering\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lccc}
+        \toprule
+        \textbf{Compression ratio} & $2\times$ & $3\times$ & $5\times$ \\
+        \midrule
+        Selective Context & 15.9 & 15.6 & 15.5 \\
+        LLMLingua & 2.9 & 2.1 & 1.5 \\
+        LLMLingua-2 & 0.5 & 0.4 & 0.4 \\
+        \addlinespace[0.2em]
+        End to end, LLMLingua-2 & 9.4 & 7.5 & 5.2 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.3em}
+      {\scriptsize Pan et al., ``LLMLingua-2: Data Distillation for Efficient and Faithful Task-Agnostic Prompt Compression,'' Findings of ACL 2024, \href{https://arxiv.org/abs/2403.12968v2}{arXiv:2403.12968v2}; Figure~12, Tables~2 and 5.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Gist Tokens: Learning to Compress the Prompt}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Gisting} inserts $M$ copies of a new token \texttt{<G>} between the instruction and the input, and changes the attention mask so that tokens after the gist tokens cannot attend to anything before them. The instruction then reaches the output only through the gist tokens' activations, and ordinary instruction fine-tuning with this mask teaches the model to compress, at no extra training cost.
+        \item[\textcolor{red}{$\blacktriangleright$}] The keys and values over the gist tokens act like soft prompts, but the model produces them from the prompt itself, in one forward pass and with no training per task. They are cached and reused for every input.
+        \item[\textcolor{red}{$\blacktriangleright$}] LLaMA-7B and FLAN-T5-XXL with one gist token: human-written instructions of about 26 tokens become one ($26\times$). Judged by ChatGPT against the same model trained without the gist mask, the win rates are 45.8\% and 42.5\% (ties count half; 50\% is parity).
+        \item[\textcolor{red}{$\blacktriangleright$}] Against encoding the full prompt, a cached gist saves 40\% of FLOPs and 4--7\% of wall time. Against caching the full prompt's keys and values it saves little compute, but $26\times$ more prompts fit in the same memory.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{images/long-context/gist_fig2a_decoder_mask.png}\\[0.2em]
+      {\scriptsize Row tokens attend to column tokens. Grey cells are visible under the ordinary causal mask and hidden under the gist mask, so ``The cat'' sees the instruction only through \texttt{<G1>} and \texttt{<G2>}.\par}
+      \vspace{0.3em}
+      {\scriptsize Mu et al., ``Learning to Compress Prompts with Gist Tokens,'' NeurIPS 2023, \href{https://arxiv.org/abs/2304.08467v3}{arXiv:2304.08467v3}, Figure~2(a); numbers from Tables~1 and 3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{In-Context Autoencoder (ICAE)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Encoder:} the LLM with a LoRA adapter reads the context followed by $M$ learned memory tokens; its outputs at those positions are the $M$ \textbf{memory slots}. \textbf{Decoder:} the same LLM, frozen, reads the slots in place of the context. About 1\% extra parameters are trained.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pretraining} on the Pile uses two self-supervised losses: autoencoding (after a special \texttt{[AE]} token, reproduce the context from the slots) and text continuation. \textbf{Fine-tuning} then uses PwC, 240k (context, prompt, response) triples: Pile texts with prompts and responses written by GPT-4.
+        \item[\textcolor{red}{$\blacktriangleright$}] Default: 512 tokens into $M = 128$ slots ($4\times$). Ordinary text comes back almost exactly (BLEU 99.3) but random token strings do not (BLEU 0.2), so the slots hold what the LLM can rebuild from its own knowledge.
+        \item[\textcolor{red}{$\blacktriangleright$}] Llama-2-7B-chat answering from 128 slots, judged by GPT-4: against the full context, 19.6\% wins, 45.4\% losses, 35.0\% ties; against a 128-token summary written by GPT-4, 34.1\% wins and 17.6\% losses.
+        \item[\textcolor{red}{$\blacktriangleright$}] For a batch of 8 inputs of 2,048 tokens, compressing and then decoding is $3.3\times$ faster than decoding from the full context.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.6em}
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/long-context/icae_fig3_architecture.png}\\[0.2em]
+      {\scriptsize Autoencoding pretraining: the frozen decoder rebuilds the context $w_1,\dots,w_L$ from the memory slots. The figure's $k$ is $M$ here, and its $L$ counts context tokens.\par}
+      \vspace{0.3em}
+      {\scriptsize Ge et al., ``In-context Autoencoder for Context Compression in a Large Language Model,'' ICLR 2024, \href{https://arxiv.org/abs/2307.06945v4}{arXiv:2307.06945v4}, Figure~3; numbers from Tables~3, 4, 5 and 7.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{AutoCompressors: Compressing Recursively}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Split a long document into segments of $s$ tokens and append 50 summary tokens to each segment. Their output states are the segment's \textbf{summary vectors}, a soft prompt for the text that follows.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Summary accumulation:} segment $i$ is read with the summary vectors of all earlier segments prepended, so each new summary is computed from fresh text plus the older summaries.
+        \item[\textcolor{red}{$\blacktriangleright$}] Training needs no labels. The loss is ordinary next-token prediction over the whole document, so a summary is good exactly when it helps predict later text. Segment lengths are randomised, and gradients stop after two segments to save memory.
+        \item[\textcolor{red}{$\blacktriangleright$}] OPT-2.7B with $s = 2{,}048$ stores 40 tokens per summary vector. Fine-tuned on 30,720-token sequences, its perplexity on the last segment still falls as the compressed context grows from 14,336 to 28,672 tokens (11.21 to 11.18).
+        \item[\textcolor{red}{$\blacktriangleright$}] Llama-2-7B: 4,096 tokens in 100 vectors predict about as well as 512 plain tokens (perplexity 5.08 against 5.06). Full attention over all 4,096 plain tokens is still better (4.80).
+        \item[\textcolor{red}{$\blacktriangleright$}] Carrying a compressed state from one segment to the next is the recurrent-memory pattern.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/long-context/autocompressors_fig1_summary_accumulation.png}\\[0.2em]
+      {\scriptsize Chevalier et al., ``Adapting Language Models to Compress Contexts,'' EMNLP 2023, \href{https://arxiv.org/abs/2305.14788v2}{arXiv:2305.14788v2}, Figure~1; numbers from Tables~2 and 3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{What Compression Costs}
+  \centering
+  {\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{p{2.3cm} p{1.0cm} p{2.0cm} p{1.25cm} p{1.75cm} p{3.6cm}}
+    \toprule
+    \textbf{Method} & \textbf{Output} & \textbf{Needs} & \textbf{Question} & \textbf{Reported ratio} & \textbf{Reported effect} \\
+    \midrule
+    Selective Context & text & small LM & agnostic & about $2\times$ & BERTScore $-0.023$ \\
+    LLMLingua & text & small LM & agnostic & up to $20\times$ & GSM8K 78.85 to 77.33 \\
+    LongLLMLingua & text & small LM & aware & about $4\times$ & NaturalQuestions 54.1 to 71.2 \\
+    LLMLingua-2 & text & small encoder & agnostic & $2$--$5\times$ & end to end $1.6$--$2.9\times$ faster \\
+    \addlinespace[0.2em]
+    Gist tokens & vectors & fine-tuned LLM & agnostic & $26\times$ & 40\% fewer FLOPs \\
+    ICAE & vectors & LoRA encoder & agnostic & $4\times$ & $3.3\times$ faster \\
+    AutoCompressors & vectors & fine-tuned LLM & agnostic & about $40\times$ & 4,096 tokens $\approx$ 512 plain \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  \raggedright
+  % parskip's paragraph gap applies between full-width list items; the frame group keeps this local
+  \setlength{\parskip}{0.2em}
+  \begin{itemize}\scriptsize\itemsep0.1em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Exact strings go first.} LLMLingua's $20\times$ GSM8K prompt reads ``highl pens'' and ``36030lters'', LongLLMLingua needs subsequence recovery to restore names, a gist model returned ``Culture'' for ``Arts \& Culture'', and ICAE rebuilds random token strings at BLEU 0.2. Spans that must survive verbatim, such as code, identifiers and numbers, are safer left uncompressed.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Hard or soft.} Hard output is readable, works with any API and needs no change to the target model; the reported operating points are about $20\times$ on redundant few-shot prompts and $2$--$5\times$ on documents. Soft output packs more into each position (ICAE's 128 slots beat a 128-token GPT-4 summary), but it is tied to one model's weights, costs a training run and cannot be read.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Aware or agnostic.} Seeing the question lifted accuracy at $4\times$ from 23.5 to 71.2 on the same test (answer in document 10), but the compressed prompt must then be rebuilt for every question. Query-agnostic output is computed once and cached.
+  \end{itemize}
+  {\scriptsize Each ratio is the paper's own operating point on its own benchmark, so the rows are not directly comparable. Sources as on the previous slides.\par}
+\end{frame}
+% ---- sections/long-context/kv-cache-compression ----
+\begin{frame}{Three Ways to Shrink the KV Cache}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] The cache size, $2 \cdot L \cdot h_{kv} \cdot d_h \cdot (\text{bytes per value}) \cdot n$, is a product, and each factor can be attacked separately.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fewer numbers per token:} GQA and MQA share key/value heads, and MLA caches one low-rank latent per token.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fewer bits per number:} KV-cache quantization such as TurboQuant.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fewer tokens:} \textbf{eviction} keeps a budget of $B < n$ tokens per head and layer and drops the rest, so memory and the attention cost of each decoding step scale with $B$.
+        \item[\textcolor{red}{$\blacktriangleright$}] Each eviction method fixes which tokens to keep, when to decide (once after the prompt, or at every decoding step), and from which signal (position or attention). An evicted entry cannot come back later.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{1.2em}
+      % Cell size 0.36 cm; 12 token columns by 4 head rows. The two grey faces behind the grid are the bits axis.
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=1.0,
+          every node/.style={transform shape},
+          kept/.style={draw=black!55, fill=blue!35},
+          gone/.style={draw=black!20, fill=white},
+          axislab/.style={align=center, font=\sffamily\scriptsize},
+          lever/.style={axislab, draw=red!60, fill=red!6, rounded corners=0.06cm, inner sep=2.5pt},
+          oldlever/.style={axislab, draw=black!35, fill=gray!8, rounded corners=0.06cm, inner sep=2.5pt}]
+        \fill[gray!15] (0,1.44) -- (0.45,1.76) -- (4.77,1.76) -- (4.32,1.44) -- cycle;
+        \fill[gray!30] (4.32,0) -- (4.77,0.32) -- (4.77,1.76) -- (4.32,1.44) -- cycle;
+        \draw[black!45] (0,1.44) -- (0.45,1.76) -- (4.77,1.76) -- (4.77,0.32) -- (4.32,0);
+        \draw[black!45] (4.32,1.44) -- (4.77,1.76);
+        \foreach \c in {0,...,11} \foreach \r in {0,...,3}
+          \draw[gone] (\c*0.36,\r*0.36) rectangle ++(0.36,0.36);
+        \foreach \c in {0,3,6,9,10,11} \draw[kept] (\c*0.36,1.08) rectangle ++(0.36,0.36);
+        \foreach \c in {0,2,4,9,10,11} \draw[kept] (\c*0.36,0.72) rectangle ++(0.36,0.36);
+        \foreach \c in {0,1,7,9,10,11} \draw[kept] (\c*0.36,0.36) rectangle ++(0.36,0.36);
+        \foreach \c in {0,5,6,9,10,11} \draw[kept] (\c*0.36,0) rectangle ++(0.36,0.36);
+        \draw[decorate, decoration={brace, amplitude=4pt, mirror}] (0,-0.1) -- (4.32,-0.1)
+          node[midway, below=5pt, axislab] {$n$ tokens};
+        \draw[decorate, decoration={brace, amplitude=4pt}] (-0.1,0) -- (-0.1,1.44)
+          node[midway, left=5pt, axislab] (heads) {$h_{kv}$\\heads};
+        \node[oldlever, anchor=south west] (gqa) at (-1.15,2.2) {GQA, MQA, MLA:\\fewer heads or a latent};
+        \node[oldlever, anchor=south] (quant) at (3.9,2.2) {quantization:\\fewer bits per value};
+        \draw[->, black!55] (heads.north |- gqa.south) -- (heads.north);
+        \draw[->, black!55] (quant.south) -- (3.9,1.66);
+        \node[lever] at (2.16,-1.05) {\textbf{eviction}: keep $B$ of $n$ tokens per head};
+      \end{tikzpicture}\\[0.5em]
+      {\scriptsize One layer's cache. Each of the 4 heads keeps its own $B = 6$ of the $n = 12$ tokens (blue); the grey boxes are the other two levers.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Attention Sinks}
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Window attention} at inference, on a model trained with full attention, caches only the last $w$ tokens. It fails once the first tokens leave the cache: Llama-2-13B has perplexity 5158 with a 1024-token window, and 5.40 when 4 of the 1024 slots hold the first tokens (a 65K-token PG-19 book).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Attention sink:} above the bottom two layers, heads give the first tokens a large share of their attention whatever those tokens say (in Llama-2-7B at 4096 tokens, often more than half). Softmax weights must sum to one, so a head with nothing relevant to read still places its mass somewhere; the first tokens, visible to every later token in training, become that place.
+    \item[\textcolor{red}{$\blacktriangleright$}] Evicting them removes a large part of the softmax denominator and shifts all remaining weights. The effect comes from position: with the first four tokens replaced by line breaks, perplexity is 5.60.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{images/long-context/streamingllm_fig1_cache_strategies.png}\\[0.2em]
+  {\scriptsize In the figure, $T$ is the stream position and $L$ the cache length (here not the layer count). Xiao et al., ``Efficient Streaming Language Models with Attention Sinks,'' ICLR 2024, \href{https://arxiv.org/abs/2309.17453v4}{arXiv:2309.17453v4}, Figure~1; perplexities from Table~1, attention share from Appendix~F.\par}
+\end{frame}
+
+\begin{frame}{StreamingLLM: Sinks Plus a Rolling Window}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Keep the KV of the first 4 tokens (the sinks) and of a rolling window of recent tokens, and evict everything in between. The cache has the same size for any stream length, and no fine-tuning is needed.
+        \item[\textcolor{red}{$\blacktriangleright$}] Positions are counted inside the cache. With tokens 0--3 and 6--8 cached, the token being generated gets position 7, its index in the cache, where the original text would give 9. Keys are cached before RoPE and rotated again at each step.
+        \item[\textcolor{red}{$\blacktriangleright$}] Llama-2, MPT, Falcon and Pythia keep a stable perplexity over 4 million tokens. Four sinks suffice; in Llama-2-7B one or two are not enough. Per-token decoding is up to 22.2$\times$ faster than a sliding window with recomputation (Llama-2-13B, one A6000 GPU).
+        \item[\textcolor{red}{$\blacktriangleright$}] Pre-training with one learnable sink token at the start of every sample makes that token alone sufficient (160M-parameter models).
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio]{images/long-context/streamingllm_fig4_rolling_kv_cache.png}\\[0.2em]
+      {\scriptsize Xiao et al., \href{https://arxiv.org/abs/2309.17453v4}{arXiv:2309.17453v4}, Figure~4; numbers from Tables~2 and 3, Figures~5 and 10, and Appendices~C and D.}\\[0.6em]
+      \begin{tcolorbox}[colframe=KAred, colback=gray!6, boxrule=0.5pt, left=4pt, right=4pt, top=3pt, bottom=3pt]
+        \footnotesize
+        \textbf{What it cannot do.} An evicted token is gone, so StreamingLLM bounds memory without extending what the model can recall. On StreamEval (questions about lines seen earlier in the stream), accuracy drops to zero once the answer lies farther back than the cache. On LongBench, a cache of 4 sinks and 3496 recent tokens scores 11.6 on NarrativeQA, against 18.7 for keeping the first and last 1750 tokens of the input.
+      \end{tcolorbox}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{H\textsubscript{2}O: Keep the Heavy Hitters}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Attention in OPT is over 95\% sparse at inference, and the attention each token accumulates follows a power law: a few \textbf{heavy hitters} (H\textsubscript{2}) collect most of it.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Policy:} half of $B$ holds the newest tokens, half the tokens with the highest running score
+          \[ C_j \leftarrow C_j + a_{t,j}, \]
+          where $a_{t,j}$ is the softmax weight that the query of decoding step $t$ puts on cached token $j$. Each step adds one token and evicts the lowest-scoring older one.
+        \item[\textcolor{red}{$\blacktriangleright$}] A 20\% cache (5$\times$ less KV memory) matches the full cache on most tasks for OPT, LLaMA and GPT-NeoX. On a 16\,GB T4 GPU it allows larger batches and less CPU offloading: up to 29$\times$ the throughput of DeepSpeed ZeRO-Inference and Hugging Face Accelerate, and 3$\times$ that of FlexGen.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/long-context/h2o_fig1_accumulated_attention_eviction.png}\\[0.2em]
+      {\scriptsize Column sums of past attention ($\Sigma$) decide eviction: ``and'' (0.5) leaves the cache. Zhang et al., ``H\textsubscript{2}O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models,'' NeurIPS 2023, \href{https://arxiv.org/abs/2306.14048v3}{arXiv:2306.14048v3}, Figure~1 (lower left).}\\[0.6em]
+      {\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l c c c c}
+        \toprule
+        & COPA & OpenBookQA & PiQA & Winogrande \\
+        \midrule
+        Full cache & 85.00 & 43.20 & 78.51 & 70.24 \\
+        Recent tokens only & 48.00 & 25.20 & 55.82 & 49.17 \\
+        Recent + H\textsubscript{2} & 84.00 & 43.00 & 78.45 & 69.06 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize OPT-30B with a 20\% cache, accuracy in \%: Table~2 of the same paper; throughput from Tables~3 and 4.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SnapKV: The Last Prompt Tokens Vote}
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item[\textcolor{red}{$\blacktriangleright$}] The prompt positions a head reads while generating are already visible in the attention of the last prompt tokens, and they stay the same over 512 generated tokens. Those last tokens usually contain the question.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Once, after prefill}, for each head: the last $w_{\text{obs}}$ prompt tokens (16 or 32) vote $C_j = \sum_{i \in \text{obs}} a_{i,j}$ for every earlier position $j$, where $a_{i,j}$ is the attention weight of query $i$ on key $j$. Max-pooling over $C$ (kernel 5 or 7) keeps the neighbours of a strong position with it, and the top $B - w_{\text{obs}}$ positions plus the window form the cache. Generated tokens are appended without further eviction.
+    \item[\textcolor{red}{$\blacktriangleright$}] LWM-Text-Chat-1M on one A100-80GB: at 16K tokens, decoding is 3.6$\times$ faster and the longest input at batch size 2 grows 8.2$\times$ (16K to 131K); with $B = 1024$, a planted sentence (the needle) is retrieved correctly up to 140K tokens, with a small accuracy drop up to 380K. On LongBench (about 13K tokens per input), Mistral-7B with $B = 1024$ beats H\textsubscript{2}O with 4096 on 11 of 16 tasks.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{images/long-context/snapkv_fig1_observation_window_voting.png}\\[0.2em]
+  {\scriptsize Li et al., ``SnapKV: LLM Knows What You are Looking for Before Generation,'' NeurIPS 2024, \href{https://proceedings.neurips.cc/paper_files/paper/2024/hash/28ab418242603e0f7323e54185d19bde-Abstract-Conference.html}{proceedings.neurips.cc}, Figure~1; numbers from Sections~3 and 5.\par}
+\end{frame}
+
+\begin{frame}{PyramidKV: A Different Budget per Layer}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pyramidal information funneling:} in multi-document QA, LLaMA spreads attention almost uniformly in the lowest layers, keeps it inside each document in the middle layers, and concentrates it on a few tokens, sinks among them, in the upper layers.
+        \item[\textcolor{red}{$\blacktriangleright$}] A uniform budget therefore wastes slots at the top and starves the bottom. PyramidKV keeps the last $\alpha = 8$ tokens in every layer and spreads the rest linearly over the $L$ layers with average $B$:
+          \[ B_\ell = B_0 - \frac{B_0 - B_{L-1}}{L-1}\,\ell, \]
+          \[ B_{L-1} = \frac{B}{\beta}, \qquad B_0 = 2B - \frac{B}{\beta}, \]
+          where $B_\ell$ is the budget of layer $\ell$ and $\beta$ sets the slope. With $\beta = 20$, layer 0 keeps $39B/20$ tokens and the top layer $B/20$. Within a layer, tokens are picked as in SnapKV.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.8em}
+      \includegraphics[width=\linewidth,height=0.40\textheight,keepaspectratio]{images/long-context/pyramidkv_fig1_layerwise_budgets.png}\\[0.2em]
+      {\scriptsize Blue: kept prompt entries in each layer; red: the query tokens at the end of the prompt, always kept. Cai et al., ``PyramidKV: Dynamic KV Cache Compression based on Pyramidal Information Funneling,'' COLM 2025; figure from the preprint \href{https://arxiv.org/abs/2406.02069v4}{arXiv:2406.02069v4}, Figure~1.\par}
+      \vspace{0.6em}
+      \raggedright
+      \begin{itemize}\footnotesize
+        \item[\textcolor{red}{$\blacktriangleright$}] LongBench (LLaMA-3-8B and 70B Instruct, Mistral-7B): full-cache quality with 12\% of the cache; with 0.7\%, up to 20.5 points above the uniform-budget methods (TREC).
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{What Eviction Breaks}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] Every method above decides from what it has already seen: position, or the attention of past queries. A token that only a later question needs is dropped before that question exists.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{7.7cm} >{\raggedright\arraybackslash}p{2.2cm}}
+    \toprule
+    \textbf{Failure} & \textbf{Measured effect} & \textbf{Source} \\
+    \midrule
+    Question arrives after compression & SnapKV compressing a shared context before the query is known (Llama-3.1-8B): semantic retrieval falls from 19.0 to 9.7, multi-task from 5.1 to 0.0 & SCBench, Table~5 \\
+    \addlinespace[0.15em]
+    Follow-up turns on one cached context & Eviction methods do well only on the first request; methods that keep all $n$ entries improve as requests accumulate & SCBench, Figure~3 \\
+    \addlinespace[0.15em]
+    Easy needles flatter eviction & H\textsubscript{2}O at 4$\times$ compression (Llama-3-8B-Instruct) on passkey retrieval, recalling a number hidden in filler text: 100\% for a 7-digit key, 35.0\% for a 64-digit key; H\textsubscript{2}O never evicts during prefill, so the first digits come free. 2-bit KIVI quantization: 100\% to 91.0\% & Yuan et al., Section~3.3 \\
+    \addlinespace[0.15em]
+    Kernel support & Accumulated scores need the attention matrix that FlashAttention never writes out; H\textsubscript{2}O has no FlashAttention-compatible kernel & Yuan et al., Table~1 and Section~4 \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] Eviction is safest when the question is in the prompt and the context is used once. For shared, reused contexts, SCBench found that methods keeping all $n$ entries degrade far less.
+  \end{itemize}
+  {\scriptsize Li et al., ``SCBench: A KV Cache-Centric Analysis of Long-Context Methods,'' ICLR 2025, \href{https://arxiv.org/abs/2412.10319v2}{arXiv:2412.10319v2}; Yuan et al., ``KV Cache Compression, But What Must We Give in Return? A Comprehensive Benchmark of Long Context Capable Approaches,'' Findings of EMNLP 2024, \href{https://arxiv.org/abs/2407.01527v2}{arXiv:2407.01527v2}.\par}
+\end{frame}
+% ---- sections/long-context/hierarchical-attention ----
+\begin{frame}{Hierarchical Attention Networks}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.60\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] A \textbf{hierarchical attention network} (HAN) builds sentence vectors from words, then a document vector from sentences.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Word level.} A bidirectional GRU reads sentence $i$ and returns an annotation $\mathbf{h}_{it}$ for each word $t$. Attention pools the words of the sentence:
+          \[ \alpha_{it} = \frac{\exp(\mathbf{u}_{it}^\top \mathbf{u}_w)}{\sum_{t'} \exp(\mathbf{u}_{it'}^\top \mathbf{u}_w)}, \qquad \mathbf{s}_i = \sum_t \alpha_{it}\, \mathbf{h}_{it}. \]
+          Here $\mathbf{u}_{it} = \tanh(W_w \mathbf{h}_{it} + \mathbf{b}_w)$, $\mathbf{u}_w$ is a learned query (``what is the informative word''), $\alpha_{it}$ the weight of word $t$ and $\mathbf{s}_i$ the sentence vector: additive attention with a learned query instead of a decoder state.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Sentence level.} A second bidirectional GRU reads $\mathbf{s}_1, \mathbf{s}_2, \dots$ and returns $\mathbf{h}_i$. The same pooling with its own query $\mathbf{u}_s$ gives the document vector $\mathbf{v} = \sum_i \alpha_i \mathbf{h}_i$, and $\operatorname{softmax}(W_c \mathbf{v} + \mathbf{b}_c)$ predicts the class.
+        \item[\textcolor{red}{$\blacktriangleright$}] Yelp 2015 accuracy (1.57M reviews, five ratings; Table~2): flat word-level CNN 61.5\%, HAN with uniform weights ($\mathbf{u}_w = \mathbf{u}_s = \mathbf{0}$) 69.9\%, full HAN 71.0\%. The hierarchy gives most of the gain.
+      \end{itemize}
+    \column{0.38\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{images/long-context/han_fig2_hierarchical_attention_network.png}\\[0.2em]
+      {\scriptsize Yang et al., ``Hierarchical Attention Networks for Document Classification,'' NAACL 2016, \href{https://aclanthology.org/N16-1174/}{aclanthology.org/N16-1174}, Figure~2.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Two-Level Transformers for Long Documents}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] Replace the GRUs with Transformers. Split the $n$ tokens into $n/s$ segments of $s$ tokens ($s$: segment length), attend fully inside each segment, then across one summary vector per segment. Scores per layer:
+          \[ \tfrac{n}{s}\cdot s^2 + \big(\tfrac{n}{s}\big)^2 = ns + \big(\tfrac{n}{s}\big)^2 \quad \text{instead of } n^2. \]
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Worked number:} $n = 16{,}384$ and $s = 128$ give $2{,}097{,}152 + 16{,}384 \approx 2.1$ million scores against $n^2 \approx 268$ million, a $127\times$ cut. The sum is smallest at $s = (2n)^{1/3}$, here $s = 32$ and 0.79 million scores.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Hi-Transformer} uses sentences as segments: a sentence Transformer over each sentence plus an appended [CLS] token, a document Transformer across the $n/s$ [CLS] vectors, then a second sentence Transformer that re-reads each sentence with its document-aware vector. With sentences of $s$ words and width $d$, the cost is $O(nsd + (n/s)^2 d)$ against $O(n^2 d)$.
+        \item[\textcolor{red}{$\blacktriangleright$}] Words in different sentences meet only through summaries. Dropping the downward pass lowers accuracy on all three datasets tested, e.g.\ MIND news topics from 82.51\% to 81.92\% (Figure~2).
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      \vspace{1.0em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.82,
+          every node/.style={transform shape}]
+        % 12 tokens in 3 segments of s = 4; cell 0.25 cm, row 0 at the top
+        \foreach \k in {0,1,2} {
+          \fill[green!30] (\k,{2-\k}) rectangle ({\k+1},{3-\k});
+        }
+        \draw[gray!45, step=0.25] (0,0) grid (3,3);
+        \draw[thick] (0,0) rectangle (3,3);
+        \draw[decorate, decoration={brace, amplitude=3pt}] (0,3.08) -- (1,3.08) node[midway, above=2pt] {$s$};
+        \node[align=center] at (1.5,-0.42) {inside segments:\\ $n/s$ blocks of $s^2$};
+        \fill[orange!35] (4.9,0.75) rectangle (6.4,2.25);
+        \draw[gray!45, step=0.5, shift={(4.9,0.75)}] (0,0) grid (1.5,1.5);
+        \draw[thick] (4.9,0.75) rectangle (6.4,2.25);
+        \node[align=center] at (5.65,0.3) {across segments:\\ $(n/s)^2$};
+        \draw[->, thick] (3.2,1.5) -- (4.75,1.5) node[midway, above, align=center] {one summary\\ per segment};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Shaded cells are the scores one layer computes for 12 tokens in segments of 4. Full attention would fill the whole square.\par}
+      \vspace{0.6em}
+      {\scriptsize Wu et al., ``Hi-Transformer: Hierarchical Interactive Transformer for Efficient and Effective Long Document Modeling,'' ACL 2021, \href{https://arxiv.org/abs/2106.01040v3}{arXiv:2106.01040v3}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Longformer: Sliding, Dilated and Global Attention}
+  \centering
+  \includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{images/long-context/longformer_fig2_attention_patterns.png}\\[0.1em]
+  {\scriptsize Beltagy et al., ``Longformer: The Long-Document Transformer,'' arXiv 2020, \href{https://arxiv.org/abs/2004.05150v2}{arXiv:2004.05150v2}, Figure~2.}\par
+  \vspace{0.3em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{(b) Sliding window}, here inside a bidirectional encoder: $w/2$ tokens on each side, cost $O(nw)$, receptive field $L \cdot w$ after $L$ layers.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{(c) Dilated window:} attend to every $\delta$-th position, as a dilated convolution does. The receptive field grows to $L \cdot \delta \cdot w$ at the same cost. Heads can differ: undilated heads keep local detail while dilated heads reach far. The character-level model widens $w$ from lower to upper layers and dilates only 2 heads of the upper layers.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{(d) Global attention} on a few positions chosen per task: [CLS] for classification, every question token for QA. It is symmetric: a global token attends to all $n$ tokens and all tokens attend to it. With $g$ global tokens there are about $n(w + 2g)$ scores, still linear in $n$.
+        \item[\textcolor{red}{$\blacktriangleright$}] Global attention has its own projections $Q_g, K_g, V_g$, initialised as copies of the window projections $Q_s, K_s, V_s$. WikiHop dev accuracy after 5 fine-tuning epochs (Table~10): 73.8 with both, 72.2 without the separate projections, 65.5 with no global attention.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Longformer: Extending RoBERTa to 4,096 Tokens}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] Longformer starts from the RoBERTa checkpoint and continues masked-language-model (MLM) training. Every layer uses a window of $w = 512$, so each token does the same attention work as in 512-token RoBERTa.
+        \item[\textcolor{red}{$\blacktriangleright$}] RoBERTa learned only 512 absolute position embeddings; all 4,096 positions start as 8 back-to-back copies of them. Several BERT heads attend mainly to the previous or next token, so the copies keep that local structure except at the 7 seams. LED, the encoder--decoder variant, stretches BART from 1K to 16K positions the same way.
+        \item[\textcolor{red}{$\blacktriangleright$}] MLM bits per character, base size (Table~5): RoBERTa at 512 tokens 1.846; Longformer at 4,096 with random new positions 10.299, with copies 1.957, after 2K updates 1.753, after 65K updates 1.705.
+        \item[\textcolor{red}{$\blacktriangleright$}] The RoBERTa baseline encodes 512-token pieces separately and concatenates the outputs. Longformer reads up to 4,096 tokens in one pass, with global attention on the question or on [CLS]. The largest gain is on Hyperpartisan: 645 news articles averaging 705 wordpieces.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \vspace{0.6em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.8,
+          every node/.style={transform shape},
+          posbox/.style={draw, minimum width=0.8cm, minimum height=0.55cm, inner sep=0pt}]
+        \node[posbox, fill=blue!35] at (0,0) {0--511};
+        \foreach \i in {1,...,7} {
+          \node[posbox, fill=blue!10] at ({0.84*\i},0) {copy};
+        }
+        \draw[decorate, decoration={brace, amplitude=3pt, mirror}] (-0.4,-0.38) -- (6.28,-0.38) node[midway, below=3pt] {position table, 4,096 rows};
+      \end{tikzpicture}\\[0.3em]
+      {\scriptsize Initial position table: RoBERTa's 512 learned rows, then 7 copies.\par}
+      \vspace{0.8em}
+      {\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lcc}
+        \toprule
+        \textbf{Task (metric)} & \textbf{RoBERTa} & \textbf{Longformer} \\
+        \midrule
+        WikiHop (acc.) & 72.4 & 75.0 \\
+        TriviaQA (F1) & 74.3 & 75.2 \\
+        HotpotQA (joint F1) & 63.5 & 64.4 \\
+        OntoNotes (avg.\ F1) & 78.4 & 78.6 \\
+        IMDB (acc.) & 95.3 & 95.7 \\
+        Hyperpartisan (F1) & 87.4 & 94.8 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.3em}
+      {\scriptsize Base models, development sets. Beltagy et al., \href{https://arxiv.org/abs/2004.05150v2}{arXiv:2004.05150v2}, Tables~5--7.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BigBird: Random, Window and Global Attention}
+  \centering
+  \includegraphics[width=\textwidth,height=0.21\textheight,keepaspectratio]{images/long-context/bigbird_fig1_attention_components.png}\\[0.1em]
+  {\scriptsize Zaheer et al., ``Big Bird: Transformers for Longer Sequences,'' NeurIPS 2020, \href{https://arxiv.org/abs/2007.14062v2}{arXiv:2007.14062v2}, Figure~1.}\par
+  \vspace{0.1em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] As a graph, query $i$ reads key $j$ only along an edge, and full attention is the complete graph. BigBird keeps \textbf{(a)} $r$ random keys per query, \textbf{(b)} a window of $w$ neighbours, \textbf{(c)} $g$ global tokens joined to every token both ways.
+        \item[\textcolor{red}{$\blacktriangleright$}] Random graphs with $\tilde{O}(n)$ edges ($\tilde{O}$ hides log factors) have $O(\log n)$ shortest paths, so information mixes fast.
+        \item[\textcolor{red}{$\blacktriangleright$}] BigBird-ITC (internal transformer construction: some existing tokens are made global) base uses blocks of $b = 64$ with $g = 2b$, $w = 3b$, $r = 3b$: each non-global query reads $128 + 192 + 192 = 512$ keys, as in 512-token BERT, but $n = 4{,}096$ (Table~8), 8$\times$ longer on similar 16\,GB chips.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Universal approximation} (Theorem~1): with a star in the graph, one global token joined to all, sparse attention approximates any continuous sequence-to-sequence function. A sparse encoder--decoder is Turing complete, assuming arbitrary precision as for full attention.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{No free lunch} (Proposition~1): finding each vector's farthest vector takes one full-attention layer, but $\tilde{\Omega}(n^{1-o(1)})$ layers for any sparse pattern with $\tilde{O}(n)$ edges.
+        \item[\textcolor{red}{$\blacktriangleright$}] Without global tokens, at 512 tokens: SQuAD 85.1 against 88.5 for BERT (Table~1). At 4,096 tokens: TriviaQA dev F1 79.5, against 75.2 for Longformer and 74.3 for RoBERTa (Table~2).
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{H-Transformer-1D: Fine Near, Coarse Far}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] An LSTM language model uses about 200 tokens of context but ignores word order beyond the last 50, keeping the distant past ``only as a rough semantic field or topic.''
+        \item[\textcolor{red}{$\blacktriangleright$}] H-Transformer-1D builds this into attention with a \textbf{hierarchical matrix} (H-matrix) from numerical analysis: exact blocks near the diagonal, low-rank blocks farther away, larger with distance.
+        \item[\textcolor{red}{$\blacktriangleright$}] Average adjacent pairs of queries and keys (sum the values) to get $n/2, n/4, \dots$ coarse tokens over $\log_2(n/b)$ levels. At each level a block of $b$ tokens attends only to neighbouring blocks, so a level-$l$ score stands for $2^l \times 2^l$ token pairs. Every block is $b \times b$, which suits dense GPU kernels; building and applying the matrix each take about $5nbd$ operations, linear in $n$.
+        \item[\textcolor{red}{$\blacktriangleright$}] One Billion Word perplexity: 20.25 at 144M parameters, against 21.8 for Transformer-XL at 800M (Table~2).
+      \end{itemize}
+      \vspace{0.1em}
+      {\scriptsize Khandelwal et al., ``Sharp Nearby, Fuzzy Far Away: How Neural Language Models Use Context,'' ACL 2018, \href{https://arxiv.org/abs/1805.04623v1}{arXiv:1805.04623v1}.\par}
+    \column{0.45\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.7,
+          every node/.style={transform shape}]
+        % 16 x 16 attention matrix, cell 0.2 cm, row 0 at the top
+        \fill[blue!7] (1.6,1.6) rectangle (3.2,3.2);
+        \fill[blue!7] (0,0) rectangle (1.6,1.6);
+        \fill[blue!20] (0.8,2.4) rectangle (1.6,3.2);
+        \fill[blue!20] (0,1.6) rectangle (0.8,2.4);
+        \fill[blue!20] (2.4,0.8) rectangle (3.2,1.6);
+        \fill[blue!20] (1.6,0) rectangle (2.4,0.8);
+        \foreach \k in {0,1,2,3} {
+          \fill[blue!40] ({0.8*\k},{2.4-0.8*\k}) rectangle ({0.8*\k+0.8},{3.2-0.8*\k});
+          \draw[white, line width=0.6pt] ({0.8*\k+0.4},{2.4-0.8*\k}) -- ++(0,0.8);
+          \draw[white, line width=0.6pt] ({0.8*\k},{2.8-0.8*\k}) -- ++(0.8,0);
+          \foreach \dx in {0.2,0.6} {
+            \foreach \dy in {0.2,0.6} {
+              \node at ({0.8*\k+\dx},{2.4-0.8*\k+\dy}) {2};
+            }
+          }
+        }
+        \draw[black!60] (0,1.6) -- (3.2,1.6) (1.6,0) -- (1.6,3.2);
+        \draw[black!60] (0,2.4) -- (1.6,2.4) (0.8,1.6) -- (0.8,3.2);
+        \draw[black!60] (1.6,0.8) -- (3.2,0.8) (2.4,0) -- (2.4,1.6);
+        \draw[thick] (0,0) rectangle (3.2,3.2);
+        \node at (2.4,2.4) {2};
+        \node at (0.8,0.8) {2};
+        \node at (1.2,2.8) {2};
+        \node at (0.4,2.0) {2};
+        \node at (2.8,1.2) {2};
+        \node at (2.0,0.4) {2};
+        \node at (1.6,3.45) {keys};
+        \node[rotate=90] at (-0.28,1.6) {queries};
+        \fill[blue!40] (3.55,2.8) rectangle (3.8,3.05);
+        \node[anchor=west] at (3.85,2.925) {$2\times2$: exact};
+        \fill[blue!20] (3.55,2.3) rectangle (3.8,2.55);
+        \node[anchor=west] at (3.85,2.425) {$4\times4$: rank 2};
+        \draw[black!40, fill=blue!7] (3.55,1.8) rectangle (3.8,2.05);
+        \node[anchor=west] at (3.85,1.925) {$8\times8$: rank 2};
+      \end{tikzpicture}\\[0.1em]
+      {\scriptsize Ranks for 16 tokens, redrawn after Zhu \& Soricut, ``H-Transformer-1D: Fast One-Dimensional Hierarchical Attention for Sequences,'' ACL 2021, \href{https://arxiv.org/abs/2107.11906v1}{arXiv:2107.11906v1}, Eq.~(20).\par}
+      \vspace{0.4em}
+      {\scriptsize\setlength{\tabcolsep}{2.5pt}
+      \begin{tabular}{lcccc}
+        \toprule
+        \textbf{LRA accuracy} & \textbf{ListOps} & \textbf{Text} & \textbf{Pathfinder} & \textbf{Avg.} \\
+        \midrule
+        Transformer & 36.37 & 64.27 & 71.40 & 54.39 \\
+        BigBird & 36.05 & 64.02 & 74.87 & 55.01 \\
+        H-Transformer-1D & 49.53 & 78.69 & 68.78 & 61.41 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize Long Range Arena (LRA): six classification tasks on 1K--16K tokens, such as ListOps (nested arithmetic) and Pathfinder (do two circles connect?). Avg.\ covers five tasks, two not shown. Every model here fails Path-X, which S4 later solved. Table~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Fixed Patterns Compared}
+  \centering
+  {\scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{2.5cm}}
+    \toprule
+    \textbf{Pattern} & \textbf{Who attends to whom} & \textbf{Scores per layer} & \textbf{What is lost} & \textbf{Examples} \\
+    \midrule
+    Sliding window & each token reads its $w$ nearest tokens & $nw$ & links beyond $w$ need many layers & Mistral~7B, Gemma~2/3 local layers \\
+    \addlinespace[0.1em]
+    Swin windows & local windows, shifted in alternate layers & linear in patches & far patches interact only over depth & Swin Transformer \\
+    \addlinespace[0.1em]
+    Two-level segments & inside each segment, then across summaries & $ns + (n/s)^2$ & token links across segments & HAN, HIBERT, Hi-Transformer \\
+    \addlinespace[0.1em]
+    Window, dilation, global & window; dilated heads; $g$ global tokens & $\approx n(w + 2g)$ & global positions chosen by hand per task & Longformer, LED \\
+    \addlinespace[0.1em]
+    Window, random, global & window; $r$ random keys; $g$ global tokens & $\approx n(w + r + 2g)$ & some tasks need far more layers & BigBird \\
+    \addlinespace[0.1em]
+    Pooled hierarchy (H-matrix) & exact near blocks; coarser blocks farther away & $\approx 5nb$ & far detail averaged away & H-Transformer-1D \\
+    \addlinespace[0.1em]
+    Byte patches & local byte models; a global model over patches & quadratic in patches & detail inside a patch compressed & MEGABYTE (fixed stride), BLT \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] In every row, the keys a query may read are fixed before the query is compared with any key. Block-sparse attention lets each query choose which blocks to read.
+  \end{itemize}
+\end{frame}
+% ---- sections/long-context/block-sparse-attention ----
+\begin{frame}{The Coarse-to-Fine Recipe}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] Split the $n$ cached keys into $n/b$ contiguous blocks of $b$ tokens. Give each block one cheap summary key: the mean of its keys, a trained landmark token, or a learned compressed token.
+        \item[\textcolor{red}{$\blacktriangleright$}] The query $q_t$ scores the summaries, keeps the top-$k$ blocks and runs exact softmax attention over their $kb$ keys. Unlike the fixed patterns, the choice depends on the query.
+        \item[\textcolor{red}{$\blacktriangleright$}] Keys read per query: $n/b + kb$ instead of $n$. The sum is smallest at $b = \sqrt{n/k}$, where it equals $2\sqrt{nk}$. Over all $n$ queries: $n^2/b + nkb$ instead of $n^2$.
+        \item[\textcolor{red}{$\blacktriangleright$}] Contiguous blocks suit GPUs. A chosen block is one tile of the KV cache, copied from HBM to SRAM in one pass and multiplied on tensor cores like a FlashAttention tile. Scattered single tokens turn every load into a gather.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.6em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.92,
+          every node/.style={transform shape},
+          tok/.style={draw, minimum width=0.2cm, minimum height=0.42cm, inner sep=0pt},
+          summ/.style={draw, minimum width=0.42cm, minimum height=0.42cm, inner sep=0pt},
+          qbox/.style={draw, rounded corners=0.08cm, fill=yellow!25, minimum width=0.7cm, minimum height=0.5cm}]
+        % six blocks of b = 4 keys; block i spans x = 0.95i to 0.95i + 0.8
+        \foreach \i/\s/\sel in {0/0.3/0, 1/2.4/1, 2/0.1/0, 3/0.6/0, 4/1.9/1, 5/0.2/0} {
+          \pgfmathsetmacro{\xl}{0.95*\i}
+          \pgfmathsetmacro{\xc}{0.95*\i+0.4}
+          \ifnum\sel=1
+            \def\tf{green!35}\def\sf{green!45}
+            \draw[green!50!black, dashed, rounded corners=0.08cm] (\xl-0.07, -0.08) rectangle (\xl+0.87, 2.02);
+          \else
+            \def\tf{gray!8}\def\sf{blue!12}
+          \fi
+          \foreach \j in {0,...,3}
+            \node[tok, fill=\tf] at (\xl+0.1+0.2*\j, 0.21) {};
+          \draw[gray] (\xl, 0.42) -- (\xc-0.21, 1.54);
+          \draw[gray] (\xl+0.8, 0.42) -- (\xc+0.21, 1.54);
+          \node[summ, fill=\sf] at (\xc, 1.75) {};
+          \node at (\xc, 2.3) {\s};
+        }
+        \node[qbox] (q) at (-1.0, 1.75) {$q_t$};
+        \draw[->, thick] (q.east) -- (0.12, 1.75);
+        \node[anchor=east] at (-0.15, 2.3) {score};
+        \node[anchor=east] at (-0.15, 0.98) {pool};
+        \node[anchor=east] at (-0.15, 0.21) {keys};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize $n = 24$ keys, $b = 4$, $k = 2$: the query scores 6 summaries and reads the 8 keys of the green blocks exactly, 14 reads instead of 24.\par}
+      \vspace{0.6em}
+      \begin{itemize}\footnotesize
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Worked number:} $n = 65{,}536$ and $k = 16$ give $b = 64$, so 1,024 summaries plus 1,024 exact keys: 2,048 reads instead of 65,536, a 32$\times$ cut.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Landmark Tokens Gate Whole Blocks}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Mohtashami and Jaggi (EPFL) append a \textbf{landmark token} to every block of $b$ tokens. Training makes its key the summary of the block, so attention itself does the retrieval.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Grouped softmax.} Query token $i$ takes one softmax over its own block and all other landmarks, and a separate softmax inside each other block. A token $j$ in another block gets the weight
+          \[ a_{ij} = P_{ij}\, P_{i,p_j}, \]
+          its probability inside its block times that of its block's landmark $p_j$, so the landmark gates the whole block.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Inference.} Each token and head loads the top-$k$ blocks by landmark score; only the landmarks must stay on the GPU. Blocks of 50 tokens cut attention work about 50-fold.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{LLaMA 7B}, fine-tuned for 15,000 steps at context length 512, finds a hidden pass key in 98\% of 50 prompts at 32,070 tokens. The base model fails just past its 2,048-token training length.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{images/long-context/landmark_fig3b_passkey_retrieval.png}\\[0.2em]
+      {\scriptsize Pass-key accuracy against prompt length; grey band: LLaMA's training lengths, red crosses: out of memory, green star: cache offloaded to CPU, 5 blocks per head. Mohtashami \& Jaggi, ``Random-Access Infinite Context Length for Transformers,'' NeurIPS 2023, \href{https://arxiv.org/abs/2305.16300v2}{arXiv:2305.16300v2}, Figure~3(b).\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{MoBA: Routing Queries to Key Blocks}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Lu et al.\ (Moonshot AI) apply mixture-of-experts (MoE) top-$k$ gating to attention: blocks of keys and values are the experts.
+        \item[\textcolor{red}{$\blacktriangleright$}] The gate has no parameters. Query $t$ scores block $i$ by
+          \[ r_i = \big\langle q_t,\ \operatorname{mean}(K_{[i]}) \big\rangle \]
+          ($K_{[i]}$: the $b$ keys of block $i$) and attends to the $k$ highest-scoring blocks.
+        \item[\textcolor{red}{$\blacktriangleright$}] Future blocks are excluded; the query's own block is always one of the $k$, with a causal mask, like a shared expert.
+        \item[\textcolor{red}{$\blacktriangleright$}] Queries are regrouped by block for variable-length FlashAttention (panel b) and merged by online softmax.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.44\textheight,keepaspectratio]{images/long-context/moba_fig1_running_example_and_kernel.png}\\[0.2em]
+      {\scriptsize (a) Two queries, four blocks, top-2 routing; (b) the gate in front of variable-length FlashAttention. Lu et al., ``MoBA: Mixture of Block Attention for Long-Context LLMs,'' 2025, \href{https://arxiv.org/abs/2502.13189v1}{arXiv:2502.13189v1}, Figure~1.\par}
+  \end{columns}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.15em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Same parameters as full attention}, so layers can switch. A 1M-token Llama 3.1 8B trained 100B more tokens with MoBA ($b = 4096$, $k = 12$, last 3 of 32 layers dense; MoBA in prefill only) scores 0.7818 on RULER at 128K, full attention 0.7849.
+    \item[\textcolor{red}{$\blacktriangleright$}] Attention runs 6.5$\times$ faster than FlashAttention on a 1M-token prefill and 16$\times$ at 10M. MoBA serves long-context requests in Moonshot's Kimi assistant.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{NSA: Three Branches and a Gate}
+  \centering
+  \includegraphics[width=\textwidth,height=0.33\textheight,keepaspectratio]{images/long-context/nsa_fig2_three_branches.png}\\[0.2em]
+  {\scriptsize Left: the three branches; right: the masks they produce. Yuan et al., ``Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention,'' ACL 2025, \href{https://aclanthology.org/2025.acl-long.1126/}{aclanthology.org/2025.acl-long.1126}, Figure~2.\par}
+  \vspace{0.4em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item[\textcolor{red}{$\blacktriangleright$}] Yuan et al.\ (DeepSeek-AI, Peking University) give every query three branches, each with its own keys and values. In their 27B model:
+          \begin{itemize}\scriptsize\itemsep0.1em
+            \item \textbf{Compressed:} a small MLP maps each block of 32 keys (stride 16) to one coarse key.
+            \item \textbf{Selected:} 16 blocks of 64 tokens at full resolution, always including the first block and the 2 most recent.
+            \item \textbf{Sliding window:} the last $w = 512$ tokens, so fast-learned local patterns do not crowd out the other branches.
+          \end{itemize}
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item[\textcolor{red}{$\blacktriangleright$}] A learned gate mixes the branches:
+          \[ o_t = \sum_{c\,\in\,\{\mathrm{cmp},\,\mathrm{slc},\,\mathrm{win}\}} g_t^{c}\, \mathrm{Attn}\big(q_t, \tilde K_t^{c}, \tilde V_t^{c}\big), \]
+          where $\tilde K_t^{c}, \tilde V_t^{c}$ are the keys and values branch $c$ gives query $t$, and $g_t^{c} \in [0,1]$ is an MLP with a sigmoid on the token's features.
+        \item[\textcolor{red}{$\blacktriangleright$}] Block scores come almost free: the compressed branch's probabilities $\mathrm{softmax}(q_t^{\top}\tilde K_t^{\mathrm{cmp}})$, summed over the heads of a GQA group.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{NSA Is Trained Sparse From the Start}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Kernel.} A kernel written in Triton, a Python-based GPU programming language, loads queries by GQA group. The group shares one block list, so each chosen block moves from HBM to SRAM once and serves every head in one dense matrix multiply.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Training.} No extra loss: the compressed branch that scores blocks is trained by the language-model loss through the gate.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Setup.} A 27B-parameter MoE (3B active) with GQA, pretrained on 270B tokens at 8k and adapted to 32k with YaRN, next to a full-attention twin.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Quality.} General benchmarks 0.456 against 0.443 (ahead on 7 of 9), LongBench long-document tasks 0.469 against 0.437, perfect needle retrieval at 64k.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Speed at 64k} on A100: forward 9.0$\times$ and backward 6.0$\times$ over Triton FlashAttention-2. A decoding step reads $n/16 + 16 \cdot 64 + 512 = 5{,}632$ tokens instead of 65,536, an expected 11.6$\times$.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.8em}
+      \includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{images/long-context/nsa_fig1_quality_and_speedup.png}\\[0.2em]
+      {\scriptsize Left: average scores (``Reasoning'': AIME 2024 competition maths, after distillation); right: speedups at 64k. Yuan et al., \href{https://aclanthology.org/2025.acl-long.1126/}{aclanthology.org/2025.acl-long.1126}, Figure~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{DeepSeek Sparse Attention: Token-Level Top-$k$}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] DeepSeek-V3.2 has one architectural change from DeepSeek-V3.1-Terminus: DeepSeek Sparse Attention (DSA), added by continued training.
+        \item[\textcolor{red}{$\blacktriangleright$}] A \textbf{lightning indexer} scores each earlier token $u$ for query token $t$:
+          \[ I_{t,u} = \sum_{j=1}^{H^{I}} \alpha_{t,j}^{I}\, \mathrm{ReLU}\big(q_{t,j}^{I} \cdot k_{u}^{I}\big), \]
+          with $H^{I}$ the small number of indexer heads, $q_{t,j}^{I}$ and the weight $\alpha_{t,j}^{I}$ from token $t$, and $k_u^{I}$ from token $u$. It can run in 8-bit floating point (FP8).
+        \item[\textcolor{red}{$\blacktriangleright$}] Each query keeps its $k = 2048$ top-scoring tokens and runs MLA on them in multi-query form, so one entry serves all heads. Core attention drops from $O(n^2)$ to $O(nk)$; the indexer stays $O(n^2)$ but is far cheaper.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.40\textheight,keepaspectratio]{images/long-context/dsv32_fig3_inference_cost.png}\\[0.2em]
+      {\scriptsize Cost per million tokens by position on H800 GPUs at 2 USD per GPU hour. At 128K, V3.1-Terminus against V3.2: \$0.67 vs \$0.19 (prefill), \$2.15 vs \$0.25 (decode). DeepSeek-AI, ``DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models,'' 2025, \href{https://arxiv.org/abs/2512.02556v1}{arXiv:2512.02556v1}, Figure~3.\par}
+      \vspace{0.3em}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Warm-up:} attention stays dense; only the indexer trains, by a KL loss towards the head-summed attention. 1,000 steps, 2.1B tokens.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Sparse stage:} top-$k$ on, all weights train. 15,000 steps, 943.7B tokens of 128K sequences.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Four Ways to Choose Where to Look}
+  \centering
+  {\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.35cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.35cm} >{\raggedright\arraybackslash}p{3.1cm}}
+    \toprule
+    \textbf{Method} & \textbf{Unit selected} & \textbf{Selection signal} & \textbf{Sparsity added} & \textbf{What the kernel needs} \\
+    \midrule
+    Landmark (2023) & blocks (50 tokens in its language-model runs) & attention to one landmark token per block & pretraining or fine-tuning & block list per token and head; cache can sit in CPU memory \\
+    \addlinespace[0.15em]
+    MoBA (2025) & blocks of 256 to 4,096 & $q_t$ against mean-pooled keys; own block always kept & from scratch or continued; per-layer switch & queries regrouped by block, variable-length FlashAttention \\
+    \addlinespace[0.15em]
+    NSA (2025) & blocks of 64, coarse blocks, a window & compressed-branch attention, summed over a GQA group & from the first pretraining step & one block list per GQA group, contiguous loads into SRAM \\
+    \addlinespace[0.15em]
+    DSA (2025) & single tokens, $k = 2048$ & lightning indexer: a few ReLU heads in FP8 & continued: warm-up, then sparse stage & entries shared by all heads (multi-query MLA), not contiguous \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.6em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] All four cut compute and memory traffic per query, while the KV cache still grows with $n$ (Landmark can park it in CPU memory). The shared risk is a needed token outside the selected set; NSA's compressed branch and MoBA's dense last layers still see every position.
+    \item[\textcolor{red}{$\blacktriangleright$}] Recurrent memory replaces the growing cache with a fixed-size state.
+  \end{itemize}
+\end{frame}
+% ---- sections/long-context/segment-recurrence ----
+\begin{frame}{Segment-Level Recurrence}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.4em
+        \item[\textcolor{red}{$\blacktriangleright$}] Split $n$ tokens into segments of $s$ tokens and process them in order, carrying a memory of $M$ vectors from one segment to the next. Attention then costs about $n\,(s+M)$ instead of $n^2$.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Cached states.} Layer $\ell$ of segment $\tau$ also attends to the layer-$(\ell-1)$ states that segment $\tau-1$ left behind. A \textbf{stop-gradient} makes this cache a constant in the backward pass, so no gradient enters the previous segment.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reach.} Each layer looks one segment further back, so $L$ layers reach about $L\cdot s$ tokens.
+        \item[\textcolor{red}{$\blacktriangleright$}] Sliding-window attention with window $w$ also reaches $L\cdot w$ through depth, but runs over the whole sequence in one pass. Here only one segment and its cache are held at a time.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.2em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.72,
+          every node/.style={transform shape},
+          tok/.style={circle, draw=black!55, minimum size=0.27cm, inner sep=0pt},
+          curtok/.style={tok, fill=blue!30},
+          memtok/.style={tok, fill=gray!40},
+          oldtok/.style={tok, fill=white},
+          att/.style={green!45!black, line width=0.45pt}]
+        \fill[green!13] (7.0,2.7) -- (2.6,1.8) -- (0,0.9) -- (-0.6,0.69) -- (-0.6,-0.25) -- (7.25,-0.25) -- (7.25,2.7) -- cycle;
+        % Edges run centre to centre and are drawn before the nodes, so the nodes hide their ends.
+        \foreach \t in {0,1,2,3} {
+          \draw[att] (7.0,2.7) -- ({2.6+0.6*\t},1.8);
+          \draw[att] (7.0,2.7) -- ({5.2+0.6*\t},1.8);
+          \draw[att] (2.6,1.8) -- ({0.6*\t},0.9);
+        }
+        \draw[att] (2.6,1.8) -- (2.6,0.9);
+        \foreach \l in {0,1,2,3} {
+          \foreach \t in {0,1,2,3} {
+            \node[oldtok] at ({0.6*\t},{0.9*\l}) {};
+            \node[curtok] at ({5.2+0.6*\t},{0.9*\l}) {};
+          }
+        }
+        % The top layer of segment tau-1 is never read by segment tau, so it is not part of the cache.
+        \foreach \l in {0,1,2} {
+          \foreach \t in {0,1,2,3} {
+            \node[memtok] at ({2.6+0.6*\t},{0.9*\l}) {};
+          }
+        }
+        \foreach \t in {0,1,2,3} {
+          \node[oldtok] at ({2.6+0.6*\t},2.7) {};
+        }
+        \draw[red!70!black, dashed, thick] (4.8,-0.3) -- (4.8,3.0);
+        \node[red!70!black, anchor=south] at (4.8,3.0) {stop-gradient};
+        \node[align=center, anchor=north] at (0.9,-0.35) {segment $\tau-2$};
+        \node[align=center, anchor=north] at (3.5,-0.35) {segment $\tau-1$\\(cached)};
+        \node[align=center, anchor=north] at (6.1,-0.35) {segment $\tau$\\(current)};
+        \node[anchor=west] at (7.45,0) {embeddings};
+        \node[anchor=west] at (7.45,0.9) {layer 1};
+        \node[anchor=west] at (7.45,1.8) {layer 2};
+        \node[anchor=west] at (7.45,2.7) {layer 3};
+        \draw[<->] (-0.6,-1.3) -- (7.0,-1.3) node[midway, fill=white, inner sep=1.5pt] {reach about $L\cdot s$ tokens};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Here $s=4$ and $L=3$. The top state of the last token in segment $\tau$ reads layer 2 of segments $\tau-1$ and $\tau$; the cached state it reaches in segment $\tau-1$ had read layer 1 of segment $\tau-2$. Shaded: everything that state can depend on.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Transformer-XL: Reusing the Previous Segment}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] Transformer-XL (Dai et al., ACL 2019) feeds every layer the cached states of the previous segment:
+      \[ \tilde{H}^{\ell-1}_{\tau} = \big[\,\mathrm{SG}(H^{\ell-1}_{\tau-1}) \circ H^{\ell-1}_{\tau}\,\big], \qquad H^{\ell}_{\tau} = \mathrm{Layer}\big(H^{\ell-1}_{\tau} W_q,\; \tilde{H}^{\ell-1}_{\tau} W_k,\; \tilde{H}^{\ell-1}_{\tau} W_v\big). \]
+      $H^{\ell}_{\tau} \in \mathbb{R}^{s \times d}$ holds the layer-$\ell$ states of segment $\tau$ ($d$: model width; $H^{0}$: token embeddings). $\mathrm{SG}$ is the stop-gradient and $\circ$ concatenates along the sequence, so the $s$ queries of the segment meet $2s$ keys and values. $W_q, W_k, W_v$ are the layer's projections; $\mathrm{Layer}$ is causal attention plus the feed-forward block. The cache can hold $M$ states over several segments: $M=s$ in training, longer at evaluation.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Evaluation.} A fixed-window model recomputes a whole window for every predicted token. Reusing the cache is up to \textbf{1,874$\times$} faster per token on enwik8 at an attention length of 3,800.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.33\textheight,keepaspectratio]{images/long-context/transformerxl_fig2_training_and_evaluation.png}\\[0.2em]
+  {\scriptsize Dai et al., ``Transformer-XL: Attentive Language Models Beyond a Fixed-Length Context,'' ACL 2019, \href{https://arxiv.org/abs/1901.02860v3}{arXiv:1901.02860v3}, Figure~2.\par}
+\end{frame}
+
+\begin{frame}{Transformer-XL: Relative Positions}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Absolute positions break.} Every segment reuses positions $1,\dots,s$, so token $j$ of segment $\tau$ and token $j$ of segment $\tau+1$ get the same position vector, and the model cannot tell which came first.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fix:} put the distance $i-j$ into every attention score, as RoPE and ALiBi also do. For query $i$ and key $j$:
+          \[ A_{i,j} = \underbrace{q_i^{\top} k_j}_{(a)} + \underbrace{q_i^{\top} W_{k,R}\, r_{i-j}}_{(b)} + \underbrace{u^{\top} k_j}_{(c)} + \underbrace{v^{\top} W_{k,R}\, r_{i-j}}_{(d)} \]
+          (a) content addressing, (b) a position term that depends on the query's content, (c) a global content bias, (d) a global position bias. $q_i$ and $k_j$ come from content alone, $r_{i-j}$ is a fixed sinusoidal encoding of the distance, $W_{k,R}$ is its key projection, and $u, v \in \mathbb{R}^{d}$ are learned vectors shared by all query positions.
+        \item[\textcolor{red}{$\blacktriangleright$}] Fixed sinusoids let a model trained with a short memory use a longer one: on WikiText-103, 384 tokens of attention in training and 1,600 at evaluation.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      {\scriptsize
+      \begin{tabular}{l r}
+        \toprule
+        \textbf{Model (WikiText-103)} & \textbf{RECL} \\
+        \midrule
+        Transformer-XL, 151M & 900 \\
+        QRNN & 500 \\
+        LSTM & 400 \\
+        \midrule
+        Transformer-XL, 128M & 700 \\
+        \quad without recurrence & 300 \\
+        Vanilla Transformer & 128 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.5em}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{RECL} (relative effective context length, in words): grow the context until extra words cut perplexity by less than 1\%, measured against the best model of the same group on the 10\% hardest tokens. QRNN is a quasi-recurrent network.
+        \item[\textcolor{red}{$\blacktriangleright$}] Hence the headline: 80\% longer than RNNs and 450\% longer than a vanilla Transformer.
+        \item[\textcolor{red}{$\blacktriangleright$}] At publication: perplexity 18.3 on WikiText-103 (previous best 20.5) and 0.99 bits per character on enwik8.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Dai et al., \href{https://arxiv.org/abs/1901.02860v3}{arXiv:1901.02860v3}, Section~3.3, Tables~1, 2 and 8, Appendix~C.}
+\end{frame}
+
+\begin{frame}{Compressive Transformer and PG-19}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Each layer keeps two first-in, first-out memories: the last $M$ states, as in Transformer-XL, and $M_c$ compressed states. The $s$ states evicted by each new segment go through a compression function $f_c$ that returns $s/c$ compressed states ($c$: compression rate).
+        \item[\textcolor{red}{$\blacktriangleright$}] Attention reads compressed memory, memory and segment together, so $L$ layers reach $L\,(s+M+c\,M_c)$ tokens.
+        \item[\textcolor{red}{$\blacktriangleright$}] $f_c$ tried: pooling or 1D convolution with kernel and stride $c$, dilated convolution, or keeping the most-attended memories.
+        \item[\textcolor{red}{$\blacktriangleright$}] $f_c$ is trained locally, without backpropagation through time (BPTT) over long unrolls, by an \textbf{attention-reconstruction} loss:
+          \[ \mathcal{L}_{\mathrm{attn}} = \big\lVert \mathrm{attn}(h, m) - \mathrm{attn}\big(h, f_c(m)\big) \big\rVert_2 \]
+          $h$: the segment's states; $m$: the evicted memories; $\mathrm{attn}$: the layer's content-only attention, frozen. What nothing attends to may be dropped. Best on Enwik8: a convolution with this loss, 0.973 bits per character (0.984 with an auto-encoding loss).
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/long-context/compressive_fig1_memory_and_compressed_memory.png}\\[0.2em]
+      {\scriptsize Three layers, $s=3$, $M=M_c=6$, $c=3$. Rae et al., ``Compressive Transformers for Long-Range Sequence Modelling,'' ICLR 2020, \href{https://openreview.net/forum?id=SylKikSYDH}{openreview.net/forum?id=SylKikSYDH}, Figure~1.\par}
+      \vspace{0.6em}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{PG-19}, released with the model: 28,752 Project Gutenberg books published before 1919, 11\,GB of text, 69K words per book on average against 3.6K for a WikiText-103 article.
+        \item[\textcolor{red}{$\blacktriangleright$}] Test perplexity with 36 layers: 33.6 for the Compressive Transformer, 36.3 for Transformer-XL.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Memorizing Transformers: kNN over Past Keys}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Layer 9 of 12 is \textbf{kNN-augmented}. After each 512-token training step, its (key, value) pairs join an external memory that keeps the latest $M$ pairs per head (up to 262K) and is emptied at each new document.
+        \item[\textcolor{red}{$\blacktriangleright$}] Each query fetches its top $k=32$ keys by approximate $k$-nearest-neighbour (kNN) search, as RAG retrievers do; about 90\% of the true top $k$ come back. A learned gate per head mixes the two results:
+          \[ g = \sigma(b_g), \qquad V_a = g \odot V_m + (1-g) \odot V_c \]
+          $V_a$: the combined attention output; $V_m$: attention over the retrieved pairs; $V_c$: local attention; $b_g$: a learned scalar per head; $\sigma$: the sigmoid.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{No gradient into the memory}, so stored pairs are reused across steps and $M$ can grow. Old keys go stale as the weights change; normalizing keys and queries at least keeps old and new keys at the same magnitude.
+        \item[\textcolor{red}{$\blacktriangleright$}] C4 web documents over 4K tokens: perplexity 17.20 without memory, 14.42 with an 8K memory. On arXiv math, an 8K memory matched a vanilla Transformer with 5$\times$ the parameters.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/long-context/memorizing_fig2_knn_augmented_layer.png}\\[0.2em]
+      {\scriptsize Wu et al., ``Memorizing Transformers,'' ICLR 2022, \href{https://arxiv.org/abs/2203.08913v1}{arXiv:2203.08913v1}, Figure~2.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Recurrent Memory Transformer (RMT)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] $M$ memory tokens (real-valued vectors) go at both ends of every segment; $X_\tau$ holds the embeddings of its $s$ tokens:
+          \[ \begin{aligned}
+            \tilde{X}_\tau &= [\,H^{\mathrm{mem}}_\tau \circ X_\tau \circ H^{\mathrm{mem}}_\tau\,] \\
+            [\,H^{\mathrm{read}}_\tau \circ H_\tau \circ H^{\mathrm{write}}_\tau\,] &= \mathrm{Transformer}(\tilde{X}_\tau) \\
+            H^{\mathrm{mem}}_{\tau+1} &= H^{\mathrm{write}}_\tau
+          \end{aligned} \]
+          $H_\tau$: the segment's outputs. Under the causal mask the segment reads the start copy; the end copy sees the whole segment and becomes the next memory.
+        \item[\textcolor{red}{$\blacktriangleright$}] The Transformer is unchanged: memory exists only in its input and output.
+        \item[\textcolor{red}{$\blacktriangleright$}] Trained with BPTT over 0 to 4 previous segments: gradients reach earlier segments through the memory.
+        \item[\textcolor{red}{$\blacktriangleright$}] WikiText-103, 150-token segments: 10 and 25 memory tokens give perplexity 25.04 and 24.85, close to 24.68 for Transformer-XL with 75 cached states per layer.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.28\textheight,keepaspectratio]{images/long-context/rmt_fig1_memory_tokens_between_segments.png}\\[0.2em]
+      {\scriptsize Bulatov, Kuratov \& Burtsev, ``Recurrent Memory Transformer,'' NeurIPS 2022, \href{https://arxiv.org/abs/2207.06881v2}{arXiv:2207.06881v2}, Figure~1.\par}
+      \vspace{0.7em}
+      {\scriptsize
+      \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.25cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.0cm}@{}}
+        \toprule
+         & \textbf{Transformer-XL} & \textbf{RMT} \\
+        \midrule
+        Carried & $M$ states per layer, $M\cdot L$ in all & $M$ vectors \\
+        \addlinespace[0.15em]
+        Gradient & stopped at the segment & BPTT through the memory \\
+        \addlinespace[0.15em]
+        Reach & about $L\cdot s$ & not tied to depth \\
+        \addlinespace[0.15em]
+        Model change & relative positions & none, extra tokens \\
+        \bottomrule
+      \end{tabular}\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Recurrent Memory at Millions of Tokens}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Curriculum.} Bulatov et al.\ (AAAI 2024) give a pretrained BERT 10 memory tokens and 512-token segments and add one segment each time training converges. Trained on up to 7 segments, it retrieved stored facts across 4,096 segments (about 2 million tokens) in a constant 3.6\,GB of GPU memory.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{BABILong} (facts hidden in long distractor text). RMT and ARMT (associative RMT) on GPT-2 (137M) are fine-tuned on 32 segments (16K tokens); ARMT adds a per-layer associative matrix memory. Accuracy, \% ($^{*}$\,best model; ARMT mean 49.6):
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{@{}l rrr rr@{}}
+    \toprule
+     & \multicolumn{3}{c}{\textbf{One supporting fact}} & \multicolumn{2}{c}{\textbf{Three supporting facts}} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-6}
+    \textbf{Model} & 128K & 10M & 50M & 128K & 10M \\
+    \midrule
+    GPT-4 (few-shot) & 24.0 & & & 4.0 & \\
+    RMT (137M) & 99.1 & 76.4 & 64.8$^{*}$ & 42.9 & 21.0 \\
+    ARMT (145M) & 99.9 & 89.4 & 79.9$^{*}$ & 86.0 & 37.0 \\
+    \bottomrule
+  \end{tabular}\par}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Cost.} Segments run one after another, and BPTT stores every unrolled segment: Chevalier et al., building AutoCompressors on RMT, ran out of GPU memory fine-tuning a 2.7B RMT baseline on 30K tokens. A fixed memory also drops facts (three-fact columns).
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Bulatov et al., ``Beyond Attention: Breaking the Limits of Transformer Context Length with Recurrent Memory,'' AAAI 2024, \href{https://doi.org/10.1609/aaai.v38i16.29722}{doi:10.1609/aaai.v38i16.29722}; Kuratov et al., ``BABILong: Testing the Limits of LLMs with Long Context Reasoning-in-a-Haystack,'' NeurIPS 2024, \href{https://arxiv.org/abs/2406.10149v2}{arXiv:2406.10149v2}; Rodkin et al., ``Associative Recurrent Memory Transformer,'' ICML 2024 Workshop, \href{https://arxiv.org/abs/2407.04841v2}{arXiv:2407.04841v2}, Table~1; Chevalier et al., ``Adapting Language Models to Compress Contexts,'' EMNLP 2023, \href{https://arxiv.org/abs/2305.14788v2}{arXiv:2305.14788v2}, Section~4.2.\par}
+\end{frame}
+% ---- sections/long-context/linear-memory ----
+\begin{frame}{Linear Attention Is an RNN}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Causal softmax attention for token $t$ of one head, with $q_t, k_t, v_t \in \mathbb{R}^{d_h}$:
+          \[ o_t = \frac{\sum_{i\leq t} \exp\!\big(q_t^\top k_i/\sqrt{d_h}\big)\, v_i}{\sum_{j\leq t} \exp\!\big(q_t^\top k_j/\sqrt{d_h}\big)}. \]
+          Step $t$ reads all $t$ cached keys and values.
+        \item[\textcolor{red}{$\blacktriangleright$}] Katharopoulos et al.\ use a kernel $\phi(q)^\top\phi(k)$ instead, where $\phi$ maps a vector to positive features. Then $\phi(q_t)$ moves out of both sums:
+          \begin{gather*}
+            S_t = S_{t-1} + \phi(k_t)\,v_t^\top, \qquad z_t = z_{t-1} + \phi(k_t),\\
+            o_t = S_t^\top \phi(q_t) \,/\, z_t^\top \phi(q_t).
+          \end{gather*}
+          $S_t \in \mathbb{R}^{d_h\times d_h}$ sums the key-value outer products so far; $z_t \in \mathbb{R}^{d_h}$ sums the keys and normalises the read.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.4em
+        \item[\textcolor{red}{$\blacktriangleright$}] The result is a recurrent network with a matrix state. Each step costs $O(d_h^2)$ time and memory for any $t$, and there is no KV cache. Training stays parallel, as cumulative sums over the known sequence.
+        \item[\textcolor{red}{$\blacktriangleright$}] The paper's map is $\phi(x) = \mathrm{elu}(x) + 1$, with elu the exponential linear unit: positive, and unlike ReLU it keeps a gradient for $x < 0$. Exact softmax is out of reach, because the exponential kernel needs infinitely many features.
+        \item[\textcolor{red}{$\blacktriangleright$}] CIFAR-10 generated pixel by pixel, after one week of training: 17.85 images/s against 0.004 for softmax attention (4,462$\times$) and 0.32 for softmax with a KV cache (over 50$\times$), at 3.40 against 3.47 bits/dim (negative log-likelihood in bits per pixel channel; lower is better).
+      \end{itemize}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Katharopoulos et al., ``Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention,'' ICML 2020, \href{https://arxiv.org/abs/2006.16236v3}{arXiv:2006.16236v3}, Section~3, Tables~2 and~4.}
+\end{frame}
+
+\begin{frame}{The State Is an Associative Memory}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Drop $\phi$ and the normaliser and store the transpose, as the delta-rule papers do. A write adds an outer product; a read multiplies by a query $q$:
+          \[ S_t = S_{t-1} + v_t k_t^\top, \qquad S_t\, q = \sum_{i\leq t} v_i\,(k_i^\top q). \]
+          Each stored value $v_i$ comes back weighted by the match $k_i^\top q$.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Example}, $d_h = 2$: store $v_1$ under $k_1 = (1,0)^\top$ and $v_2$ under $k_2 = (0,1)^\top$. Reading with $k_1$ returns $v_1$. A third pair under $k_3 = (1,1)^\top/\sqrt{2}$ turns that read into $v_1 + 0.71\,v_3$.
+        \item[\textcolor{red}{$\blacktriangleright$}] At most $d_h$ keys can be orthogonal, so beyond $d_h$ pairs exact recall is impossible. With $d_h = 64$, linear attention errs from about 60 pairs.
+        \item[\textcolor{red}{$\blacktriangleright$}] Writing $v_1'$ under $k_1$ again makes the read return $v_1 + v_1'$: the memory can neither forget nor overwrite.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{images/long-context/fwp_fig2_linear_attention_capacity.png}\\[0.2em]
+      {\scriptsize Retrieval loss against the number of stored pairs, $d_h = 64$; green: linear attention, grey: softmax attention. Schlag et al., ``Linear Transformers Are Secretly Fast Weight Programmers,'' ICML 2021, \href{https://arxiv.org/abs/2102.11174v3}{arXiv:2102.11174v3}, Figure~2.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Delta Rule Writes Only the Error}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Schlag et al.\ read the value stored under the incoming key, $\bar v_t = S_{t-1} k_t$, and replace it by the blend $\beta_t v_t + (1-\beta_t)\,\bar v_t$:
+          \begin{align*}
+            S_t &= S_{t-1} + \beta_t\,(v_t - S_{t-1}k_t)\,k_t^\top\\
+                &= S_{t-1}\,(I - \beta_t k_t k_t^\top) + \beta_t\, v_t k_t^\top.
+          \end{align*}
+          $\beta_t \in (0,1)$ is a writing strength computed from the token. With unit-length keys, $\beta_t = 1$ replaces the old value exactly.
+        \item[\textcolor{red}{$\blacktriangleright$}] Only the error $v_t - S_{t-1}k_t$ is written. The update is one gradient step, with learning rate $\beta_t$, on the loss $\tfrac{1}{2}\lVert S k_t - v_t\rVert^2$.
+        \item[\textcolor{red}{$\blacktriangleright$}] The original algorithm ran token by token. Yang et al.\ made it chunkwise parallel and trained a 1.3B-parameter DeltaNet on 100B tokens.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \vspace{0.4em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.92,
+          every node/.style={transform shape},
+          box/.style={draw, rounded corners=0.1cm, align=center, minimum width=2.75cm, minimum height=0.8cm},
+          mem/.style={box, fill=blue!12, minimum width=4.6cm},
+          bad/.style={box, fill=red!12},
+          good/.style={box, fill=green!14}]
+        \node[mem] (m) at (0,3.1) {stored: $k_1 \mapsto v_1$,\ $k_2 \mapsto v_2$\\ new pair: $(k_1, v_1')$};
+        \node[bad] (aw) at (-1.5,1.55) {additive write\\ $S + v_1' k_1^\top$};
+        \node[good] (dw) at (1.5,1.55) {delta write, $\beta_t = 1$\\ $S + (v_1' - S k_1)\,k_1^\top$};
+        \node[bad] (ar) at (-1.5,0) {read $k_1$:\\ $v_1 + v_1'$};
+        \node[good] (dr) at (1.5,0) {read $k_1$: $v_1'$\\ read $k_2$: $v_2$};
+        \draw[->] (m) -- (aw);
+        \draw[->] (m) -- (dw);
+        \draw[->] (aw) -- (ar);
+        \draw[->] (dw) -- (dr);
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize The two-dimensional keys of the previous example. The delta write removes $v_1$ before adding $v_1'$. Since $k_2 \perp k_1$, neither write touches the pair under $k_2$.}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Schlag et al., \href{https://arxiv.org/abs/2102.11174v3}{arXiv:2102.11174v3}, Section~4.2; Yang et al., ``Parallelizing Linear Transformers with the Delta Rule over Sequence Length,'' NeurIPS 2024, \href{https://arxiv.org/abs/2406.06484v6}{arXiv:2406.06484v6}, Sections~2.2 and~3, Table~1.}
+\end{frame}
+
+\begin{frame}{Gated DeltaNet Adds a Decay Gate}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] The delta rule edits one pair per step, so it cannot quickly clear the memory when the context changes. Mamba-2 can be written as linear attention with a scalar decay $\alpha_t$ that shrinks all pairs at once.
+    \item[\textcolor{red}{$\blacktriangleright$}] Yang, Kautz \& Hatamizadeh combine the two in the \textbf{gated delta rule}, with $\alpha_t \in (0,1)$ computed from the token:
+      \[ S_t = S_{t-1}\,\alpha_t\,(I - \beta_t k_t k_t^\top) + \beta_t\, v_t k_t^\top. \]
+      $\alpha_t \to 0$ empties the memory, and $\alpha_t \to 1$ gives back the pure delta rule.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{p{2.4cm} p{5.2cm} p{2.0cm} p{2.0cm}}
+    \toprule
+    \textbf{Layer} & \textbf{State update} & \textbf{Forgets} & \textbf{Overwrites} \\
+    \midrule
+    Linear attention & $S_t = S_{t-1} + v_t k_t^\top$ & no & no \\
+    Mamba-2 & $S_t = \alpha_t S_{t-1} + v_t k_t^\top$ & all pairs at once & no \\
+    DeltaNet & $S_t = S_{t-1}(I - \beta_t k_t k_t^\top) + \beta_t v_t k_t^\top$ & no & the current key \\
+    Gated DeltaNet & $S_t = S_{t-1}\,\alpha_t(I - \beta_t k_t k_t^\top) + \beta_t v_t k_t^\top$ & all pairs at once & the current key \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] At 1.3B parameters and 100B training tokens each, WikiText perplexity is 16.42 for Gated DeltaNet, 16.56 for Mamba-2, 17.71 for DeltaNet and 18.53 for a Llama-style Transformer.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Yang, Kautz \& Hatamizadeh, ``Gated Delta Networks: Improving Mamba2 with Delta Rule,'' ICLR 2025, \href{https://arxiv.org/abs/2412.06464v3}{arXiv:2412.06464v3}, Table~1 (update rules) and Table~3.}
+\end{frame}
+
+\begin{frame}{Infini-Attention: Local Attention Plus Memory}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Each layer splits its input into segments of $s = 2{,}048$ tokens and runs causal softmax attention inside each one, giving $a^{\text{dot}}_t$.
+        \item[\textcolor{red}{$\blacktriangleright$}] The same queries, keys and values also use one linear-attention memory per head ($\phi = \mathrm{elu} + 1$). Segment $j$ reads what earlier segments wrote and is written when it ends:
+          \[ a^{\text{mem}}_t = \frac{S_{j-1}\,\phi(q_t)}{z_{j-1}^\top \phi(q_t)}, \qquad S_j = S_{j-1} + \sum_{t \in j} v_t\, \phi(k_t)^\top. \]
+          A delta variant writes $v_t$ minus the memory's current answer for $k_t$.
+        \item[\textcolor{red}{$\blacktriangleright$}] A learned scalar per head mixes the two: $o_t = g\, a^{\text{mem}}_t + (1-g)\, a^{\text{dot}}_t$, with $g = \mathrm{sigmoid}(\gamma)$.
+        \item[\textcolor{red}{$\blacktriangleright$}] The memory is $d_h^2 + d_h$ numbers per head and layer. Perplexity on PG19 books: 9.65, against 11.37 for Memorizing Transformers with a 114$\times$ larger memory. A 1B model fine-tuned on 5K-token inputs finds a passkey hidden in 1M tokens; an 8B model set the BookSum (book summarisation) record at 500K.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{images/long-context/infini_attention_fig1_compressive_memory.png}\\[0.2em]
+      {\scriptsize Munkhdalai et al., ``Leave No Context Behind: Efficient Infinite Context Transformers with Infini-attention,'' preprint 2024, \href{https://arxiv.org/abs/2404.07143v2}{arXiv:2404.07143v2}, Figure~1; numbers from Tables~1--4.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Titans: A Memory Trained at Test Time}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Behrouz et al.\ make the memory a small MLP $\mathcal{M}$, written by gradient steps on $\ell(\mathcal{M}_{t-1}; x_t) = \lVert \mathcal{M}_{t-1}(k_t) - v_t \rVert_2^2$. The gradient is the token's \textbf{surprise}. For a linear $\mathcal{M}$, one step is the delta rule.
+        \item[\textcolor{red}{$\blacktriangleright$}] Surprise keeps momentum, and old content decays:
+          \begin{gather*}
+            u_t = \eta_t\, u_{t-1} - \theta_t\, \nabla \ell(\mathcal{M}_{t-1}; x_t),\\
+            \mathcal{M}_t = (1-\alpha_t)\,\mathcal{M}_{t-1} + u_t.
+          \end{gather*}
+          The momentum decay $\eta_t$, step size $\theta_t$ and forget rate $\alpha_t \in [0,1]$ come from the token; $\alpha_t \to 1$ clears the memory, as $\alpha_t \to 0$ does in Gated DeltaNet. A read is a forward pass with no weight update.
+        \item[\textcolor{red}{$\blacktriangleright$}] Memory as \textbf{context} prepends retrieved vectors and learned persistent tokens to each segment before attention; memory as a \textbf{gate} or a \textbf{layer} pairs it with sliding-window attention.
+        \item[\textcolor{red}{$\blacktriangleright$}] Needle at 16K tokens (pass key / number / word): memory as context 98.4 / 97.4 / 95.2, DeltaNet 71.4 / 5.4 / 0.0, Mamba-2 5.4 / 0.0 / 0.0.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{images/long-context/titans_fig6b_babilong_finetuned.png}\\[0.2em]
+      {\scriptsize BABILong (questions about facts scattered through long texts), fine-tuned setting; red stars: Titans with memory as context. Behrouz et al., ``Titans: Learning to Memorize at Test Time,'' preprint 2024, \href{https://arxiv.org/abs/2501.00663v1}{arXiv:2501.00663v1}, Figure~6(b); needle scores from Table~2.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{What a Fixed-Size Memory Costs}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] Every memory in this section has a fixed size, so the copying result applies.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Recall-heavy tasks} (table): Gated DeltaNet trails the Transformer by 6.4 points on average and by 28.5 on FDA. Attention layers whose 2K window spans these inputs close the gap.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Needles:} trained on 4K tokens, Gated DeltaNet finds a number hidden in essays 100.0\% of the time at 1K tokens and 29.6\% at 8K.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{At scale:} from 410M to 7B parameters, MiniMax's lightning attention (a linear attention) matched softmax on common-sense tasks but fell short at needle retrieval, so its production model keeps one softmax layer in eight.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Independent check:} Hugging Face could not make Infini-attention reliable; quality fell as the number of memory compressions grew.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.2em}
+      {\footnotesize Accuracy (\%), inputs truncated to 2K tokens}\\[0.3em]
+      {\scriptsize
+      \setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l c c c}
+        \toprule
+        \textbf{1.3B model} & \textbf{SWDE} & \textbf{FDA} & \textbf{Avg of 6} \\
+        \midrule
+        Mamba-2 & 19.1 & 25.3 & 29.8 \\
+        DeltaNet & 17.9 & 18.4 & 26.2 \\
+        Gated DeltaNet & 25.4 & 23.7 & 30.6 \\
+        \addlinespace[0.15em]
+        Llama-style Transformer & 29.5 & 52.2 & 37.0 \\
+        Gated DeltaNet + SWA & 35.6 & 52.0 & 39.0 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      {\scriptsize SWA: sliding-window attention layers, 2K window. SWDE: extract relations from web pages. FDA: retrieve key-value pairs from PDF documents. All models trained on the same 100B tokens. Yang, Kautz \& Hatamizadeh, \href{https://arxiv.org/abs/2412.06464v3}{arXiv:2412.06464v3}, Table~4; needles from Table~2.}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize MiniMax, ``MiniMax-01: Scaling Foundation Models with Lightning Attention,'' technical report 2025, \href{https://arxiv.org/abs/2501.08313v1}{arXiv:2501.08313v1}, Section~2.2 and Figure~7; Nguyen, von Werra \& Wolf, ``A Failed Experiment: Infini-Attention, and Why We Should Keep Trying?,'' Hugging Face blog, 14 Aug.\ 2024, \href{https://huggingface.co/blog/infini-attention}{huggingface.co/blog}.}
+\end{frame}
+
+\begin{frame}{Delta-Rule Hybrids in 2025 Models}
+  \centering
+  {\scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{1.7cm} >{\raggedright\arraybackslash}p{2.3cm}}
+    \toprule
+    \textbf{Model} & \textbf{Linear layer} & \textbf{Full attention, ratio} & \textbf{Params (active)} & \textbf{Context} \\
+    \midrule
+    Qwen3-Next-80B-A3B, Sep.\ 2025 & Gated DeltaNet & softmax with a sigmoid output gate; 3 : 1, 48 layers & 80B (3B) & 262,144; about 1M with YaRN \\
+    \addlinespace[0.2em]
+    Kimi Linear, Oct.\ 2025 & Kimi Delta Attention (Gated DeltaNet, per-channel decay) & MLA, no positional encoding; 3 : 1 & 48B (3B) & 1M; KV cache up to 75\% smaller \\
+    \addlinespace[0.2em]
+    MiniMax-Text-01, Jan.\ 2025 & lightning attention: linear, no delta rule & softmax with GQA; 7 : 1, 80 layers & 456B (45.9B) & 1M training, 4M inference \\
+    \bottomrule
+  \end{tabular}\par}
+  \raggedright
+  \vspace{-0.3em}
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item[\textcolor{red}{$\blacktriangleright$}] Jamba keeps one attention layer in eight beside Mamba layers; Qwen3-Next and Kimi Linear keep one in four beside delta-rule memories.
+    \item[\textcolor{red}{$\blacktriangleright$}] Kimi Linear at 1M tokens: 1.84\,ms per output token against 11.48\,ms for full MLA (over 6$\times$, helped by larger batches; 2.2$\times$ at batch size 1). Its ablation preferred 3:1 to 7:1, 15:1 or full attention alone.
+    \item[\textcolor{red}{$\blacktriangleright$}] MiniMax returned to full attention for M2 (Oct.\ 2025): its hybrid had shown multi-hop reasoning deficits at scale, and other hidden weaknesses could not be ruled out.
+  \end{itemize}
+  {\scriptsize Qwen3-Next model card, \href{https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct}{huggingface.co/Qwen}; Qiu et al., ``Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free,'' preprint 2025, \href{https://arxiv.org/abs/2505.06708v1}{arXiv:2505.06708v1}; Kimi Team, ``Kimi Linear: An Expressive, Efficient Attention Architecture,'' technical report 2025, \href{https://arxiv.org/abs/2510.26692v2}{arXiv:2510.26692v2}; MiniMax, \href{https://arxiv.org/abs/2501.08313v1}{arXiv:2501.08313v1}; MiniMax, ``Why Did MiniMax M2 End Up as a Full Attention Model?,'' Hugging Face blog, 30 Oct.\ 2025, \href{https://huggingface.co/blog/MiniMax-AI/why-did-m2-end-up-as-a-full-attention-model}{huggingface.co/blog}.}
+\end{frame}
+% ---- sections/long-context/choosing-a-technique ----
+\begin{frame}{Retrieval or a Longer Window}
+  Retrieval-augmented generation is a long-standing way around a short window. Two studies a year apart compared it with reading the whole input.
+  \vspace{0.4em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \textbf{2023: Llama2-70B and a 43B GPT}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] A 4K window plus retrieval matched a window extended to 16K by position interpolation: average 36.02 vs 36.78 (Llama2-70B) and 29.32 vs 29.45 (GPT-43B), with much less computation.
+        \item[\textcolor{red}{$\blacktriangleright$}] Retrieval still helped the long model: Llama2-70B-32k scored 40.9 without it and 43.6 with it, above GPT-3.5-turbo-16k (42.8), and generated 4$\times$ faster on NarrativeQA.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \textbf{2024: Gemini-1.5-Pro, GPT-4o, GPT-3.5-Turbo}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item[\textcolor{red}{$\blacktriangleright$}] With enough resources, the long-context (LC) model beat retrieval on average: 49.70 vs 37.33 for Gemini-1.5-Pro and 48.67 vs 32.60 for GPT-4o.
+        \item[\textcolor{red}{$\blacktriangleright$}] Retrieval cost 17\% of the long-context run, and for 63\% of queries the two setups gave identical predictions, right and wrong alike.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.5em}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] The verdict moved because models got better at using long inputs. The cost gap did not move: most queries can be answered from a few retrieved chunks.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Xu et al., ``Retrieval Meets Long Context Large Language Models,'' ICLR 2024, \href{https://arxiv.org/abs/2310.03025v2}{arXiv:2310.03025v2}, Section~1. Li et al., ``Retrieval Augmented Generation or Long-Context LLMs? A Comprehensive Study and Hybrid Approach,'' EMNLP 2024 Industry Track, \href{https://arxiv.org/abs/2407.16833v2}{arXiv:2407.16833v2}, Figure~1, Table~1 and Section~4.1.}
+\end{frame}
+
+\begin{frame}{Self-Route: Let the Model Decide}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.4em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Step 1, retrieve and route.} Give the model the query and the retrieved chunks (about 1.5k tokens) and allow it to reply ``unanswerable''. Answerable queries stop here.
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Step 2, read everything.} Only the queries declared unanswerable go to the long-context model with the full input (10k to 100k tokens).
+        \item[\textcolor{red}{$\blacktriangleright$}] The router is the model's own judgment of whether the chunks suffice, so no extra classifier is trained.
+        \item[\textcolor{red}{$\blacktriangleright$}] Self-Route used 38\% of the long-context cost with Gemini-1.5-Pro and 61\% with GPT-4o, at average scores close to the long-context model (46.41 vs 49.70 and 48.89 vs 48.67).
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/long-context/selfroute_fig1_lc_rag_selfroute_cost.png}\\[0.2em]
+      {\scriptsize ``While long-context LLMs (LC) surpass RAG in long-context understanding, RAG is significantly more cost-efficient.'' Li et al., \href{https://arxiv.org/abs/2407.16833v2}{arXiv:2407.16833v2}, Figure~1.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Families Side by Side}
+  \centering
+  {\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{2.7cm}}
+    \toprule
+    \textbf{Family} & \textbf{What shrinks} & \textbf{Exact recall of an old token} & \textbf{Training} & \textbf{Typical failure} \\
+    \midrule
+    Hard prompt compression & tokens read & no, once dropped & small compressor & numbers and names dropped \\
+    \addlinespace[0.15em]
+    Soft compression & tokens become vectors & approximate & encoder or LLM fine-tune & exact strings blur \\
+    \addlinespace[0.15em]
+    KV-cache eviction & cache to $B$ entries & no, once evicted & none & needle evicted before the question \\
+    \addlinespace[0.15em]
+    Fixed sparse patterns & $n^2$ to about $n\,w$ & through global tokens and depth & pretraining or adaptation & pattern ignores content \\
+    \addlinespace[0.15em]
+    Learned block selection & $n^2$ to about $n^2/b + n\,k\,b$ & yes, if its block is chosen & native or continued training & selection misses \\
+    \addlinespace[0.15em]
+    Segment recurrence & memory per segment & no, beyond the memory & training through segments & sequential, slower training \\
+    \addlinespace[0.15em]
+    Linear-attention memory & a fixed-size state & no, capacity bound & pretraining & recall-heavy tasks \\
+    \addlinespace[0.15em]
+    Retrieval & tokens read & only what is retrieved & a retriever & retrieval misses, multi-hop \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.6em}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] Production systems combine rows: sparse or linear layers for most of the depth, a few full-attention layers for exact recall, quantized caches, and retrieval in front.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{A Decision Guide}
+  \begin{enumerate}\footnotesize\itemsep0.45em
+    \item \textbf{Measure first.} Probe the model at your real input lengths with RULER- or NoLiMa-style tasks built from your own data. The effective length bounds what any later technique can deliver, whatever the advertised window.
+    \item \textbf{Knowledge in a large or changing corpus:} retrieve, and send the full context only when the retrieved chunks cannot answer, as Self-Route does.
+    \item \textbf{One long document that must be read whole, with serving memory as the limit:} compress the cache with quantization and query-aware eviction. Keep the full prompt when follow-up questions are unknown in advance.
+    \item \textbf{An unbounded stream:} sink tokens plus a recent window keep generation fluent; add a recurrent memory when old content must be recalled.
+    \item \textbf{Training a model:} build length in with block-sparse attention or delta-rule layers, mixed with a few full-attention layers.
+    \item \textbf{Re-measure after every change} on the same probe. Compression and sparsity fail silently, and they fail first on the long-range cases.
+  \end{enumerate}
+\end{frame}
+% ---- sections/long-context/summary ----
+\begin{frame}[allowframebreaks,t]{Summary}
+  \begin{itemize}\scriptsize\itemsep0.28em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{A long context costs compute, memory and quality.} Attention grows as $2n^2d$ FLOPs per layer and overtakes the weight matrices beyond $n = P/d$ (53K tokens for Llama~3.1~8B); the KV cache grows linearly, 128\,KiB per token and 16\,GiB per 128K-token request for the same model.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The usable window is shorter than the claimed one.} Lost in the middle gives a U-shaped accuracy curve over the position of the evidence; needle tests are weak evidence; RULER, BABILong and NoLiMa find effective lengths far below the advertised ones. A few billion tokens of continued pre-training extend the window, but using it is the hard part.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prompt compression shrinks the input.} Hard methods delete tokens and work with any API (LLMLingua, $20\times$ on a GSM8K prompt; LongLLMLingua adds the question; LLMLingua-2 classifies tokens). Soft methods turn the prompt into a few vectors (gist tokens, ICAE, AutoCompressors) and need the model's weights. Exact strings are the first casualty.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{KV-cache eviction keeps $B$ of the $n$ cached tokens.} Attention sinks plus a recent window bound memory without extending recall; H\textsubscript{2}O keeps heavy hitters, SnapKV lets the end of the prompt vote, PyramidKV gives lower layers more budget. Eviction fails when the question arrives after the decision or the context is reused.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Hierarchical attention reads near tokens finely and far tokens coarsely.} HAN pools words into sentences and sentences into documents; Longformer and BigBird combine local windows with global (and random) tokens at linear cost; H-Transformer-1D attends to distant blocks at coarser resolution. Fixed patterns choose positions without looking at the content.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Block-sparse attention lets the query choose.} Scoring block summaries and reading the top-$k$ blocks costs about $n/b + kb$ keys per query. Landmark tokens, MoBA, NSA and DeepSeek Sparse Attention differ in the unit selected and the selection signal; NSA and DSA are trained with their sparsity: NSA matches or beats its full-attention twin, and DSA cuts the 128K decode cost from \$2.15 to \$0.25 per million tokens.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Segment recurrence carries a memory across segments.} Transformer-XL reuses the previous segment's states (reach about $L \cdot s$, relative positions); the Compressive Transformer compresses old states; Memorizing Transformers retrieve past keys by kNN; the RMT trains a few memory tokens through time and reaches millions of tokens on simple retrieval.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Linear attention turns memory into a fixed-size state.} The state $S_t$ is an associative memory: additive writes interfere, the delta rule writes only the error, and Gated DeltaNet adds a decay. Infini-attention and Titans attach such memories to local attention. Fixed memories lose recall, so the 2025 hybrids keep one full-attention layer in four or eight.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Choose by measurement.} Frontier long-context models beat retrieval on average, but retrieval costs a fraction; routing between them (Self-Route) keeps most of the quality at 38--61\% of the long-context cost. Measure effective length on your own data first, and re-measure after every compression or sparsity change.
+  \end{itemize}
+\end{frame}
+% ---- sections/long-context/references ----
+\begin{frame}[allowframebreaks,t]{References}
+  \footnotesize
+  \begin{enumerate}
+    \item Gemini Team, Google, ``Gemini 1.5: Unlocking Multimodal Understanding Across Millions of Tokens of Context,'' 2024. \href{https://arxiv.org/abs/2403.05530v5}{arXiv:2403.05530v5}
+    \item Llama Team, AI @ Meta, ``The Llama 3 Herd of Models,'' 2024. \href{https://arxiv.org/abs/2407.21783v3}{arXiv:2407.21783v3} (source of the worked example's configuration)
+    \item Hsieh et al., ``RULER: What's the Real Context Size of Your Long-Context Language Models?'' COLM 2024. \href{https://arxiv.org/abs/2404.06654v3}{arXiv:2404.06654v3} (source of Figure~2)
+    \item Liu et al., ``Lost in the Middle: How Language Models Use Long Contexts,'' TACL 2024. \href{https://arxiv.org/abs/2307.03172v3}{arXiv:2307.03172v3} (source of Figure~1)
+    \item G.~Kamradt, \texttt{needle-in-a-haystack} repository (originally \texttt{LLMTest\_NeedleInAHaystack}), 2023. \href{https://github.com/gkamradt/needle-in-a-haystack}{github.com/gkamradt/needle-in-a-haystack} (source of the GPT-4 128K heatmap)
+    \item Yen et al., ``HELMET: How to Evaluate Long-Context Language Models Effectively and Thoroughly,'' ICLR 2025. \href{https://arxiv.org/abs/2410.02694v3}{arXiv:2410.02694v3}
+    \item Kuratov et al., ``BABILong: Testing the Limits of LLMs with Long Context Reasoning-in-a-Haystack,'' NeurIPS 2024 Datasets and Benchmarks. \href{https://arxiv.org/abs/2406.10149v2}{arXiv:2406.10149v2} (source of Figure~1(a))
+    \item Weston et al., ``Towards AI-Complete Question Answering: A Set of Prerequisite Toy Tasks,'' ICLR 2016. \href{https://arxiv.org/abs/1502.05698v10}{arXiv:1502.05698v10}
+    \item Modarressi et al., ``NoLiMa: Long-Context Evaluation Beyond Literal Matching,'' ICML 2025. \href{https://arxiv.org/abs/2502.05167v3}{arXiv:2502.05167v3}
+    \item Fu et al., ``Data Engineering for Scaling Language Models to 128K Context,'' ICML 2024. \href{https://proceedings.mlr.press/v235/fu24d.html}{proceedings.mlr.press/v235/fu24d}
+    \item Jiang et al., ``LLMLingua: Compressing Prompts for Accelerated Inference of Large Language Models,'' EMNLP 2023. \href{https://arxiv.org/abs/2310.05736v2}{arXiv:2310.05736v2} (source of Figure~1)
+    \item Li et al., ``Compressing Context to Enhance Inference Efficiency of Large Language Models,'' EMNLP 2023. \href{https://arxiv.org/abs/2310.06201v1}{arXiv:2310.06201v1}
+    \item Pan et al., ``LLMLingua-2: Data Distillation for Efficient and Faithful Task-Agnostic Prompt Compression,'' Findings of ACL 2024. \href{https://arxiv.org/abs/2403.12968v2}{arXiv:2403.12968v2}
+    \item Jiang et al., ``LongLLMLingua: Accelerating and Enhancing LLMs in Long Context Scenarios via Prompt Compression,'' ACL 2024. \href{https://arxiv.org/abs/2310.06839v2}{arXiv:2310.06839v2} (source of Figure~1(b))
+    \item Mu et al., ``Learning to Compress Prompts with Gist Tokens,'' NeurIPS 2023. \href{https://arxiv.org/abs/2304.08467v3}{arXiv:2304.08467v3} (source of Figure~2(a))
+    \item Ge et al., ``In-context Autoencoder for Context Compression in a Large Language Model,'' ICLR 2024. \href{https://arxiv.org/abs/2307.06945v4}{arXiv:2307.06945v4} (source of Figure~3)
+    \item Chevalier et al., ``Adapting Language Models to Compress Contexts,'' EMNLP 2023. \href{https://arxiv.org/abs/2305.14788v2}{arXiv:2305.14788v2} (source of Figure~1)
+    \item Li et al., ``Prompt Compression for Large Language Models: A Survey,'' NAACL 2025. \href{https://aclanthology.org/2025.naacl-long.368/}{aclanthology.org/2025.naacl-long.368}
+    \item Bai et al., ``LongBench: A Bilingual, Multitask Benchmark for Long Context Understanding,'' ACL 2024. \href{https://arxiv.org/abs/2308.14508v2}{arXiv:2308.14508v2}
+    \item Xiao et al., ``Efficient Streaming Language Models with Attention Sinks,'' ICLR 2024. \href{https://arxiv.org/abs/2309.17453v4}{arXiv:2309.17453v4} (source of Figures~1 and 4)
+    \item Zhang et al., ``H\textsubscript{2}O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models,'' NeurIPS 2023. \href{https://arxiv.org/abs/2306.14048v3}{arXiv:2306.14048v3} (source of Figure~1)
+    \item Li et al., ``SnapKV: LLM Knows What You are Looking for Before Generation,'' NeurIPS 2024. \href{https://proceedings.neurips.cc/paper_files/paper/2024/hash/28ab418242603e0f7323e54185d19bde-Abstract-Conference.html}{proceedings.neurips.cc} (source of Figure~1)
+    \item Cai et al., ``PyramidKV: Dynamic KV Cache Compression based on Pyramidal Information Funneling,'' COLM 2025. \href{https://arxiv.org/abs/2406.02069v4}{arXiv:2406.02069v4} (preprint; source of Figure~1)
+    \item Li et al., ``SCBench: A KV Cache-Centric Analysis of Long-Context Methods,'' ICLR 2025. \href{https://arxiv.org/abs/2412.10319v2}{arXiv:2412.10319v2}
+    \item Liu et al., ``KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache,'' ICML 2024. \href{https://arxiv.org/abs/2402.02750v2}{arXiv:2402.02750v2}
+    \item Yuan et al., ``KV Cache Compression, But What Must We Give in Return? A Comprehensive Benchmark of Long Context Capable Approaches,'' Findings of EMNLP 2024. \href{https://arxiv.org/abs/2407.01527v2}{arXiv:2407.01527v2}
+    \item Yang et al., ``Hierarchical Attention Networks for Document Classification,'' NAACL 2016. \href{https://aclanthology.org/N16-1174/}{aclanthology.org/N16-1174} (source of Figure~2)
+    \item Wu et al., ``Hi-Transformer: Hierarchical Interactive Transformer for Efficient and Effective Long Document Modeling,'' ACL 2021. \href{https://arxiv.org/abs/2106.01040v3}{arXiv:2106.01040v3}
+    \item Beltagy et al., ``Longformer: The Long-Document Transformer,'' 2020. \href{https://arxiv.org/abs/2004.05150v2}{arXiv:2004.05150v2} (source of Figure~2)
+    \item Zaheer et al., ``Big Bird: Transformers for Longer Sequences,'' NeurIPS 2020. \href{https://arxiv.org/abs/2007.14062v2}{arXiv:2007.14062v2} (source of Figure~1)
+    \item Zhu \& Soricut, ``H-Transformer-1D: Fast One-Dimensional Hierarchical Attention for Sequences,'' ACL 2021. \href{https://arxiv.org/abs/2107.11906v1}{arXiv:2107.11906v1} (source of the redrawn Eq.~(20))
+    \item Khandelwal et al., ``Sharp Nearby, Fuzzy Far Away: How Neural Language Models Use Context,'' ACL 2018. \href{https://arxiv.org/abs/1805.04623v1}{arXiv:1805.04623v1}
+    \item Zhang et al., ``HIBERT: Document Level Pre-training of Hierarchical Bidirectional Transformers for Document Summarization,'' ACL 2019. \href{https://arxiv.org/abs/1905.06566v1}{arXiv:1905.06566v1}
+    \item Mohtashami \& Jaggi, ``Random-Access Infinite Context Length for Transformers,'' NeurIPS 2023. \href{https://arxiv.org/abs/2305.16300v2}{arXiv:2305.16300v2} (source of Figure~3(b))
+    \item Lu et al., ``MoBA: Mixture of Block Attention for Long-Context LLMs,'' 2025. \href{https://arxiv.org/abs/2502.13189v1}{arXiv:2502.13189v1} (source of Figure~1)
+    \item Yuan et al., ``Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention,'' ACL 2025. \href{https://aclanthology.org/2025.acl-long.1126/}{aclanthology.org/2025.acl-long.1126}; preprint \href{https://arxiv.org/abs/2502.11089v2}{arXiv:2502.11089v2} (source of Figures~1 and~2, ACL numbering)
+    \item DeepSeek-AI, ``DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models,'' 2025. \href{https://arxiv.org/abs/2512.02556v1}{arXiv:2512.02556v1} (source of Figure~3)
+    \item Dai et al., ``Transformer-XL: Attentive Language Models Beyond a Fixed-Length Context,'' ACL 2019. \href{https://arxiv.org/abs/1901.02860v3}{arXiv:1901.02860v3} (source of Figure~2)
+    \item Rae et al., ``Compressive Transformers for Long-Range Sequence Modelling,'' ICLR 2020. \href{https://openreview.net/forum?id=SylKikSYDH}{openreview.net/forum?id=SylKikSYDH} (source of Figure~1)
+    \item Wu et al., ``Memorizing Transformers,'' ICLR 2022. \href{https://arxiv.org/abs/2203.08913v1}{arXiv:2203.08913v1} (source of Figure~2)
+    \item Bulatov, Kuratov \& Burtsev, ``Recurrent Memory Transformer,'' NeurIPS 2022. \href{https://arxiv.org/abs/2207.06881v2}{arXiv:2207.06881v2} (source of Figure~1)
+    \item Bulatov et al., ``Beyond Attention: Breaking the Limits of Transformer Context Length with Recurrent Memory,'' AAAI 2024. \href{https://doi.org/10.1609/aaai.v38i16.29722}{doi:10.1609/aaai.v38i16.29722}; extended version \href{https://arxiv.org/abs/2304.11062v2}{arXiv:2304.11062v2}
+    \item Rodkin et al., ``Associative Recurrent Memory Transformer,'' ICML 2024 Workshop on Next Generation of Sequence Modeling Architectures. \href{https://arxiv.org/abs/2407.04841v2}{arXiv:2407.04841v2}
+    \item Katharopoulos et al., ``Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention,'' ICML 2020. \href{https://arxiv.org/abs/2006.16236v3}{arXiv:2006.16236v3}
+    \item Schlag et al., ``Linear Transformers Are Secretly Fast Weight Programmers,'' ICML 2021. \href{https://arxiv.org/abs/2102.11174v3}{arXiv:2102.11174v3} (source of Figure~2)
+    \item Yang et al., ``Parallelizing Linear Transformers with the Delta Rule over Sequence Length,'' NeurIPS 2024. \href{https://arxiv.org/abs/2406.06484v6}{arXiv:2406.06484v6}
+    \item Yang, Kautz \& Hatamizadeh, ``Gated Delta Networks: Improving Mamba2 with Delta Rule,'' ICLR 2025. \href{https://arxiv.org/abs/2412.06464v3}{arXiv:2412.06464v3}
+    \item Munkhdalai et al., ``Leave No Context Behind: Efficient Infinite Context Transformers with Infini-attention,'' preprint, 2024. \href{https://arxiv.org/abs/2404.07143v2}{arXiv:2404.07143v2} (source of Figure~1)
+    \item Behrouz, Zhong \& Mirrokni, ``Titans: Learning to Memorize at Test Time,'' preprint, 2024. \href{https://arxiv.org/abs/2501.00663v1}{arXiv:2501.00663v1} (source of Figure~6(b))
+    \item MiniMax, ``MiniMax-01: Scaling Foundation Models with Lightning Attention,'' technical report, 2025. \href{https://arxiv.org/abs/2501.08313v1}{arXiv:2501.08313v1}
+    \item Nguyen, von Werra \& Wolf, ``A Failed Experiment: Infini-Attention, and Why We Should Keep Trying?,'' Hugging Face blog, 14 Aug.\ 2024. \href{https://huggingface.co/blog/infini-attention}{huggingface.co/blog/infini-attention}
+    \item Qwen Team, Qwen3-Next-80B-A3B-Instruct model card, Hugging Face, Sep.\ 2025. \href{https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct}{huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct}
+    \item Qiu et al., ``Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free,'' 2025. \href{https://arxiv.org/abs/2505.06708v1}{arXiv:2505.06708v1}
+    \item Kimi Team, ``Kimi Linear: An Expressive, Efficient Attention Architecture,'' technical report, 2025. \href{https://arxiv.org/abs/2510.26692v2}{arXiv:2510.26692v2}
+    \item MiniMax, ``Why Did MiniMax M2 End Up as a Full Attention Model?,'' Hugging Face blog, 30 Oct.\ 2025. \href{https://huggingface.co/blog/MiniMax-AI/why-did-m2-end-up-as-a-full-attention-model}{huggingface.co/blog/MiniMax-AI}
+    \item Xu et al., ``Retrieval Meets Long Context Large Language Models,'' ICLR 2024. \href{https://arxiv.org/abs/2310.03025v2}{arXiv:2310.03025v2}
+    \item Li et al., ``Retrieval Augmented Generation or Long-Context LLMs? A Comprehensive Study and Hybrid Approach,'' EMNLP 2024 Industry Track. \href{https://arxiv.org/abs/2407.16833v2}{arXiv:2407.16833v2} (source of Figure~1)
+  \end{enumerate}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,1049 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/21_Speech_to_Text.pdf
+% Flattened from LaTeX/Natural_Language_Processing/21_Speech_to_Text.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Speech in NLP: Speech-to-Text / ASR (graduate outline; ~120 min)
+\documentclass[10pt, aspectratio=169]{beamer}
+
+
+\title[Speech in NLP: STT]{Speech in NLP: Speech-to-Text (STT / ASR)}
+
+\newcommand{\slideimgsource}[1]{\par\vspace{0.2em}{\scriptsize\textbf{Source:} #1}\par}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/stt/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Introduction: ASR goals, history, and the arc from classical to deep learning
+    \item Classical ASR: noisy channel model, WER, and HMM--GMM architecture
+    \item Acoustic features and training: MFCCs, mel filterbanks, GMMs, and Viterbi alignment
+    \item Hybrid HMM--DNN ASR: neural acoustic modeling and recurrent hybrids
+    \item End-to-end ASR: Connectionist Temporal Classification (CTC) and RNN-Transducer (RNN-T)
+    \item Self-supervised learning: Wav2Vec 2.0
+    \item Modern ASR: Conformer, SpecAugment, and Whisper
+    \item Streaming ASR: causal and chunked encoders, RNN-T, and endpointing
+    \item Deployment, fairness, benchmarks, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/stt/introduction ----
+% ============================================================================
+\section{Introduction and overview}
+% ============================================================================
+
+\begin{frame}{Introducing the speech recognition task}
+  \begin{itemize}
+    \item \textbf{Broad goal.} Given audio, produce exact transcript of words from speaker(s).
+    \item \textbf{Verbatim (Exact) Transcription:} Capturing every ``um,'' word fragment, repetition, and disfluency to preserve the true speech signal.
+    \item \textbf{Clean (Readable) Transcripts:} Text that omits or normalizes minor speech errors and filler words, yielding more fluent, reader-friendly output.
+    \item \textbf{Real-Time, Low-Latency Operation:} For interactive settings (voice assistants, live captions), ASR must process audio as it arrives. Keep end-to-end latency under 200 ms for natural dialogue flow.
+    \item \textbf{On-Device and Edge Constraints:} Need to run ASR on devices with no cloud support. Compute and memory may be limited.
+  \end{itemize}
+  \vspace{0.5em}
+  
+  \footnotesize\href{https://catalog.ldc.upenn.edu/LDC97S62}{Switchboard corpus} conversation example
+\end{frame}
+
+% --- Stanford CS224S lec9, slide 44 ---
+\begin{frame}{Arc of Recent History}
+  \begin{itemize}
+    \item \textbf{In 2010:}
+    \begin{itemize}
+      \item ASR, TTS, dialog all used specialized, hard-to-build modeling approaches
+      \item Industry application of SLU systems limited. ASR ``didn't quite work well enough''
+    \end{itemize}
+    \item \textbf{Today:}
+    \begin{itemize}
+      \item ASR, TTS, dialog all use deep learning approaches. Less specialized and better performance
+      \item Spoken language systems are everywhere!
+      \item New tools enable building full systems
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% --- Stanford CS224S lec9, slide 45 ---
+\begin{frame}{History: Foundational Insights 1900s--1950s}
+  \textbf{Automaton:}
+  \begin{itemize}
+    \item Markov 1906 (chains), 1913 (letter sequences in \textit{Eugene Onegin})
+    \item Turing 1936
+    \item McCulloch-Pitts neuron (1943)
+    \item Shannon (1948) link between automata and Markov models
+  \end{itemize}
+  \textbf{Human speech processing}
+  \begin{itemize}
+    \item Fletcher at Bell Labs (1920's)
+  \end{itemize}
+  \textbf{Probabilistic/Information-theoretic models}
+  \begin{itemize}
+    \item Shannon (1948)
+  \end{itemize}
+\end{frame}
+
+% --- Stanford CS224S lec9, slide 46 ---
+\begin{frame}{Early Recognition: 1920's Radio Rex}
+  \begin{columns}
+    \column{0.42\textwidth}
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/stt/stt_radio_rex_history.png} \\
+    \vspace{0.5em}
+    {\scriptsize\textit{Radio Rex toy and box (c. 1920s)}}
+    \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 46.}
+    \column{0.56\textwidth}
+    \textbf{1920's Radio Rex}
+    \begin{itemize}
+      \item Celluloid dog with iron base held within house by electromagnet against force of spring
+      \item Current to magnet flowed through bridge which was sensitive to energy at 500 Hz
+      \item 500 Hz energy caused bridge to vibrate, interrupting current, making dog spring forward
+      \item The sound ``e'' (ARPAbet [eh]) in Rex has 500 Hz component
+      \item Any sound with enough energy near 500 Hz sets it off, so this is energy detection rather than word recognition
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% --- Stanford CS224S lec9, slide 47 ---
+\begin{frame}{ASR: 1950's -- Early Speech Recognizers}
+  \begin{itemize}
+    \item \textbf{1952: Bell Labs single-speaker digit recognizer}
+    \begin{itemize}
+      \item Measured energy from two bands (formants)
+      \item Built with analog electrical components
+      \item 2\% error rate for single speaker, isolated digits
+    \end{itemize}
+    \item \textbf{1958:} Dudley \& Balashek built classifier that used continuous spectrum rather than just formants
+    \item \textbf{1959:} Fry \& Denes (UCL) ASR combining phoneme-sequence statistics and acoustic probability
+  \end{itemize}
+\end{frame}
+
+% --- Stanford CS224S lec9, slide 48 ---
+\begin{frame}{ASR: 1970's and 1980's}
+  \begin{itemize}
+    \item \textbf{Hidden Markov Model 1972}
+    \begin{itemize}
+      \item Independent application of Baker (CMU) and Jelinek/Bahl/Mercer lab (IBM) following work of Baum and colleagues at IDA
+    \end{itemize}
+    \item \textbf{ARPA project 1971--1976}
+    \begin{itemize}
+      \item 5-year speech understanding project: 1000 word vocab, continuous speech, multi-speaker
+      \item SDC, CMU, BBN
+      \item Only 1 CMU system achieved goal
+    \end{itemize}
+    \item \textbf{1980's +}
+    \begin{itemize}
+      \item Annual ARPA ``Bakeoffs''
+      \item Large corpus collection:
+      \begin{itemize}
+        \item[] \textcolor{red}{$\blacksquare$} TIMIT
+        \item[] \textcolor{red}{$\blacksquare$} Resource Management
+        \item[] \textcolor{red}{$\blacksquare$} Wall Street Journal
+      \end{itemize}
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Recent ASR Improvements}
+  \centering
+  \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/stt/stt_asr_benchmark_results.png}
+  \slideimgsource{Excerpt of the WER progress tables at \href{https://github.com/syhw/wer_are_we}{github.com/syhw/wer\_are\_we} (Synnaeve); via Stanford CS224S, Lecture 9 (2025 Spring), slide 52.}
+\end{frame}
+% ---- sections/stt/classical-asr ----
+% ============================================================================
+\section{Classical ASR}
+% ============================================================================
+
+\begin{frame}{Classical ASR: The Noisy Channel Model}
+  \begin{itemize}
+    \item \textbf{Search through space of all possible sentences.}
+    \item \textbf{Pick the one that is most probable given the waveform.}
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/stt/stt_noisy_channel_model.png}
+  \end{center}
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 5.}
+\end{frame}
+
+\begin{frame}{The Noisy Channel Model}
+  \begin{itemize}
+    \item What is the most likely sentence out of all sentences in the language $L$ that generated some given
+    \textbf{acoustic input} $O$?
+    \item Treat acoustic input $O$ as sequence of individual observations:
+    \begin{itemize}
+      \item[] $O = o_1, o_2, \ldots, o_T$
+    \end{itemize}
+    \item Define a sentence as a sequence of words:
+    \begin{itemize}
+      \item[] $W = w_1, w_2, \ldots, w_n$
+    \end{itemize}
+  \end{itemize}
+  \vfill
+\end{frame}
+
+\begin{frame}{The Noisy Channel Model}
+  \begin{itemize}
+    \item \textbf{Probabilistic implication:} Pick the highest probability word sequence $W$:
+      \begin{align*}
+        \widehat{W} &= \arg\max\limits_{W \in L} P(W \mid O)
+      \end{align*}
+    \item \textbf{We can use Bayes' rule to rewrite this:}
+      \begin{align*}
+        \widehat{W} &= \arg\max\limits_{W \in L} \frac{P(O \mid W) P(W)}{P(O)}
+      \end{align*}
+    \item Since denominator is the same for each candidate sentence $W$, we can ignore it for the argmax:
+      \begin{align*}
+        \widehat{W} &= \arg\max\limits_{W \in L} P(O \mid W) P(W)
+      \end{align*}
+  \end{itemize}
+  \vfill
+\end{frame}
+
+\begin{frame}{The Noisy Channel Model}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_noisy_channel_equation.png}
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 9.}
+\end{frame}
+
+\begin{frame}{Word error rate (WER)}
+\centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/stt/stt_word_error_rate.png}
+  \slideimgsource{Alignment example after Jurafsky \& Martin, \textit{Speech and Language Processing}; via Stanford CS224S, Lecture 9 (2025 Spring), slide 11.}
+\end{frame}
+
+\begin{frame}{Speech Recognition Architecture}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_asr_architecture.png}
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 13.}
+\end{frame}
+
+\begin{frame}{Factorizing $P(O \mid W)$ Through Phonemes}
+  \begin{itemize}
+    \item Words are too coarse to model acoustics directly, so the classical pipeline routes through a
+      phoneme sequence $L$:
+      \[
+        P(O \mid W) \;\approx\; \sum_{L} P(O \mid L)\, P(L \mid W)
+      \]
+      (the sum rule over pronunciations, then the conditional-independence assumption
+      $P(O \mid L, W) \approx P(O \mid L)$: given the phonemes, the audio no longer cares which words they
+      spell).
+    \item This is exactly the architecture on the previous slide, as three learned objects:
+      \begin{itemize}
+        \item $P(O \mid L)$ --- the \textbf{acoustic model}: HMM states with GMM or DNN emissions (next frames);
+        \item $P(L \mid W)$ --- the \textbf{lexicon}: a pronunciation dictionary (CMUdict-style); probability
+          $1$ for a single pronunciation, $1/J$ when a word has $J$ of them, and a G2P model for
+          out-of-vocabulary words --- the same front end the TTS lecture teaches;
+        \item $P(W)$ --- the \textbf{language model} (next frame).
+      \end{itemize}
+    \item Every module is trained and tuned separately --- the strength, and the curse, of classical ASR.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The Language Model Picks Among Homophones}
+  \begin{itemize}
+    \item The acoustic model and lexicon cannot separate \emph{``go to''}, \emph{``go two''}, and
+      \emph{``go too''} --- all three produce the same phoneme string \texttt{G OW T UW}. Only $P(W)$ can.
+    \item Counting in the WSJ text corpus (6.4M sentences):
+  \end{itemize}
+  \begin{center}
+    {\small
+    \begin{tabular}{lrl}
+      \toprule
+      Sequence & Count & Example \\
+      \midrule
+      ``go to'' & 2{,}710 & the default reading \\
+      ``go two'' & 2 & ``\ldots often go two hundred miles or more'' \\
+      ``go too'' & 41 & ``he could go too far'' \\
+      \bottomrule
+    \end{tabular}}
+  \end{center}
+  \begin{itemize}
+    \item An $n$-gram model stores exactly these statistics --- the counting machinery from the first NLP
+      lecture; neural language models (RNNLMs then, any LLM now) replace counts with learned context.
+    \item The LM is the pipeline's language-dependent text-side module --- and it trains on \emph{text
+      alone}, no audio required. Remember that property for the next section.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Classical ASR: HMM-GMM system}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_hmm_gmm_phones.png}
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 16.}
+\end{frame}
+% ---- sections/stt/acoustic-features ----
+% ============================================================================
+\section{Acoustic features and training}
+% ============================================================================
+
+% --- Stanford CS224S lec9, slide 17 ---
+\begin{frame}{Hidden Markov Model (HMM) basics}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item \textbf{Markov assumption:}
+        \[
+          P(q_t \mid q_1, \ldots, q_{t-1}) = P(q_t \mid q_{t-1})
+        \]
+        \item \textbf{Output-independence assumption:}
+        \[
+          P(o_t \mid O_1^{t-1}, q_1^t) = P(o_t \mid q_t)
+        \]
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{tcolorbox}[colback=gray!10, boxrule=0pt, arc=2mm, left=0.7em, right=0.7em, top=0.7em, bottom=0.7em]
+      {\scriptsize
+      \begin{description}
+        \item[$Q = q_1, \ldots, q_N$] a set of $N$ states
+        \item[\textit{A} $= a_{ij}$:] \textbf{transition probability matrix} $A$, each $a_{ij}$ representing the probability of moving from state $i$ to state $j$. $\sum_j a_{ij} = 1\ \forall i$
+        \item[$O = o_1, \ldots, o_T$] a sequence of $T$ observations, each one drawn from a vocabulary $V = v_1, \ldots, v_W$
+        \item[$B = b_j(o_t)$] a sequence of \textbf{observation likelihoods}, also called \textit{emission probabilities}, each expressing the probability of an observation $o_t$ being generated from a state $j$
+        \item[$q_0$, $q_F$] a special \textbf{start state} and (\textbf{final}) \textbf{end state} that are not associated with observations, together with transition probabilities $a_{q_0i}$ out of the start state and $a_{j q_F}$ into the end state
+      \end{description}
+      }
+      \end{tcolorbox}
+ 
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{HMM-GMM Decoding Architecture: Main Components}
+  \begin{itemize}
+    \item \textbf{Feature Extraction:}
+      \begin{itemize}
+        \item 39 MFCC features
+      \end{itemize}
+    \item \textbf{Acoustic Model:}
+      \begin{itemize}
+        \item Gaussian mixture models (GMM) to approximate $p(o|q)$
+      \end{itemize}
+    \item \textbf{Lexicon/Pronunciation Model:}
+      \begin{itemize}
+        \item HMM: which phones can follow each other. Sequence constraints from phonetic lexicon
+      \end{itemize}
+    \item \textbf{Language Model:}
+      \begin{itemize}
+        \item N-grams for computing $p(w_i|w_{i-1})$
+      \end{itemize}
+    \item \textbf{Decoder:}
+      \begin{itemize}
+        \item Viterbi algorithm: dynamic programming for combining all pieces to estimate a word sequence from audio
+      \end{itemize}
+  \end{itemize}
+  \vfill
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 15 (adapted).}
+\end{frame}
+
+\begin{frame}{Simple HMM: Estimating climate from ice cream observations}
+  \textbf{You are a climatologist in the year 2799 studying global warming trends}
+  \begin{itemize}
+    \item You can't find any records of the weather in Baltimore, MD for summer of 2008, but you find Jason Eisner's diary! Which lists how many ice-creams Jason ate every date that summer
+  \end{itemize}
+  \vspace{0.8em}
+  \textbf{Our job: Infer the sequence of daily temperatures (HOT vs COLD)}
+  \begin{itemize}
+    \item[] 
+    \begin{itemize}
+      \item We do not observe temperature. We observe number of ice creams eaten
+      \item There is a higher probability of eating more ice cream on hot vs cold days
+      \item There is some relationship of next day temperature given current day temperature
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Simple HMM: Estimating climate from ice cream observations}
+  \centering
+  \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/stt/stt_icecream_hmm.png}
+  \slideimgsource{Jason Eisner's ice cream task, after Jurafsky \& Martin, \textit{Speech and Language Processing}; via Stanford CS224S, Lecture 9 (2025 Spring), slide 19.}
+\end{frame}
+
+
+\begin{frame}{Audio Feature Extraction: MFCCs}
+  \begin{columns}[T]
+    \begin{column}{0.51\textwidth}
+      \begin{itemize}
+        \item Human hearing is not equally sensitive to all frequency bands
+        \item Less sensitive at higher frequencies, $>$1000~Hz
+        \item I.e.\ human perception of frequency is non-linear
+        \item The \textbf{mel scale} makes equal steps in mels correspond to equal steps in perceived pitch
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=0.95\textwidth]{images/stt/stt_mel_scale_curve.png}
+      \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 22.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Mel Filter Bank Processing}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_mel_filterbank_spectrogram.png}
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 23.}
+\end{frame}
+
+
+\begin{frame}{Gaussian Mixtures for Acoustic Modeling}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_gmm_gaussian_components.png}
+  \slideimgsource{Stanford CS224S, Lecture 9 (2025 Spring), slide 27.}
+\end{frame}
+
+\begin{frame}{GMMs}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/stt/stt_gmm_likelihood_summary.png}
+  \slideimgsource{Mixture-of-Gaussians panel \copyright~2021 Carlos Guestrin, Stanford CS229; via Stanford CS224S, Lecture 9 (2025 Spring), slide 28.}
+\end{frame}
+
+\begin{frame}{Training an HMM system (Viterbi)}
+  \begin{itemize}
+    \item \textbf{Given our lexicon + HMM structure, and some acoustic model, we can:}
+    \begin{itemize}
+      \item Generate the best alignment of HMM states to acoustic observations
+    \end{itemize}
+    \item \textbf{With an alignment of HMM states to observations:}
+    \begin{itemize}
+      \item Build a new acoustic model. Treat current state/obs mapping as training data+labels
+      \item This acoustic model is hopefully better than previous one
+    \end{itemize}
+    \item \textbf{Repeat the align $\rightarrow$ rebuild acoustic model process until convergence}
+    \begin{itemize}
+      \item Add parameters / complexity to acoustic model each iteration
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/stt/hmm-dnn-asr ----
+\section{HMM-DNN ASR}
+
+\begin{frame}[plain]
+  \centering
+  \vspace{0.10\textheight}
+  {\LARGE \textbf{Hybrid HMM-DNN ASR}}
+  
+  \vspace{0.08\textheight}
+  {\large Transition to deep learning in acoustic modeling:\\Hybrid HMM-DNN systems}
+\end{frame}
+
+
+\begin{frame}{Objective function for DNN training: per-frame classification}
+  \begin{itemize}
+    \item \textbf{Supervised learning}, minimize our classification errors
+    \item \textbf{Standard choice: Cross entropy loss function}
+      \begin{itemize}
+        \item Straightforward extension of logistic loss for binary
+      \end{itemize}
+  \end{itemize}
+  \[
+    \mathrm{Loss}(x, y; W, b) = -\sum_{k=1}^{K} \mathbb{I}(y = k) \log f(x)_k
+  \]
+  \begin{itemize}
+    \item This is a \textbf{frame-wise} loss. We use a label for each frame from a forced alignment
+    \item Other loss functions possible. Can get deeper integration with the HMM or word error rate
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Neural nets for acoustic modeling goes back to early speech}
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/stt/stt_mlp_phone_train_recog.png}
+  \slideimgsource{Renals, Morgan, Bourlard, Cohen \& Franco, ``Connectionist Probability Estimators in HMM Speech Recognition,'' IEEE Trans.\ Speech and Audio Processing, 1994; via Stanford CS224S, Lecture 10 (2025 Spring), slide 10.}
+\end{frame}
+
+\begin{frame}
+  \frametitle{Early neural network approaches}
+  \large
+  \textit{Speech tasks motivated some of the original backpropagation work}
+  \centering
+  \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{images/stt/stt_tdnn_early_neural_asr.png}
+  \slideimgsource{Left: Waibel, Hanazawa, Hinton, Shikano \& Lang, ``Phoneme Recognition Using Time-Delay Neural Networks,'' IEEE Trans.\ ASSP, 1989. Right: McClelland \& Elman, ``The TRACE Model of Speech Perception,'' Cognitive Psychology, 1986. Via Stanford CS224S, Lecture 10 (2025 Spring), slide 11.}
+\end{frame}
+
+\begin{frame}{Hybrid systems took over ASR around 2012-2015}
+  \begin{itemize}\footnotesize
+    \item DNN--HMM hybrids (Hinton et al., 2012) rapidly replaced GMM--HMM on large-vocabulary tasks.
+    \item Sets the stage for deeper encoders, sequence training, and later end-to-end models.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/stt/stt_dnn_hmm_wer_comparison.png}
+  \slideimgsource{Hinton et al., ``Deep Neural Networks for Acoustic Modeling in Speech Recognition,'' IEEE Signal Processing Magazine 29(6), 2012, Table~3.}
+\end{frame}
+
+\begin{frame}{What's made modern DNNs successful?}
+  \begin{itemize}
+    \item Context-dependent HMM states
+    \item Deeper nets improve on single hidden layer nets
+    \item Hidden unit nonlinearity
+    \item Many more model parameters (scaling up) \& large datasets
+    \item Specific depth (e.g.\ 3 vs 7 hidden layers)
+    \item Fast computers = run many experiments
+    \item Architecture choices (easiest is replacing sigmoid)
+    \item Pre-training \textcolor{red}{does not matter}*
+    \begin{itemize}
+      \item \textcolor{red}{Initially we thought this was the new trick that made things work}
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Recurrent DNN hybrid acoustic models}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_dnn_hmm_hybrid_states.png}
+  \slideimgsource{Stanford CS224S, Lecture 10 (2025 Spring), slide 15.}
+\end{frame}
+
+\begin{frame}{Deep recurrent networks}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_rnn_recurrent_equations.png}
+  \slideimgsource{Stanford CS224S, Lecture 10 (2025 Spring), slide 16.}
+\end{frame}
+
+\begin{frame}{How can we improve upon HMM-DNN?}
+  \begin{itemize}
+    \item Lexicon introduces too many pronunciation assumptions. Requires hand engineering.
+    \item Iteratively building HMM systems requires complex ``recipes'' to progressively improve alignments + acoustic models.
+    \item HMM-DNN systems perform better, but still require the above
+    \begin{itemize}
+      \item Can we use deep learning approaches to replace the HMM-based approaches so far?
+    \end{itemize}
+  \end{itemize}
+  \vspace{1em}
+\end{frame}
+% ---- sections/stt/end-to-end-asr ----
+% ============================================================================
+\section{End-to-end ASR}
+% ============================================================================
+
+\begin{frame}[plain]
+  \centering
+  \vspace{0.10\textheight}
+  {\LARGE \textbf{End-to-End ASR}}
+
+  \vspace{0.08\textheight}
+  {\large An alternative to hybrid HMM-DNN: map audio directly\\to transcript tokens (characters, phonemes, BPE)}
+\end{frame}
+
+\begin{frame}{What the Pipeline Bought --- and What End-to-End Gives Up}
+  \begin{itemize}
+    \item \textbf{Modularity was a real asset.} Porting a classical system to a new language means swapping
+      the lexicon (a dictionary) and retraining the language model (text-only data); the acoustic model,
+      mapping audio to phonemes, is largely language-independent.
+    \item \textbf{End-to-end models give that up:} mapping audio straight to text couples everything, so a
+      new language needs \emph{parallel} speech--text data --- exactly what low-resource languages lack.
+    \item In exchange, one network replaces four hand-tuned modules and their error propagation.
+    \item The field's answers to the data problem are the rest of this lecture: self-supervised pretraining
+      on unlabeled audio (wav2vec 2.0) and massive multilingual supervision (Whisper).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{HMM-free recognition with CTC}
+  \begin{itemize}
+    \item DNN approximates $P(a \mid x)$ over output tokens; no separate HMM state topology for alignment.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/stt/stt_ctc_character_alignment.png}
+  \slideimgsource{Stanford CS224S, Lecture 10 (2025 Spring), slide 25.}
+\end{frame}
+
+\begin{frame}{CTC output assumptions}
+  \begin{itemize}\footnotesize
+    \item Each timestep $t$ the model outputs $P(a \mid X_{1:T})$, which can either be an output token (character, phoneme) or ``blank''.
+    \item \emph{Assume:} Input sequence (length $T$) $\geq$ output sequence length (safe assumption in ASR).
+    \item \textbf{Collapsing rule:} Ignore all blank tokens, and ignore repeated outputs of the same token.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.54\textheight,keepaspectratio]{images/stt/stt_ctc_collapse_dinner.png}
+  \slideimgsource{Jurafsky \& Martin, \textit{Speech and Language Processing} (3rd ed.\ draft), ASR chapter.}
+\end{frame}
+
+\begin{frame}{CTC collapsing. Sum over all possible alignments}
+  \centering
+  \includegraphics[width=\textwidth,height=0.74\textheight,keepaspectratio]{images/stt/stt_ctc_alignment_summation.png}
+  \slideimgsource{Jurafsky \& Martin, \textit{Speech and Language Processing} (3rd ed.\ draft), ASR chapter: the collapsing function $B$ and further legitimate alignments for \textit{dinner}.}
+\end{frame}
+
+\begin{frame}{Real example. Full utterance with blank token}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/stt/stt_ctc_greedy_decoding_example.png}
+  \slideimgsource{Stanford CS224S, Lecture 10 (2025 Spring), slide 28.}
+\end{frame}
+
+\begin{frame}{Example CTC results. No word lexicon or LM (WSJ corpus)}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/stt/stt_ctc_transcription_examples.png}
+  \slideimgsource{Stanford CS224S, Lecture 10 (2025 Spring), slide 29.}
+\end{frame}
+
+\begin{frame}{CTC loss function}
+  \begin{itemize}\footnotesize
+    \item Labels at each time index are \textbf{conditionally independent} given the audio input (like HMMs):
+      \[
+        \Pr(a \mid x) = \prod_{t=1}^T \Pr(a_t \mid x)
+      \]
+    \item \textbf{CTC loss:} Negative log probability of the target transcription $y^*$, summed over all possible time-level labelings $a$ that collapse to $y^*$:
+      \[
+        \text{CTC}(x) = -\log \Pr(y^*|x), \qquad
+        \Pr(y|x) = \sum_{a \in B^{-1}(y)} \Pr(a|x)
+      \]
+    \item For sequence length $T=3$, transcript $HI$:
+      \begin{itemize}
+        \item All possible pre-collapsed/time-level labelings: \texttt{HHI}, \texttt{HII}, \texttt{H\_I}, \texttt{\_HI}, \texttt{HI\_}
+      \end{itemize}
+    \item The final loss maximizes the probability of the transcript $y^*$.
+    \item \textbf{Insights:} Conditional independence allows us to compute outputs for each $t$ in parallel.
+      \begin{itemize}
+        \item Blank + collapsing enables efficient, exact summation over all alignments.
+      \end{itemize}
+    \item \textbf{But it cuts both ways:} because the outputs are conditionally independent, CTC cannot model
+      dependencies between output tokens. It has no language model of its own, so accurate decoding leans on
+      an \textbf{external} LM. This is the gap the RNN-Transducer closes.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CTC inference: Most likely alignment}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \begin{itemize}
+        \item \textbf{Output model assumes conditional independence.}
+        \item Each $t$ most likely output depends only on inputs (not auto-regressive).
+        \item Most likely pre-collapsed output is simply the sequence of argmax outputs for each $t$.
+        \item Run CTC collapsing to obtain transcript.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,keepaspectratio]{images/stt/stt_ctc_inference_encoder.png}
+      \slideimgsource{Jurafsky \& Martin, \textit{Speech and Language Processing} (3rd ed.\ draft), Ch.~15 ``Automatic Speech Recognition,'' Fig.~15.15.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Improving on CTC: RNN-Transducer (RNN-T) output model}
+  \begin{itemize}\footnotesize
+    \item \textbf{What it fixes:} a \textbf{prediction network} conditions on the tokens already emitted, so the model carries its own language model instead of depending on an external one
+    \item Add network that reasons over sequence of non-blank characters/tokens and input sequence
+    \item Decoding outputs each transcript token only once. Optional blanks between. Variation on CTC
+    \item Prediction network often pre-trained with CTC. Encoder provides transformed features for each $t$
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.46\textheight,keepaspectratio]{images/stt/stt_rnnt_architecture.png}
+  \slideimgsource{Jurafsky \& Martin, \textit{Speech and Language Processing} (3rd ed.\ draft), ASR chapter.}
+\end{frame}
+% ---- sections/stt/wav2vec ----
+\section{Self-Supervised Learning: Wav2Vec 2.0}
+
+\begin{frame}[plain]
+  \centering
+  \vspace{0.10\textheight}
+  {\LARGE \textbf{Self-Supervised Learning: Wav2Vec 2.0}}
+
+  \vspace{0.08\textheight}
+  {\large Learning speech representations from unlabeled audio}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Wav2Vec 2.0: Overview}
+    \begin{itemize}
+        \item \textbf{Proposed by Baevski et al. (2020)}
+        \item \textbf{Key Idea:} Self-supervised learning for speech representation.
+        \item \textbf{Architecture:}
+        \begin{itemize}
+            \item CNN encoder for raw waveform $\rightarrow$ latent representations $z_t$
+            \item Transformer for context representations $c_t$
+            \item Quantization module for discrete representations $q_t$
+        \end{itemize}
+    \end{itemize}
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/audio-nlp/wav2vec2-overview.png}
+        \caption*{Wav2Vec 2.0 architecture overview.}
+    \end{figure}
+    \slideimgsource{Baevski et al., wav2vec 2.0, Fig.~1; \href{https://arxiv.org/abs/2006.11477}{arXiv:2006.11477}.}
+\end{frame}
+
+\begin{frame}{Wav2Vec 2.0: Feature Extraction}
+    \begin{itemize}
+        \item \textbf{Step 1:} Raw audio waveform is input to a multi-layer CNN encoder.
+        \item \textbf{Output:} Latent speech representations $z_t$.
+    \end{itemize}
+    \begin{center}
+        \includegraphics[width=\textwidth,height=0.46\textheight,keepaspectratio]{images/audio-nlp/wav2vec2-cnn.png}
+    \end{center}
+    \[
+        \text{Waveform} \xrightarrow{\text{CNN}} z_t
+    \]
+    \slideimgsource{Kune\v{s}ov\'a et al., ``Comparison of wav2vec 2.0 models on three speech processing tasks,'' \textit{Int.\ J.\ Speech Technology} 27(4):847--859, 2024, Fig.~2; \href{https://doi.org/10.1007/s10772-024-10140-6}{doi:10.1007/s10772-024-10140-6}. Shown there as a fine-tuned frame classifier, not as the wav2vec 2.0 pre-training model.}
+\end{frame}
+
+\begin{frame}{Wav2Vec 2.0: Contextualization and Masking}
+    \begin{itemize}
+        \item \textbf{Step 2:} Random spans of $z_t$ are masked.
+        \item \textbf{Step 3:} Transformer network produces contextualized representations $c_t$.
+    \end{itemize}
+    \[
+        z_t \xrightarrow{\text{mask spans}} \xrightarrow{\text{Transformer}} c_t
+    \]
+\end{frame}
+
+\begin{frame}{Wav2Vec 2.0: Quantization}
+    \begin{itemize}
+        \item \textbf{Step 4:} Quantize $z_t$ to discrete representations $q_t$.
+        \item \textbf{Quantization:} Product of $G$ codebooks, each of size $V$.
+    \end{itemize}
+    \[
+        z_t \xrightarrow{\text{Quantization}} q_t
+    \]
+\end{frame}
+
+\begin{frame}{Wav2Vec 2.0: Contrastive and Diversity Losses}
+    \begin{itemize}\footnotesize
+        \item \textbf{Contrastive loss.} At each masked step, identify the true quantized latent $q_t$ within a candidate set $Q_t$ holding $q_t$ itself plus $K = 100$ distractors sampled from other masked steps of the same utterance.
+    \end{itemize}
+    \[
+        \mathcal{L}_m = -\log \frac{\exp\!\big(\mathrm{sim}(c_t, q_t) / \kappa\big)}
+                                   {\sum_{\tilde{q} \in Q_t} \exp\!\big(\mathrm{sim}(c_t, \tilde{q}) / \kappa\big)}
+    \]
+    \begin{itemize}\footnotesize
+        \item $\mathrm{sim}$ is cosine similarity and $\kappa = 0.1$ is a temperature. The sum runs over \emph{all} of $Q_t$, the positive included, so the ratio is a softmax over candidates.
+        \item \textbf{Diversity loss} $\mathcal{L}_d$ encourages use of every codebook entry, stopping the quantizer collapsing onto a handful of codes. Total objective: $\mathcal{L} = \mathcal{L}_m + \alpha \mathcal{L}_d$.
+    \end{itemize}
+    \slideimgsource{Baevski et al., wav2vec 2.0, Eq.~3; \href{https://arxiv.org/abs/2006.11477}{arXiv:2006.11477}.}
+\end{frame}
+
+\begin{frame}{Wav2Vec 2.0: Performance}
+    \begin{itemize}\footnotesize
+        \item LibriSpeech \textbf{test-clean} WER, LARGE model pre-trained on 53.2k hours of unlabeled LibriVox audio and decoded with a Transformer LM:
+        \begin{itemize}
+            \item 1.8\% fine-tuned on the full 960 h of labeled data (3.3\% on test-other)
+            \item 4.8\% fine-tuned on only 10 minutes of labeled data (8.2\% on test-other)
+        \end{itemize}
+        \item \textbf{The language model is doing real work.} Strip it out and that same 10-minute model lands near 40\% WER. Always quote self-supervised numbers with the decoding setup attached.
+        \item \textbf{Impact:} makes unlabeled audio usable, which matters most where labeled speech is scarce.
+    \end{itemize}
+    \begin{center}
+        \includegraphics[width=0.44\textwidth]{images/audio-nlp/wav2vec2-results.png}
+    \end{center}
+    \slideimgsource{Baevski et al., wav2vec 2.0: the WERs above are LibriSpeech (Tables~1, 2 and 9); the table shown is Table~3, a \emph{separate} TIMIT phoneme-error-rate benchmark decoded without an LM. \href{https://arxiv.org/abs/2006.11477}{arXiv:2006.11477}.}
+\end{frame}
+% ---- sections/stt/modern-asr ----
+% ============================================================================
+\section{Modern ASR}
+% ============================================================================
+
+\begin{frame}[plain]
+  \centering
+  \vspace{0.10\textheight}
+  {\LARGE \textbf{Modern ASR}}
+
+  \vspace{0.08\textheight}
+  {\large Conformer encoders and Whisper-scale weak supervision\\define current practice}
+\end{frame}
+
+\begin{frame}{Conformer: Convolution-augmented Transformer}
+  \begin{itemize}\footnotesize
+    \item Sequence-to-sequence transformer with multi-headed self attention.
+    \item Combines attention (global context) with convolution (local invariance).
+    \item Uses RNN-T loss architecture.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.46\textheight,keepaspectratio]{images/stt/stt_conformer_block_architecture.png}
+
+  {\scriptsize Conformer encoder block: two macaron-like feed-forward layers with half-step residual connections sandwich the multi-headed self-attention and convolution modules, followed by a post layernorm.}
+  \slideimgsource{Gulati et al., ``Conformer,'' Fig.~1; \href{https://arxiv.org/abs/2005.08100}{arXiv:2005.08100}.}
+\end{frame}
+
+\begin{frame}{SpecAugment: Augmenting data to increase dataset size}
+  \begin{itemize}\footnotesize
+    \item Three operations on the log-mel input during training: \textbf{time warping}, \textbf{frequency masking}, and \textbf{time masking}.
+    \item Applied on the fly at the front of the encoder, so every epoch sees a different view of the same utterance.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/stt/stt_specaugment_spectrograms.png}
+  \slideimgsource{Spectrograms: Park et al., ``SpecAugment,'' Fig.~1; \href{https://arxiv.org/abs/1904.08779}{arXiv:1904.08779}. Encoder pipeline: Gulati et al., Conformer, Fig.~1. Via Stanford CS224S, Lecture 11 (2025 Spring), slide 5.}
+\end{frame}
+
+\begin{frame}{Convolution subsampling: Log mel spectrogram is an image}
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/stt/stt_conformer_conv_subsampling.png}
+  \slideimgsource{Grid animation: Dumoulin \& Visin, ``A guide to convolution arithmetic for deep learning,'' Fig.~1.5, which is a $3\times3$ \emph{average pooling} over a $5\times5$ input rather than a convolution; \href{https://arxiv.org/abs/1603.07285}{arXiv:1603.07285}. Encoder column: Gulati et al., Conformer, Fig.~1 (left panel); the conv-subsample expansion at right is CS224S's own. Via Stanford CS224S, Lecture 11 (2025 Spring), slide 6.}
+\end{frame}
+
+
+\begin{frame}{The convolution block matters most}
+  \begin{columns}[c]
+    \begin{column}{0.51\textwidth}
+      \begin{itemize}\footnotesize
+        \item From ablation experiment of the paper, \textbf{removing unique features and moving towards a vanilla Transformer block} was tested.
+        \item Each row removes one more Conformer-specific component, cumulatively.
+        \item All ablation study results are evaluated without external LM.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/stt/stt_conformer_ablation_table.png}
+      \slideimgsource{Gulati et al., ``Conformer,'' Table~3; \href{https://arxiv.org/abs/2005.08100}{arXiv:2005.08100}.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{State-of-the-art ASR: Whisper}
+  \centering
+  \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/stt/stt_whisper_multilingual_example.png}
+  \slideimgsource{Training-data panel: Radford et al., Whisper, Fig.~1; \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}. Video still: France~2, \textit{Envoy\'e Sp\'ecial}. Via Stanford CS224S, Lecture 11 (2025 Spring), slide 18.}
+\end{frame}
+
+\begin{frame}{Whisper: How does it perform a variety of tasks accurately?}
+  \centering
+  \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/stt/stt_whisper_multitask_seq2seq.png}
+  \slideimgsource{Radford et al., Whisper, Fig.~1 (``Overview of our approach''); \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+\end{frame}
+
+\begin{frame}{Whisper: encoder--decoder architecture}
+  \centering
+  \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/stt/stt_whisper_vs_text_transformer.png}
+  \slideimgsource{Left: Vaswani et al., ``Attention Is All You Need,'' Fig.~1; \href{https://arxiv.org/abs/1706.03762}{arXiv:1706.03762}. Right: Radford et al., Whisper, Fig.~1; \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+\end{frame}
+
+\begin{frame}{Whisper encoder}
+  \begin{columns}[c]
+    \begin{column}{0.41\textwidth}
+      \raggedright
+      \textbf{\textcolor{KAred}{Whisper encoder:}\\ transformer encoder}
+      \begin{itemize}
+        \item Encoder input: log-mel spectrogram and two convolutional layers
+        \item Sinusoidal positional encoding
+        \item Standard transformer blocks depending on model size
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \centering
+      \includegraphics[width=0.5\textwidth,height=0.60\textheight,keepaspectratio]{images/stt/stt_whisper_encoder_detail.png}
+      \slideimgsource{Radford et al., Whisper, Fig.~1 (encoder panel); \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Whisper decoder: autoregressive transformer decoder}
+  \begin{columns}[c]
+    \begin{column}{0.48\textwidth}
+      \raggedright
+      \begin{itemize}
+        \item \textbf{GPT-2 style} model: no more CTC loss.
+        \item Decodes using \textbf{auto-regressive prediction}: each token depends on previous (\texttt{text} prediction).
+        \item \textbf{Cross-attention:} To encoded audio representation from encoder.
+        \item \textbf{Custom vocabulary and tags:}
+        \begin{itemize}
+            \item Language tags: \texttt{<en>}, \texttt{<fr>}, etc.
+            \item Task tags: \texttt{<transcribe>}, \texttt{<translate>}
+            \item \textbf{Timestamps}
+            \item Speech tags: \texttt{<nospeech>}
+        \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.51\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/stt/stt_whisper_decoder_detail.png}
+      \slideimgsource{Radford et al., Whisper, Fig.~1 (decoder panel); \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Whisper handles long-form transcription}
+  \begin{columns}[T]
+    \begin{column}{0.40\textwidth}
+      \begin{itemize}\footnotesize
+        \item Whisper only takes 30 seconds of speech at a time
+        \item \textbf{Timestamp tokens} are used to determine when to shift the window
+        \item Text from the previous window is provided with transcribing current window
+        \item Voice activity detection using the \texttt{\textless{}nospeech\textgreater{}} tag
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.60\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,keepaspectratio]{images/stt/stt_whisper_token_sequence_format.png}
+      \slideimgsource{Stanford CS224S, Lecture 11 (2025 Spring), slide 30: a redraw of Radford et al., Whisper, Fig.~1 (multitask training format), with the VAD branch ringed in red by the lecturer. The published figure reads \texttt{START OF TRANSCRIPT}, \texttt{NO SPEECH} and \texttt{TRANSCRIBE}; \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Whisper's automatic speech translation performance}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,keepaspectratio]{images/stt/stt_whisper_translation_bleu_scaling.png}
+    \slideimgsource{Radford et al., Whisper, Fig.~4; \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Speech translation performance on FLEURS dataset (higher is better)}
+      \begin{itemize}
+        \item Translation performance is better on average after the 100 hours of training data mark.
+        \item Amount of training data isn't as correlated with translation performance as it is with transcription performance.
+        \item Although possible, speech translation is likely to only be reliable for high resource languages.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Where Whisper still fails}
+  \begin{itemize}\footnotesize
+    \item Scale steadily reduced \textbf{perception-level} errors such as confusing similar-sounding words. What remains the paper calls ``decidedly non-human/perceptual'', and it bites hardest in long-form transcription.
+    \item Three named failure modes, arising from the interaction of seq2seq decoding, the language model, and text-audio alignment:
+      \begin{itemize}
+        \item getting stuck in \textbf{repeat loops}
+        \item failing to transcribe the \textbf{first or last few words} of a segment
+        \item \textbf{complete hallucination}, where the output is a transcript entirely unrelated to the audio
+      \end{itemize}
+    \item These outputs are fluent, so they do not look like errors. Anything downstream that trusts the transcript inherits them silently.
+    \item Coverage is uneven: the pre-training mix is English-heavy and most languages have under 1000 hours, so per-language accuracy tracks per-language data volume.
+  \end{itemize}
+  \slideimgsource{Radford et al., Whisper, \S6 ``Limitations and Future Work''; \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.}
+\end{frame}
+% ---- sections/stt/streaming-asr ----
+\section{Streaming ASR}
+
+\begin{frame}[plain]
+  \centering
+  \vspace{0.10\textheight}
+  {\LARGE \textbf{Streaming ASR}}
+
+  \vspace{0.08\textheight}
+  {\large Transcribing while the user is still speaking}
+\end{frame}
+
+\begin{frame}{Offline vs Streaming Recognition}
+  \begin{itemize}
+    \item \textbf{Offline (full-context):} the whole utterance is available before decoding starts. Best accuracy; fine for transcribing recordings.
+    \item \textbf{Streaming:} tokens must appear while audio is still arriving. Required for voice assistants, live captions, and dictation.
+    \item The core constraint: a streaming model may only use the \textbf{past} (and a small fixed lookahead), never the whole future of the utterance.
+    \item User-perceived latency comes from three places: acoustic lookahead, model computation, and the decision that the speaker has finished.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Making the Encoder Streamable}
+  \begin{itemize}
+    \item Full self-attention encoders (Conformer, Whisper) attend over the entire utterance, so they cannot stream as-is.
+    \item \textbf{Causal encoders:} restrict attention and convolutions to the past only. Cheapest latency, largest accuracy loss.
+    \item \textbf{Chunked attention:} process audio in fixed chunks with a small right-context window; each chunk sees a little of the future.
+    \item Chunk size is the latency-accuracy knob: bigger chunks recover offline accuracy, smaller chunks respond faster.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What the encoder is allowed to see}
+  \centering
+  \includegraphics[width=\textwidth,height=0.56\textheight,keepaspectratio]{images/stt/stt_streaming_attention_masks.png}
+
+  {\footnotesize Green marks the input positions each output position may attend to: (a) full attention, the offline case; (b) left-only attention, fully causal; (c) chunk attention, where every chunk sees itself and all previous chunks.}
+  \slideimgsource{Zhang et al., ``Unified Streaming and Non-streaming Two-pass End-to-end Model for Speech Recognition,'' Fig.~2; \href{https://arxiv.org/abs/2012.05481}{arXiv:2012.05481}.}
+\end{frame}
+
+\begin{frame}{Why RNN-T Dominates Streaming}
+  \begin{itemize}
+    \item The RNN-Transducer is \textbf{frame-synchronous}: at each audio frame it either emits a token or a blank and moves on, so partial transcripts appear as audio arrives.
+    \item No attention over the full input and no need to wait for the end of the utterance, unlike encoder-decoder models with cross-attention.
+    \item The prediction network conditions on previously emitted tokens, giving language-model-like context without breaking streamability.
+    \item Production systems (mobile dictation, on-device assistants) are overwhelmingly RNN-T variants with causal or chunked encoders.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Endpointing}
+  \begin{itemize}
+    \item \textbf{Endpointing} is deciding that the speaker has finished, so the final result can be committed and the microphone closed.
+    \item Too eager: the system cuts users off mid-sentence. Too patient: every interaction feels slow.
+    \item Signals used: silence duration, the decoder's end-of-utterance probability, and prosodic cues.
+    \item Endpointing errors often dominate perceived quality even when word accuracy is high.
+  \end{itemize}
+\end{frame}
+% ---- sections/stt/deployment ----
+% ============================================================================
+\section{Deployment and responsible use}
+% ============================================================================
+
+% --- Stanford CS224S lec11, slide 37 ---
+\begin{frame}[allowframebreaks]{What to consider when choosing an ASR solution}
+  \begin{itemize}
+    \item \textbf{How many hours of data do you have?}
+    \begin{itemize}
+      \item If you have hundreds of hours of data and need speech recognition for a specific domain, you could get away with training your own model or fine tuning an existing model.
+      \item If you have tens of hours of data, you can finetune an existing model.
+    \end{itemize}
+    \item \textbf{Which language are you looking to transcribe or translate?}
+    \begin{itemize}
+      \item If the model is well represented in Whisper, it is a strong baseline, especially for translation into English.
+      \item If you'd like to translate into another language, you will need your own model.
+    \end{itemize}
+    \framebreak
+    \item \textbf{What is your compute budget?}
+    \begin{itemize}
+      \item If you don't have any compute budget, using the best model you can find may be the best way forward.
+      \item If you have a small compute budget, finetuning a small model variant could outperform a larger model out-of-the-box.
+      \item If you have a large compute budget (and large enough dataset) you can consider finetuning a larger model variant.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Real-world factors and fairness}
+  \begin{itemize}\footnotesize
+    \item Noise, codecs, mic quality, overlap, and domain mismatch dominate field WER.
+    \item \textbf{Demographic bias is measured, not hypothetical.} Across five commercial systems (Amazon, Apple, Google, IBM, Microsoft), average WER was \textbf{0.35} for Black speakers against \textbf{0.19} for white speakers on age- and gender-matched interview audio.
+    \item The gap held on identical phrases spoken by both groups, which traces it to the acoustic models rather than to language or topic.
+    \item Audit before deploying in justice, hiring, or grading use cases.
+    \item Voice is biometric: consent, retention, on-device options, and transparent API error rates.
+  \end{itemize}
+  \slideimgsource{Koenecke et al., ``Racial disparities in automated speech recognition,'' \textit{PNAS} 117(14):7684--7689, 2020.}
+\end{frame}
+
+\begin{frame}{Benchmarks and open tooling}
+  \begin{itemize}
+    \item \textbf{Datasets:} LibriSpeech, GigaSpeech, Common Voice, AMI, CHiME, FLEURS. Match to deployment domain.
+    \item \textbf{Toolkits:} ESPnet, NeMo/Riva, Fairseq, SpeechBrain, Hugging Face \texttt{transformers}.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.70\textwidth,keepaspectratio]{images/stt/espnet_logo_wide.png}
+  \slideimgsource{ESPnet logo from \href{https://github.com/espnet/espnet}{github.com/espnet/espnet}; Watanabe et al., ``ESPnet: End-to-End Speech Processing Toolkit,'' Interspeech 2018; \href{https://arxiv.org/abs/1804.00015}{arXiv:1804.00015}.}
+\end{frame}
+% ---- sections/stt/references ----
+\begin{frame}[allowframebreaks]{References}
+  \begin{enumerate}\footnotesize
+    \item Stanford CS224S (2025):
+      \href{https://web.stanford.edu/class/cs224s/semesters/2025-spring/lecture-slides/224s.25.lec9.pdf}{lec9} (classical ASR),
+      \href{https://web.stanford.edu/class/cs224s/semesters/2025-spring/lecture-slides/224s.25.lec10.pdf}{lec10} (neural acoustic modeling),
+      \href{https://web.stanford.edu/class/cs224s/semesters/2025-spring/lecture-slides/224s.25.lec11.pdf}{lec11} (Conformer, SpecAugment, Whisper).
+    \item Jurafsky \& Martin, \textit{Speech and Language Processing} (3rd ed.\ draft), Automatic Speech Recognition chapter: \href{https://web.stanford.edu/~jurafsky/slp3/}{web.stanford.edu/\textasciitilde jurafsky/slp3}.
+    \item Edinburgh ASR course (2025): \href{https://www.inf.ed.ac.uk/teaching/courses/asr/lectures-2025.html}{lectures-2025}.
+    \item CMU 11-751/18-781 speech recognition and understanding: \href{https://www.wavlab.org/activities/2023/11751-2023f/}{WAVLab}.
+    \item Graves, Fern\'andez, Gomez \& Schmidhuber, Connectionist Temporal Classification, ICML 2006: \href{https://www.cs.toronto.edu/~graves/icml_2006.pdf}{icml\_2006.pdf}.
+    \item Graves, Sequence Transduction with RNNs (RNN-T), ICML 2012 Representation Learning Workshop: \href{https://arxiv.org/abs/1211.3711}{arXiv:1211.3711}.
+    \item Chan, Jaitly, Le \& Vinyals, Listen, Attend and Spell, 2015 (ICASSP 2016): \href{https://arxiv.org/abs/1508.01211}{arXiv:1508.01211}.
+    \item Hinton et al., Deep Neural Networks for Acoustic Modeling in Speech Recognition, IEEE Signal Processing Magazine 29(6), 2012: \href{https://www.cs.toronto.edu/~hinton/absps/DNN-2012-proof.pdf}{DNN-2012-proof.pdf}.
+    \item Park et al., SpecAugment, Interspeech 2019: \href{https://arxiv.org/abs/1904.08779}{arXiv:1904.08779}.
+    \item Gulati et al., Conformer, Interspeech 2020: \href{https://arxiv.org/abs/2005.08100}{arXiv:2005.08100}.
+    \item Baevski, Zhou, Mohamed \& Auli, wav2vec 2.0, NeurIPS 2020: \href{https://arxiv.org/abs/2006.11477}{arXiv:2006.11477}.
+    \item Radford et al., Whisper (Robust Speech Recognition via Large-Scale Weak Supervision), 2022 (ICML 2023): \href{https://arxiv.org/abs/2212.04356}{arXiv:2212.04356}.
+    \item Zhang et al., Unified Streaming and Non-streaming Two-pass End-to-end Model for Speech Recognition, 2020: \href{https://arxiv.org/abs/2012.05481}{arXiv:2012.05481}.
+    \item Koenecke et al., Racial disparities in automated speech recognition, \textit{PNAS} 117(14):7684--7689, 2020: \href{https://doi.org/10.1073/pnas.1915768117}{doi:10.1073/pnas.1915768117}.
+    \item Hannun, Sequence Modeling with CTC, \textit{Distill}, 2017: \href{https://distill.pub/2017/ctc/}{distill.pub/2017/ctc}.
+    \item Hugging Face Audio Course, ASR evaluation metrics: \href{https://huggingface.co/learn/audio-course/chapter5/evaluation}{huggingface.co/learn/audio-course}.
+  \end{enumerate}
+\end{frame}
+
+\end{document}

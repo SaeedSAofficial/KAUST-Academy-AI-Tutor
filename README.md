@@ -59,7 +59,7 @@ Extra: [CV formulas and PyTorch cheat sheet](cheatsheets/cv-formulas-and-pytorch
 
 ## Stage 4: Summer program
 
-Eight weeks; the labs open from the official repo via Colab. Overview: [summer guide](curriculum/summer/README.md)
+Eight weeks. All 134 Summer labs (with solutions beside the exercises) are in [`labs/summer/`](labs/summer/) and the slide text of all 67 decks is in [`slides/summer/`](slides/summer/), from the official KAUST Academy course repo (v0.2.15). Each week guide links the slide PDFs, the slide text, the local labs and Colab. Overview: [summer guide](curriculum/summer/README.md)
 
 | Week | Track | Guide |
 |---|---|---|

@@ -1,0 +1,870 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/17_Inference_Optimisation.pdf
+% Flattened from LaTeX/Natural_Language_Processing/17_Inference_Optimisation.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% 120-minute graduate lecture: inference optimization, distillation, quantization, TurboQuant
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric}
+
+
+\title[Inference Optimisation]{Inference Optimisation for Large Models}
+\subtitle{Serving, Distillation, Pruning, Quantization, and TurboQuant}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/inference-optimisation/toc ----
+% --- Table of Contents ---
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item LLM inference: autoregressive decoding, prefill vs.\ decode, latency and throughput
+    \item Serving optimisations: KV caching, continuous batching, PagedAttention, and speculative decoding
+    \item Knowledge distillation: compression motivation and teacher--student architecture
+    \item Distillation training: soft targets, temperature, loss, and reasoning traces
+    \item Pruning: magnitude pruning, structured vs.\ unstructured, and 2:4 sparsity
+    \item Quantization: formats, granularity, weights/activations/KV cache, QAT and PTQ
+    \item TurboQuant: two-stage vector quantization (random rotation, then a QJL residual) for KV compression
+    \item Summary and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/inference-optimisation/llm_inference ----
+% --- LLM inference: prefill vs.\ decode ---
+\begin{frame}{Understanding LLM Inference}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize
+        \item[\textcolor{red}{$\blacktriangleright$}] Most popular decoder-only LLMs (e.g., GPT-3) are pretrained for \textbf{causal language modeling}: predicting the next token in a sequence.
+        \item[\textcolor{red}{$\blacktriangleright$}] At inference, LLMs receive a series of \textbf{tokens} as input and generate the following tokens \textbf{autoregressively} until a stopping criterion is met\\
+          {\scriptsize (e.g., token limit, stop word, or special \texttt{<end>} token).}
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Tokens} are about 4 English characters each.
+        \item[\textcolor{red}{$\blacktriangleright$}] The inference process has \textbf{two phases}: \textbf{prefill} (process prompt in parallel) and \textbf{decode} (step-by-step token generation).
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.74\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_variant_decoder_only_alt_highlighted.png}\\[-0.2em]
+      {\scriptsize Highlighted: the stack a decoder-only LLM keeps. Vaswani et al., ``Attention Is All You Need,'' \href{https://arxiv.org/abs/1706.03762}{arXiv:1706.03762}, Figure 1.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Prefill Phase: Parallel Input Processing}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\itemsep0.6em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prefill phase (input processing):}
+          \begin{itemize}\itemsep0.25em
+            \item All input tokens are processed together to compute \textbf{keys and values} (attention states) for the prompt.
+            \item The entire input sequence is known in advance, enabling a highly parallel \textbf{matrix-matrix} computation that fully uses the GPU's throughput.
+          \end{itemize}
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Token throughput caveat:}
+          \begin{itemize}\itemsep0.25em
+            \item Different LLMs may use different \textbf{tokenizers}, so ``tokens per second'' is not always comparable across models, as token-to-character mappings vary.
+          \end{itemize}
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \vspace{1.2em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.82,
+          every node/.style={transform shape},
+          tok/.style={draw, fill=yellow!25, minimum width=0.72cm, minimum height=0.5cm, rounded corners=0.07cm},
+          pass/.style={draw, fill=gray!12, minimum width=3.3cm, minimum height=0.6cm, rounded corners=0.1cm},
+          kvbox/.style={draw, fill=cyan!18, minimum width=3.3cm, minimum height=0.6cm, rounded corners=0.1cm}]
+        \foreach \i/\x in {1/0, 2/0.82, 3/1.64, 4/2.46}
+          {\node[tok] (t\i) at (\x,1.85) {$x_{\i}$};}
+        \node[font=\sffamily\tiny, anchor=west] at (2.95,1.85) {prompt};
+        \node[pass] (p) at (1.23,0.95) {one forward pass};
+        \node[kvbox] (kv) at (1.23,0.05) {$K,V$ for positions $1$ to $4$};
+        \foreach \i in {1,...,4}{\draw[->] (t\i.south) -- (t\i.south |- p.north);}
+        \foreach \i in {1,...,4}{\draw[->] (t\i.south |- p.south) -- (t\i.south |- kv.north);}
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize All prompt positions are computed in a single pass.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Decode Phase: Serial Token Generation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\itemsep0.6em
+        \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Decode phase (generating outputs):}
+          \begin{itemize}\itemsep0.25em
+            \item Output tokens are generated \textbf{one at a time}, each conditioned on all previously generated tokens.
+            \item Computation now becomes a \textbf{matrix-vector} operation, less parallelizable and typically \textbf{memory-bound}: moving weights/activations dominates speed, not raw compute.
+            \item Optimising decode is crucial: efficient attention, key/value caching, and memory management are ongoing research topics.
+          \end{itemize}
+      \end{itemize}
+    \column{0.45\textwidth}
+      \centering
+      \vspace{1.2em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.82,
+          every node/.style={transform shape},
+          tok/.style={draw, fill=yellow!25, minimum width=0.9cm, minimum height=0.5cm, rounded corners=0.07cm},
+          new/.style={draw, fill=green!20, minimum width=0.9cm, minimum height=0.5cm, rounded corners=0.07cm},
+          cache/.style={draw, dashed, fill=cyan!18, minimum width=3.2cm, minimum height=0.6cm, rounded corners=0.1cm},
+          pass/.style={draw, fill=gray!12, minimum width=3.2cm, minimum height=0.6cm, rounded corners=0.1cm}]
+        \node[cache] (c) at (0,2.0) {$K,V$ for positions $1$ to $t$};
+        \node[tok] (xt) at (-1.15,1.1) {$x_t$};
+        \node[pass] (p) at (0,0.25) {one forward pass};
+        \node[new] (xn) at (0,-0.75) {$x_{t+1}$};
+        \draw[->] (c.south) -- (p.north);
+        \draw[->] (xt.south) -- (xt.south |- p.north);
+        \draw[->] (p.south) -- (xn.north);
+        % Feedback edge: the pass appends its own K,V and the new token re-enters as input.
+        \draw[->, rounded corners=0.18cm] (xn.east) -- ++(2.0,0) |- (c.east)
+          node[midway, anchor=west, font=\sffamily\tiny, align=left, xshift=0.12cm] {append\\$k_{t+1},v_{t+1}$};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize One position per pass; the cache grows every step.}
+  \end{columns}
+\end{frame}
+
+
+\begin{frame}{Why Optimise Inference?}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Training} is often one-off; \textbf{inference} is repeated at scale (cost, latency, energy).
+    \item[\textcolor{red}{$\blacktriangleright$}] Large language models are \textbf{memory-bound} and \textbf{autoregressive}: each new token revisits all previous tokens.
+    \item[\textcolor{red}{$\blacktriangleright$}] Goals: lower \textbf{latency} (interactive UX), higher \textbf{throughput} (serving many users), smaller \textbf{memory} (long contexts, edge).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Measuring Inference}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Time to first token (TTFT):} how long until the first output token appears; set by the prefill phase, which is compute-bound.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Time per output token (TPOT):} the gap between subsequent tokens; set by the decode phase, which is memory-bound.
+    \item[\textcolor{red}{$\blacktriangleright$}] Request latency $\approx$ TTFT $+$ TPOT $\times$ number of generated tokens.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Throughput:} total tokens per second across all requests. Batching raises throughput but can hurt per-request latency; serving systems balance the two.
+  \end{itemize}
+\end{frame}
+% ---- sections/inference-optimisation/inference_optimisation ----
+% --- Inference optimisation: KV caching and serving levers ---
+\begin{frame}{Where the Serving Memory Goes}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \begin{itemize}\footnotesize
+      \item[\textcolor{red}{$\blacktriangleright$}] As covered earlier, \textbf{KV caching} keeps the key and value tensors of past positions in GPU memory so decode does not recompute them, at the price of memory that grows with layers, batch size, and context length.
+      \item[\textcolor{red}{$\blacktriangleright$}] That memory is the binding constraint in serving: after the weights are loaded, whatever is left is what caps how many requests can run at once.
+      \item[\textcolor{red}{$\blacktriangleright$}] Attention variants such as MQA and GQA shrink the cache by sharing key and value heads. The rest of this section attacks the same budget from two other directions: \textbf{how the cache is allocated} (paging) and \textbf{how many bits each entry costs} (quantization).
+      \end{itemize}
+    \column{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/inference-optimisation/vllm_paper_fig1_a100_memory_layout.png}\\[-0.1em]
+    {\scriptsize Serving a 13B model on an NVIDIA A100 (40\,GB): weights take 65\% of memory, the KV cache over 30\%. Kwon et al., \href{https://arxiv.org/abs/2309.06180}{arXiv:2309.06180}, Figure 1.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Batching: Static vs.\ Continuous}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] A single decode stream is a matrix-vector workload that leaves most of the GPU idle; batching many requests turns it back into matrix-matrix work.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Static batching:} requests are grouped up front and the whole batch runs until its longest member finishes; short requests hold their slot while doing nothing.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Continuous batching:} scheduling happens per decode step; finished sequences leave the batch immediately and waiting requests join mid-flight. Introduced as \textbf{iteration-level scheduling} by Orca (Yu et al., 2022) and later popularised under the name continuous batching.
+    \item[\textcolor{red}{$\blacktriangleright$}] Standard in modern serving stacks (vLLM, TensorRT-LLM, TGI): large throughput gains with no change to model outputs.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{KV Cache Fragmentation}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] Early serving systems stored each request's KV cache as one contiguous tensor, allocated up front for the maximum possible sequence length.
+    \item[\textcolor{red}{$\blacktriangleright$}] Three kinds of waste follow: reserved slots not yet used, internal fragmentation (slots never used because the request ends early), and external fragmentation between buffers.
+    \item[\textcolor{red}{$\blacktriangleright$}] Measured effective KV memory utilisation in such systems can drop to about 20\%.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio]{images/inference-optimisation/vllm_paper_fig3_kv_cache_fragmentation.png}\\[0.15em]
+  {\scriptsize Kwon et al., ``Efficient Memory Management for Large Language Model Serving with PagedAttention,'' \href{https://arxiv.org/abs/2309.06180}{arXiv:2309.06180}, Figure 3.}
+\end{frame}
+
+\begin{frame}{PagedAttention (vLLM)}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] Borrow virtual memory from operating systems: split each request's KV cache into fixed-size blocks and allocate blocks on demand.
+    \item[\textcolor{red}{$\blacktriangleright$}] A block table maps logical positions to physical blocks, so the cache no longer needs to be contiguous; waste is limited to the last partially filled block, and blocks can be shared across sequences (parallel sampling, shared prefixes).
+    \item[\textcolor{red}{$\blacktriangleright$}] vLLM built on this achieves 2--4$\times$ the throughput of prior serving systems at the same latency.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.58\textwidth,height=0.4\textheight,keepaspectratio]{images/inference-optimisation/vllm_paper_fig6_block_table_paging.png}\\[0.15em]
+  {\scriptsize Block table translation. Kwon et al., \href{https://arxiv.org/abs/2309.06180}{arXiv:2309.06180}, Figure 6.}
+\end{frame}
+
+\begin{frame}{Speculative Decoding: The Idea}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] Decode is memory-bound: for the large model, scoring $K$ proposed tokens in one forward pass costs about the same as generating a single token.
+    \item[\textcolor{red}{$\blacktriangleright$}] A small \textbf{draft model} proposes $K$ tokens autoregressively; the large \textbf{target model} then evaluates all $K$ positions in parallel.
+    \item[\textcolor{red}{$\blacktriangleright$}] Accept draft tokens while they are consistent with the target distribution; at the first rejection, resample that token from an adjusted distribution and discard the rest.
+    \item[\textcolor{red}{$\blacktriangleright$}] The output distribution is provably identical to decoding with the target model alone; the speed comes from accepting several tokens per target pass.
+    \item[\textcolor{red}{$\blacktriangleright$}] Reported speedups with no change to the output distribution: 2--3$\times$ on T5-XXL (Leviathan et al., 2023) and 2--2.5$\times$ on Chinchilla 70B (Chen et al., 2023).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Speculative Decoding: The Acceptance Rule}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] Write $q$ for the target model's next-token distribution and $p$ for the draft model's. For each proposed token $\tilde{x}$, draw $r \sim U[0,1]$ and \textbf{accept} it when
+      \[
+        r < \min\!\left(1,\ \frac{q(\tilde{x} \mid x_{1:n})}{p(\tilde{x} \mid x_{1:n})}\right).
+      \]
+    \item[\textcolor{red}{$\blacktriangleright$}] So a token the target likes at least as much as the draft does is always accepted; one the draft over-proposed is accepted only in proportion $q/p$.
+    \item[\textcolor{red}{$\blacktriangleright$}] On the first rejection, the remaining proposals are discarded and that position is resampled from the \textbf{residual} distribution $\big(q(x \mid x_{1:n}) - p(x \mid x_{1:n})\big)_{+}$, renormalised, where $(f)_{+} = \max(0, f)$. This is what makes the accept/reject step exact rather than an approximation.
+    \item[\textcolor{red}{$\blacktriangleright$}] If all $K$ proposals are accepted, one extra token is sampled from the target's own distribution, so a single target pass can yield up to $K+1$ tokens.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Modified rejection sampling, Algorithm 2 and Theorem 1 of Chen et al., ``Accelerating Large Language Model Decoding with Speculative Sampling,'' \href{https://arxiv.org/abs/2302.01318}{arXiv:2302.01318}.}
+\end{frame}
+
+\begin{frame}{Speculative Decoding: Acceptance in Practice}
+  \centering
+  \includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/leviathan_speculative_decoding_accepted_tokens.png}\\[0.3em]
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item[\textcolor{red}{$\blacktriangleright$}] Each line is one iteration: green tokens were proposed by the draft model and accepted, red were rejected, and blue are the target model's corrections.
+    \item[\textcolor{red}{$\blacktriangleright$}] This 38-token sentence needed only 9 serial passes of the target model.
+    \item[\textcolor{red}{$\blacktriangleright$}] Gains are largest when the draft agrees with the target on the easy tokens, which is most of them.
+  \end{itemize}
+  {\scriptsize Leviathan, Kalman \& Matias, ``Fast Inference from Transformers via Speculative Decoding,'' \href{https://arxiv.org/abs/2211.17192}{arXiv:2211.17192}, Figure 1.}
+\end{frame}
+
+\begin{frame}{Other Inference Levers}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Kernel fusion \& IO-aware attention} (e.g.\ FlashAttention-style): reduce HBM traffic.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prefix caching:} reuse the KV cache of shared prompt prefixes (system prompts, few-shot examples) across requests.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Weight sharing / low-rank adapters (LoRA):} smaller footprints where applicable.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Approximate attention} (long contexts): trade accuracy for sub-quadratic cost.
+  \end{itemize}
+\end{frame}
+% ---- sections/inference-optimisation/distillation_intro ----
+% --- Knowledge distillation: motivation and teacher--student ---
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\LARGE\bfseries Model Optimisation Techniques}
+  \vfill
+\end{frame}
+
+\begin{frame}{Distillation}
+  \centering
+  \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/inference-optimisation/distillation_kitchen_pot_analogy.png}\\[0.35em]
+  {\scriptsize Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{slide 8}.}
+\end{frame}
+
+\begin{frame}{Compression Technique: Distillation}
+  \textbf{\textcolor{blue}{Problem:}}
+  \begin{itemize}\itemsep0.45em
+    \item During \href{https://en.wikipedia.org/wiki/Training,_machine_learning}{\textcolor{blue}{training}}, a model does not have to operate in real time and does not necessarily face restrictions on computational resources. The primary goal is to extract as much structure from the given data as possible.
+    \item But latency and resource consumption do become of concern if the model is to be deployed for \href{https://en.wikipedia.org/wiki/Inference_(machine_learning)}{\textcolor{blue}{inference}}.
+  \end{itemize}
+  \vspace{0.6em}
+  {\color{red}\textbf{So what?}}~We must develop ways to compress models for inference.
+\end{frame}
+
+\begin{frame}{Compression Technique: Distillation}
+  \textbf{\textcolor{blue}{Idea:}}
+  \begin{itemize}\itemsep0.45em
+    \item In 2006, Bucila et al.\ showed that it was possible to transfer knowledge from a large trained model (or ensemble of models) to a smaller model for deployment by \textcolor{blue}{\textbf{training it to mimic the larger model's output}}.
+    \item In 2014 Hinton et al.\ generalized the process and gave the name \textcolor{blue}{\textbf{Distillation}}.
+  \end{itemize}
+  \vspace{0.5em}
+  Main idea of distillation is that \textbf{\textcolor{red}{training and inference are 2 different tasks}};\newline
+  thus a \textbf{\textcolor{red}{different model should be used}}.
+\end{frame}
+
+\begin{frame}{Distillation: Teacher -- Student}
+  \textbf{\textcolor{red}{Assumption:}} If we can achieve similar convergence using a \textbf{smaller network}, then the convergence space of the Teacher Network should \textbf{overlap} with the solution space of the Student Network.
+  \vspace{0.7em}
+  \centering
+  \includegraphics[width=0.9\linewidth,height=0.36\textheight,keepaspectratio]{images/inference-optimisation/distillation_teacher_student_convergence_spaces.png}\\[-0.1em]
+  {\scriptsize \textit{Teacher/Student convergence regions. Harvard AC215, L11.}}
+\end{frame}
+
+% ---- sections/inference-optimisation/distillation_training ----
+% --- Distillation training: soft targets, temperature, and loss ---
+\begin{frame}{Distillation: Soft Targets}
+  \textbf{\textcolor{blue}{While training, our confidence in the labels must be high.}}\\[0.8em]
+  Otherwise the data would not be present in the training set.\\[1em]
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \small
+      For example: \\[0.7em]
+      \texttt{This is a Dog}
+      \begin{tikzpicture}[baseline={(0,0)}]
+        % Draw brace + label for one-hot
+        \draw[decorate,decoration={brace,amplitude=6pt,mirror}] (0,-0.2) -- (0,1) node[midway,xshift=-0.5cm] {\scriptsize one-hot};
+        % One-hot vector
+        \node[anchor=west] at (0.25,0.85) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.60) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.35) {\scriptsize 1};
+        \node[anchor=west] at (0.25,0.10) {\scriptsize 0};
+        % Arrow to "Dog"
+        \draw[->] (1.4,0.47) -- (2,0.47);
+        \node[anchor=west] at (2.05,0.47) {\footnotesize Dog};
+      \end{tikzpicture}
+    \column{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_golden_retriever_teacher.png}\\[0.25em]
+      {\scriptsize Photo: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~14}.}
+  \end{columns}
+  \vspace{0.4em}
+\end{frame}
+
+
+\begin{frame}{Distillation: Soft Targets}
+  \textbf{\textcolor{blue}{While training, our confidence in the labels must be high.}}\\[0.8em]
+  Otherwise the data would not be present in the training set.\\[1em]
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \small
+      For example: \\[0.7em]
+      \texttt{This is also a Dog}
+      \begin{tikzpicture}[baseline={(0,0)}]
+        % Draw brace + label for one-hot
+        \draw[decorate,decoration={brace,amplitude=6pt,mirror}] (0,-0.2) -- (0,1) node[midway,xshift=-0.5cm] {\scriptsize one-hot};
+        % One-hot vector
+        \node[anchor=west] at (0.25,0.85) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.60) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.35) {\scriptsize 1};
+        \node[anchor=west] at (0.25,0.10) {\scriptsize 0};
+        % Arrow to "Dog"
+        \draw[->] (1.4,0.47) -- (2,0.47);
+        \node[anchor=west] at (2.05,0.47) {\footnotesize Dog};
+      \end{tikzpicture}
+    \column{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_pomeranian_student.png}\\[0.25em]
+      {\scriptsize Photo: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~15}.}
+  \end{columns}
+  \vspace{0.4em}
+\end{frame}
+
+\begin{frame}{Distillation: Soft Targets}
+  \textbf{\textcolor{blue}{While training, our confidence in the labels must be high.}}\\[0.8em]
+  Otherwise the data would not be present in the training set.\\[1em]
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \small
+      For example: \\[0.7em]
+      \texttt{This is a Cat}
+      \begin{tikzpicture}[baseline={(0,0)}]
+        % Draw brace + label for one-hot
+        \draw[decorate,decoration={brace,amplitude=6pt,mirror}] (0,-0.2) -- (0,1) node[midway,xshift=-0.5cm] {\scriptsize one-hot};
+        % One-hot vector. The 1 sits in the fourth slot: the class order used
+        % throughout this section is (cow, car, dog, cat), so a cat is not slot 3.
+        \node[anchor=west] at (0.25,0.85) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.60) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.35) {\scriptsize 0};
+        \node[anchor=west] at (0.25,0.10) {\scriptsize 1};
+        % Arrow to the active class
+        \draw[->] (1.4,0.47) -- (2,0.47);
+        \node[anchor=west] at (2.05,0.47) {\footnotesize Cat};
+      \end{tikzpicture}
+    \column{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_orange_cat_analogy.png}\\[0.25em]
+      {\scriptsize Photo: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~17}.}
+  \end{columns}
+  \vspace{0.4em}
+\end{frame}
+
+\begin{frame}{Distillation: Soft targets}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \vspace{0.5em}
+      \textbf{What about this example?}\\[1.2em]
+      \texttt{This is a \ldots}
+      % Mass is split across slots 3 and 4, i.e. dog and cat in the (cow, car,
+      % dog, cat) ordering used by the tables that follow.
+      \[
+        \begin{pmatrix}
+          0 \\
+          0 \\
+          0.5 \\
+          0.5 \\
+        \end{pmatrix}
+      \]
+
+    \column{0.44\textwidth}
+      \centering
+      \includegraphics[width=0.78\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_brown_puppy_analogy.png}\\[0.2em]
+      {\scriptsize Photo: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~19}.}
+  \end{columns}
+  \vspace{0.3em}
+\end{frame}
+
+\begin{frame}{Distillation: Soft targets}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \vspace{0.5em}
+      In the real world, the distinction is never that clear.
+
+      Ideally, the \href{https://en.wikipedia.org/wiki/Soft_target}{training labels must be soft}, to learn about the nuanced relations across the elements of the dataset.
+
+    \column{0.44\textwidth}
+      \centering
+      \includegraphics[width=0.78\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_brown_puppy_analogy.png}\\[0.2em]
+      {\scriptsize Photo: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~20}.}
+  \end{columns}
+  \vspace{0.3em}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher -- Student}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      The teacher shows the student the \textcolor{blue}{relations} between the different classes, based on what it \textcolor{blue}{learned} during its training stage.
+
+      \vspace{0.6em}
+      From a dataset containing the original categories, the teacher outputs the \textcolor{blue}{normalized probabilities} for each example.
+
+    \column{0.46\textwidth}
+      \centering
+      \setlength{\tabcolsep}{0.45em}
+      \renewcommand{\arraystretch}{1.22}
+      \begin{tabular}{c|cccc}
+        & \footnotesize cow & \footnotesize car & \footnotesize dog & \footnotesize cat \\
+        \hline
+        \footnotesize Original labels & $0$ & $1$ & $0$ & $0$ \\
+        \footnotesize Probabilities & $10^{-6}$ & $0.9$ & $0.1$ & $10^{-9}$ \\
+      \end{tabular}
+ 
+      \vspace{0.6em}
+
+      {\scriptsize
+        Adapted from:\par
+        Geoffrey Hinton, Oriol Vinyals \& Jeff Dean, \href{https://arxiv.org/abs/1503.02531}{\textit{Distilling the Knowledge in a Neural Network}}
+      }
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher -- Student (Softening with Temperature)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      To enhance the student's learning, the teacher \textcolor{blue}{softens} its output $z$ even more.
+
+      \vspace{0.7em}
+      To do this, it introduces the softmax function with temperature $T$:
+
+      \begin{align*}
+        q_i = \frac{\exp\left(z_i / T\right)}{\sum\limits_j \exp\left(z_j / T\right)}
+      \end{align*}
+
+      \vspace{0.5em}
+      {\footnotesize The softened row is the same logits $z$ pushed through this softmax at $T = 5$; like any softmax output, it still sums to $1$.}
+
+      \vspace{0.5em}
+      ``Soft'' targets allow the student to learn the teacher's implicit knowledge about class similarities.
+
+    \column{0.46\textwidth}
+      \centering
+      % Tight columns: the three-row table has to fit a 0.46\textwidth column.
+      \setlength{\tabcolsep}{0.25em}
+      \renewcommand{\arraystretch}{1.1}
+      \begin{tabular}{c|cccc}
+        & \footnotesize cow & \footnotesize car & \footnotesize dog & \footnotesize cat \\
+        \hline
+        \footnotesize Original labels & $0$ & $1$ & $0$ & $0$ \\
+        \footnotesize Softmax probabilities & $10^{-6}$ & $0.9$ & $0.1$ & $10^{-9}$ \\
+        \footnotesize Softened, $T{=}5$ & $0.04$ & $0.58$ & $0.37$ & $0.01$
+      \end{tabular}
+
+      \vspace{0.75em}
+      {\footnotesize
+        Adapted from:\par
+        Geoffrey Hinton, Oriol Vinyals \& Jeff Dean, \href{https://arxiv.org/abs/1503.02531}{\textit{Distilling the Knowledge in a Neural Network}}
+      }
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher -- Student (Softening with Temperature)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      A high value of $T$ will dilute the information contained in the probabilities.
+      \begin{itemize}
+        \item The standard softmax is recovered for $T{=}1$.
+        \item For $T{>}1$, the probabilities are softened. Typical values range between $2$ and $5$.
+        \item For $T{<}1$, it approaches to the original one-hot labels.
+      \end{itemize}
+ 
+
+    \column{0.46\textwidth}
+      \centering
+      % Tight columns: the three-row table has to fit a 0.46\textwidth column.
+      \setlength{\tabcolsep}{0.25em}
+      \renewcommand{\arraystretch}{1.1}
+      \begin{tabular}{c|cccc}
+        & \footnotesize cow & \footnotesize car & \footnotesize dog & \footnotesize cat \\
+        \hline
+        \footnotesize Original labels & $0$ & $1$ & $0$ & $0$ \\
+        \footnotesize Softmax probabilities & $10^{-6}$ & $0.9$ & $0.1$ & $10^{-9}$ \\
+        \footnotesize Softened, $T{=}5$ & $0.04$ & $0.58$ & $0.37$ & $0.01$
+      \end{tabular}
+
+      \vspace{0.75em}
+      {\footnotesize
+        Adapted from:\par
+        Geoffrey Hinton, Oriol Vinyals \& Jeff Dean, \href{https://arxiv.org/abs/1503.02531}{\textit{Distilling the Knowledge in a Neural Network}}
+      }
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher--Student Training}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \vspace{0.5em}
+      \begin{itemize}\itemsep0.7em
+        \item The student is trained to both:
+        \begin{itemize}
+          \item Solve the original task (matching the hard/true labels).
+          \item Replicate the softened probabilities (soft labels) from the teacher.
+        \end{itemize}
+        \item This allows the student to learn not only the correct answer, but also the teacher's representation of class similarities.
+      \end{itemize}
+    \column{0.53\textwidth}
+      \centering
+      \fbox{
+        \parbox[c][4.2cm][c]{0.92\linewidth}{
+          \centering
+          \includegraphics[width=0.78\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_teacher_student_soft_hard_labels.png}\\[0.2em]
+          {\scriptsize Figure: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~25}; credited there to Hinton, Vinyals \& Dean, \textit{Dark Knowledge}.}
+     
+        }
+      }
+      \vspace{0.5em}
+
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher--Student Scenarios}
+  \vspace{0.6em}
+  \textbf{Scenario 1:}
+  \begin{itemize}
+    \item[] Train on the same data as the teacher model. \\
+      {\scriptsize (DistilBERT was trained on this example.)}
+  \end{itemize}
+  \vspace{0.5em}
+  \textbf{Scenario 2:}
+  \begin{itemize}
+    \item[] Train on a reduced dataset. This is usually done when you have the teacher model but not the original dataset or resources.
+  \end{itemize}
+  \vspace{1em}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher--Student Loss}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      It minimizes the sum of two different cross-entropy functions:
+      \begin{itemize}\itemsep0.35em
+        \item One involving the original hard labels obtained using a softmax with $T = 1$.
+        \item One involving the softened probabilities with $T > 1$.
+        \item {\footnotesize The gradients of the soft-target term scale as $1/T^{2}$, so in practice that term is multiplied by $T^{2}$. Without it, raising $T$ would quietly shrink the distillation signal relative to the hard-label one.}
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \includegraphics[width=0.98\linewidth,height=0.5\textheight,keepaspectratio]{images/inference-optimisation/distillation_teacher_student_soft_hard_labels.png}\\[0.2em]
+      {\scriptsize Figure: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~25}; credited there to Hinton, Vinyals \& Dean, \textit{Dark Knowledge}.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Distillation: Teacher--Student}
+  \centering
+  \includegraphics[width=0.97\linewidth,height=0.62\textheight,keepaspectratio]{images/inference-optimisation/distillation_softmax_temperature_loss_diagram.png}\\[0.3em]
+  {\scriptsize Figure: Harvard IACS AC215, Lecture 11, \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{p.~28}. Temperature and loss scheme: Hinton, Vinyals \& Dean, \textit{Distilling the Knowledge in a Neural Network}.}
+  \vspace{0.2em}
+  \[
+    L = \lambda L_{\mathrm{student}} + (1-\lambda) L_{\mathrm{distillation}}
+  \]
+\end{frame}
+
+\begin{frame}{Distillation: Teacher--Student}
+  \small
+  \[
+    L_\mathrm{Distillation} = -\sum_{k=1}^{K} p_T^k(x, T)\log\big(q_S^k(x, T)\big)
+  \]
+  \vspace{0.8em}
+
+  In our example, for the example $n$ in the dataset:
+  \[
+    p_T(x, T) = [0.04,\ 0.58,\ 0.37,\ 0.01]
+  \]
+
+  And our predictions
+  \[
+    q_S(x, T) = [0.1,\ 0.45,\ 0.30,\ 0.15]
+  \]
+
+  The resulting loss value for this example is:
+  \[
+    -\Big[0.04 \log(0.1) + 0.58 \log(0.45) + 0.37 \log(0.30) + 0.01 \log(0.15)\Big] \approx 1.02
+  \]
+\end{frame}
+
+\begin{frame}{Distilling Reasoning Traces}
+  \begin{itemize}\footnotesize\itemsep0.45em
+    \item Classic distillation transfers the teacher's \textbf{output distribution}: the student matches softened logits, one prediction at a time.
+    \item For reasoning models the valuable signal is the \textbf{trace}: the chain of intermediate steps the teacher produces before its answer.
+    \item \textbf{Recipe:} generate many problems' worth of full reasoning traces with a large reasoning model, filter for correct answers, then fine-tune the small model on the traces with plain supervised learning. No logits, no RL. The filter-on-correct-answers step is the idea behind STaR (Zelikman et al., 2022).
+    \item DeepSeek distilled R1 traces into Qwen and Llama models from 1.5B to 70B this way, using 800k curated samples and supervised fine-tuning only; the distilled students beat much larger non-reasoning baselines on math and code benchmarks.
+    \item The trade: trace distillation is far cheaper than running RL on the small model, but the student inherits the teacher's reasoning style, including its mistakes.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize DeepSeek-AI, ``DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning,'' \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}.}
+\end{frame}
+% ---- sections/inference-optimisation/pruning ----
+% --- Pruning ---
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\LARGE\bfseries Pruning}
+  \vfill
+\end{frame}
+
+\begin{frame}{Compression Technique: Pruning}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] Trained networks are heavily over-parameterised: many weights contribute almost nothing to the output.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Magnitude pruning:} remove the connections with the smallest absolute weights, then retrain the survivors to recover accuracy; repeat iteratively.
+    \item[\textcolor{red}{$\blacktriangleright$}] Han et al.\ (2015) cut AlexNet weights by 9$\times$ and VGG-16 by 13$\times$ with no accuracy loss.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.78\textwidth,height=0.38\textheight,keepaspectratio]{images/inference-optimisation/han_pruning_pipeline_synapses_neurons.png}\\[0.15em]
+  {\scriptsize Han et al., ``Learning both Weights and Connections for Efficient Neural Networks,'' \href{https://arxiv.org/abs/1506.02626}{arXiv:1506.02626}, Figures 2--3.}
+\end{frame}
+
+\begin{frame}{Pruning: Structure Matters}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Unstructured pruning} removes individual weights: highest compression, but the result is a sparse matrix that standard GPU kernels cannot run faster.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Structured pruning} removes whole neurons, attention heads, or layers: less aggressive, but leaves a smaller dense model that is faster on any hardware.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{2:4 semi-structured sparsity:} keep 2 weights in every group of 4; NVIDIA tensor cores (Ampere onward) run it at up to 2$\times$ math throughput (Mishra et al., 2021).
+    \item[\textcolor{red}{$\blacktriangleright$}] For LLMs, one-shot post-training methods (SparseGPT, Wanda) reach about 50\% sparsity with modest quality loss and no retraining.
+    \item[\textcolor{red}{$\blacktriangleright$}] Pruning composes with distillation and quantization; production LLM serving still leans mostly on quantization, with pruning gaining ground through 2:4 hardware support.
+  \end{itemize}
+\end{frame}
+% ---- sections/inference-optimisation/quantization ----
+% --- Quantization ---
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\LARGE\bfseries Quantization}
+  \vfill
+\end{frame}
+
+% Narrative and Figures 1, 2, 4 in this section follow Wang \& Spindler,
+% "Model Quantization: Concepts, Methods, and Why It Matters", NVIDIA blog (2025).
+
+\begin{frame}{Quantization}
+  Quantization is a \textbf{key} compression technique for \textbf{LLMs} and \textbf{large transformers} to fit on \textbf{constrained hardware}. \newline
+  \vspace{0.5em}
+    \begin{itemize}\itemsep0.32em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Goal:} run larger models on \textbf{constrained} hardware with acceptable accuracy.
+      \item[\textcolor{red}{$\blacktriangleright$}] Lowering precision on \textbf{weights and/or activations} (e.g.\ FP32/FP16 $\rightarrow$ FP8) cuts \textbf{memory}, speeds \textbf{inference}, and reduces \textbf{energy}, at some accuracy cost; the right trade-off is use-case dependent.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{What to Quantize}
+  \begin{itemize}\itemsep0.32em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Weights:} straightforward win on footprint; Llama~2 7B at FP16/BF16 $\approx$ \textbf{14\,GB} $\rightarrow$ FP8 weights $\approx$ \textbf{7\,GB} (blog numbers).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Activations:} intermediate layer outputs; quantizing compute can exploit \textbf{tensor cores} at lower bit width for more throughput.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{KV cache} (decoder-only): grows with context, layers, and heads, often \textbf{several GB} at long context (e.g.\ 4096 tokens) alongside weights.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Deployment patterns:} weight-only INT8/INT4 for maximum weight memory savings (activations may stay higher precision); \textbf{KV cache quantization} when long context dominates.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Quantization Data Types}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+    \begin{itemize}\footnotesize
+      \item[\textcolor{red}{$\blacktriangleright$}] Floating point formats use their bits to store three parts: \textbf{sign} (positive/negative), \textbf{exponent} (size/range), and \textbf{mantissa} (precision of the value). For example, FP8 E4M3 uses 4 bits for the exponent and 3 bits for the mantissa.
+      \item[\textcolor{red}{$\blacktriangleright$}] With $e$ exponent bits and $m$ mantissa bits, a normal value is $x = (-1)^{s} \cdot 2^{E-\beta} \cdot \left(1 + M/2^{m}\right)$, where $E$ and $M$ are the stored exponent and mantissa fields and $\beta = 2^{e-1}-1$ is the \textbf{exponent bias}. The bias is what allows exponents below zero, and the leading $1$ is implicit rather than stored.
+      \item[\textcolor{red}{$\blacktriangleright$}] Typical formats: FP32, FP16, BF16, FP8, and FP4. Main difference is how much range and precision you get: higher precision means more accurate numbers, but also more memory and compute.
+    \end{itemize}
+    \column{0.52\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/inference-optimisation/nvidia_blog_quant_fig1_fp_formats.png}\\[-0.2em]
+    {\scriptsize Figure: FP16, BF16, FP8 and FP4 layouts with their ranges. Reference: Wang \& Spindler, NVIDIA Technical Blog (2025), Figure 1.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Affine vs.\ Symmetric Quantization}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+    \begin{itemize}\footnotesize
+      \item[\textcolor{red}{$\blacktriangleright$}] Quantization maps $x \in [\alpha,\beta]$ to a low-precision $x_q \in [\alpha_q,\beta_q]$ using two parameters: the \textbf{scale} $s$, a positive float setting the step size, and the \textbf{zero-point} $z$, which fixes where real zero lands:
+        \[
+          x_q = \mathrm{clip}\big(\mathrm{round}(x/s + z),\, \alpha_q, \beta_q\big)
+        \]
+        and dequantizing gives $x \approx s\,(x_q - z)$.
+      \item[\textcolor{red}{$\blacktriangleright$}] Mapping zero \emph{exactly} matters because operators such as padding insert real zeros; a zero that drifts becomes a systematic error.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Symmetric} quantization fixes $z{=}0$, leaving $x_q = \mathrm{clip}(\mathrm{round}(x/s), \alpha_q, \beta_q)$ and $x \approx s\,x_q$: fewer additions at run time, and the scheme TensorRT and Model Optimizer use.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Rounding} and \textbf{clipping} both lose information, and dequantizing does not recover it.
+    \end{itemize}
+    \column{0.51\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/inference-optimisation/nvidia_blog_quant_fig2_affine_symmetric.png}\\[-0.2em]
+    {\scriptsize Figure: affine vs.\ symmetric quantization. Reference: Wang \& Spindler, NVIDIA Technical Blog (2025), Figure 2.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Quantization Granularity}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\footnotesize
+      \item[\textcolor{red}{$\blacktriangleright$}] How many $(s,z)$ pairs to keep, and over what span of the tensor each one applies:
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Per-tensor / per-layer:} one $(s,z)$ for the whole tensor: simplest, smallest metadata, can mis-handle heterogeneous ranges.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Per-channel:} separate parameters per channel (e.g.\ conv channels): isolates \textbf{outliers} to their channel.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Per-block / per-group:} parameters per sub-block: finer control when mass varies inside a tensor.
+      \item[\textcolor{red}{$\blacktriangleright$}] Finer granularity tracks the data better but stores more scales, so the choice is a memory-versus-accuracy trade like the bit-width itself.
+    \end{itemize}
+    \column{0.56\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/inference-optimisation/nvidia_blog_quant_fig4_granularity.png}\\[-0.2em]
+    {\scriptsize Figure: per-tensor, per-channel and per-block granularity. Reference: Wang \& Spindler, NVIDIA Technical Blog (2025), Figure 4.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Quantization-Aware Training (QAT)}
+  \begin{itemize}\itemsep0.32em
+    \item[\textcolor{red}{$\blacktriangleright$}] Bake quantization into training: forward/backward see \textbf{fake-quant} (quantize then dequantize) while master weights stay high precision for optimiser steps.
+    \item[\textcolor{red}{$\blacktriangleright$}] Weights adapt to \textbf{rounding/clipping} error; fake-quant modules often \textbf{frozen} while weights are fine-tuned.
+    \item[\textcolor{red}{$\blacktriangleright$}] One obstacle: $\mathrm{round}(\cdot)$ has zero gradient almost everywhere, so a naive backward pass would stop learning. QAT uses the \textbf{straight-through estimator}: the rounding step is treated as the identity on the backward pass, passing the incoming gradient through unchanged.
+    \item[\textcolor{red}{$\blacktriangleright$}] The result costs training compute that post-training methods do not, and is worth it mainly at the low bit-widths where post-training quantization starts to lose accuracy.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{PTQ: Weight-Only and Weight+Activation Quantization (Overview)}
+  \begin{itemize}\itemsep0.32em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Weight-only quantization:}
+      Quantize the model's trained weights to lower precision using a calculated scale (with or without a zero-point). Since weights are fixed after training, no input data is needed.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Weights and activations quantization:}
+      Requires representative input data to measure activation statistics (by running the model), which are then used to determine quantization parameters (scale and zero-point) through a process called calibration.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{PTQ: Static vs.\ Dynamic Quantization}
+  \begin{itemize}\itemsep0.32em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Static quantization:} 
+    Calibration uses a dataset to determine quantization parameters once; these are kept fixed for all future inference.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Dynamic quantization:} 
+    Quantization parameters are computed on the fly during inference for each input, so no calibration set is needed but more runtime overhead is incurred.
+  \end{itemize}
+\end{frame}
+
+% ---- sections/inference-optimisation/turboquant ----
+% --- TurboQuant ---
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\LARGE\bfseries TurboQuant}
+  \vfill
+\end{frame}
+
+\begin{frame}{TurboQuant: Problem and Motivation}
+    \begin{itemize}\itemsep0.28em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Vector quantization (VQ):} compress high-dimensional vectors while controlling \textbf{distortion} of their geometry.
+      \begin{itemize}
+      \item[\textcolor{red}{$\blacktriangleright$}] Enhances vector search and KV cache compression.
+      \end{itemize}
+      \item[\textcolor{red}{$\blacktriangleright$}] Prior practical schemes often fall \textbf{short of optimal} distortion--rate scaling.
+      \item[\textcolor{red}{$\blacktriangleright$}] TurboQuant shrinks what inference \emph{stores} rather than the model itself: the \textbf{KV cache} during decoding, and the \textbf{embedding vectors} of a search index. Model weights are not its target.
+      \item[\textcolor{red}{$\blacktriangleright$}] Reported quality: neutral at \textbf{3.5 bits} per channel for the KV cache, with marginal degradation at 2.5 bits.
+      \item[\textcolor{red}{$\blacktriangleright$}] Applies to any model at inference time with no offline preparation or calibration data.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{TurboQuant: What ``Near-Optimal Distortion Rate'' Means}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] For a budget of $b$ bits per coordinate, no quantizer whatsoever can push the mean squared error below a fixed floor; the paper proves that floor is of order $1/4^{b}$.
+    \item[\textcolor{red}{$\blacktriangleright$}] TurboQuant's own distortion is shown to sit within a constant factor of at most $\sqrt{3}\pi/2 \approx 2.7$ of that floor, simultaneously for every bit-width and every dimension.
+    \item[\textcolor{red}{$\blacktriangleright$}] The guarantee is worst-case and \textbf{data-oblivious}: it holds without a calibration set and without a codebook fitted to the data, which is what allows the quantizer to run online.
+    \item[\textcolor{red}{$\blacktriangleright$}] So ``near-optimal'' is a proved bound on MSE distortion, not a benchmark score.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Zandieh, Daliri, Hadian \& Mirrokni, ``TurboQuant: Online Vector Quantization with Near-optimal Distortion Rate,'' \href{https://arxiv.org/abs/2504.19874}{arXiv:2504.19874}.}
+\end{frame}
+
+\begin{frame}{TurboQuant: How It Works}
+  \begin{itemize}\itemsep0.28em
+    \item[\textcolor{red}{$\blacktriangleright$}] TurboQuant works in \textbf{two stages:}
+      \begin{itemize}
+        \item \textbf{Stage 1: random rotation, then scalar quantization.} Randomly rotating a vector spreads its mass evenly, so its coordinates become nearly independent and each follows the same known distribution. That lets a single \textbf{MSE-optimal scalar quantizer} be applied coordinate by coordinate, spending most of the bit budget well without any codebook fitted to the data.
+        \item \textbf{Stage 2: removing the inner-product bias with QJL.} An MSE-optimal quantizer is biased when its output is used inside a \emph{dot product}, which is exactly what attention computes. TurboQuant spends one remaining bit on a \textbf{QJL (Quantized Johnson--Lindenstrauss)} transform of the residual, which cancels that bias and makes the estimated attention scores unbiased.
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{PolarQuant} is a companion method from the same group, not a stage of TurboQuant: it quantizes vectors through a polar transformation and serves here as one of the baselines TurboQuant is measured against.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Zandieh \& Mirrokni, ``TurboQuant: Redefining AI efficiency with extreme compression,'' Google Research Blog (2026). \href{https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/}{Article}.}
+\end{frame}
+
+\begin{frame}{TurboQuant: Experiments and Results}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/inference-optimisation/google_research_turboquant_longbench_llama.png}\\[0.35em]
+  {\scriptsize KV cache compression on the LongBench benchmark (QA, code generation, summarization) with Llama-3.1-8B-Instruct: TurboQuant vs.\ PolarQuant and KIVI; bit-widths in brackets. Reference: Google Research Blog.}
+\end{frame}
+
+\begin{frame}{TurboQuant: Experiments and Results}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/inference-optimisation/google_research_turboquant_glove_recall.png}\\[0.35em]
+  {\scriptsize \textbf{1@$k$ recall} on GloVe ($d{=}200$): TurboQuant vs.\ Product Quantization (PQ) and RaBitQ. Reference: Google Research Blog.}
+\end{frame}
+% ---- sections/inference-optimisation/summary ----
+% --- Summary ---
+\begin{frame}{Summary}
+  \begin{itemize}\footnotesize
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Inference optimisation lowers latency, increases throughput, and reduces memory.}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{KV caching} avoids recomputing past keys/values but grows memory with layers, batch, and length, motivating KV quantization, grouped attention, and paging.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Serving:} continuous batching keeps the GPU full; PagedAttention removes KV cache fragmentation; speculative decoding buys roughly 2--3$\times$ decode speed while preserving the target model's output distribution.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Distillation:} train a compact \textbf{student} to mimic a \textbf{teacher} for deployment; \textbf{soft targets} at raised \textbf{temperature} carry knowledge beyond one-hot labels.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pruning:} remove low-value weights (unstructured, structured, or 2:4 semi-structured) and retrain; composes with the other compression techniques.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Quantization:} shrink \textbf{weights}, \textbf{activations}, and the \textbf{KV cache} via lower-bit formats.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{TurboQuant:} random rotation plus a per-coordinate scalar quantizer, with one bit of QJL residual to keep attention scores unbiased. It compresses the \textbf{KV cache} and search-index vectors rather than model weights, with a proved near-optimal distortion bound and no calibration data.
+  \end{itemize}
+\end{frame}
+% ---- sections/inference-optimisation/references ----
+% --- References ---
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{enumerate}
+    \item Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017. \href{https://arxiv.org/abs/1706.03762}{arXiv:1706.03762}
+    \item Bucila, Caruana, Niculescu-Mizil, ``Model Compression,'' KDD 2006, pp.~535--541. \href{https://www.cs.cornell.edu/~caruana/compression.kdd06.pdf}{PDF}
+    \item Hinton, Vinyals, Dean, ``Distilling the Knowledge in a Neural Network,'' NIPS 2014 Deep Learning Workshop. \href{https://arxiv.org/abs/1503.02531}{arXiv:1503.02531}
+    \item Hinton, Vinyals, Dean, ``Dark Knowledge,'' talk slides, 2014. \href{https://www.ttic.edu/dl/dark14.pdf}{PDF}
+    \item Sanh, Debut, Chaumond, Wolf, ``DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,'' 5th Workshop on Energy Efficient Machine Learning and Cognitive Computing, NeurIPS 2019. \href{https://arxiv.org/abs/1910.01108}{arXiv:1910.01108}
+    \item Zelikman et al., ``STaR: Bootstrapping Reasoning With Reasoning,'' NeurIPS 2022. \href{https://arxiv.org/abs/2203.14465}{arXiv:2203.14465}
+    \item DeepSeek-AI, ``DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning,'' 2025. \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}
+    \item Jacob et al., ``Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference,'' CVPR 2018. \href{https://arxiv.org/abs/1712.05877}{arXiv:1712.05877}
+    \item Leviathan, Kalman, Matias, ``Fast Inference from Transformers via Speculative Decoding,'' ICML 2023. \href{https://arxiv.org/abs/2211.17192}{arXiv:2211.17192}
+    \item Chen et al., ``Accelerating Large Language Model Decoding with Speculative Sampling,'' 2023. \href{https://arxiv.org/abs/2302.01318}{arXiv:2302.01318}
+    \item Kwon et al., ``Efficient Memory Management for Large Language Model Serving with PagedAttention,'' SOSP 2023. \href{https://arxiv.org/abs/2309.06180}{arXiv:2309.06180}
+    \item Yu et al., ``Orca: A Distributed Serving System for Transformer-Based Generative Models,'' OSDI 2022. \href{https://www.usenix.org/conference/osdi22/presentation/yu}{Paper} (iteration-level scheduling)
+    \item Han et al., ``Learning both Weights and Connections for Efficient Neural Networks,'' NeurIPS 2015. \href{https://arxiv.org/abs/1506.02626}{arXiv:1506.02626}
+    \item Mishra et al., ``Accelerating Sparse Deep Neural Networks,'' 2021. \href{https://arxiv.org/abs/2104.08378}{arXiv:2104.08378} (2:4 sparsity)
+    \item Frantar \& Alistarh, ``SparseGPT: Massive Language Models Can Be Accurately Pruned in One-Shot,'' ICML 2023. \href{https://arxiv.org/abs/2301.00774}{arXiv:2301.00774}
+    \item Sun et al., ``A Simple and Effective Pruning Approach for Large Language Models,'' ICLR 2024 (Wanda). \href{https://arxiv.org/abs/2306.11695}{arXiv:2306.11695}
+    \item Verma, Vaidya, ``Mastering LLM Techniques: Inference Optimization,'' NVIDIA Developer Blog, 17 Nov.\ 2023. \href{https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/}{Article}
+    \item Wang, Spindler, ``Model Quantization: Concepts, Methods, and Why It Matters,'' NVIDIA Developer Blog, 24 Nov.\ 2025. \href{https://developer.nvidia.com/blog/model-quantization-concepts-methods-and-why-it-matters/}{Article}
+    \item Zandieh, Daliri, Hadian, Mirrokni, ``TurboQuant: Online Vector Quantization with Near-optimal Distortion Rate,'' ICLR 2026. \href{https://arxiv.org/abs/2504.19874}{arXiv:2504.19874}
+    \item Zandieh, Mirrokni, ``TurboQuant: Redefining AI efficiency with extreme compression,'' Google Research Blog, 24 Mar.\ 2026. \href{https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/}{Article}
+    \item Zandieh, Daliri, Han, ``QJL: 1-Bit Quantized JL Transform for KV Cache Quantization with Zero Overhead,'' AAAI 2025. \href{https://arxiv.org/abs/2406.03482}{arXiv:2406.03482}
+    \item Han, Kacham, Karbasi, Mirrokni, Zandieh, ``PolarQuant: Vector Quantization with Polar Transformation,'' AISTATS 2026. \href{https://arxiv.org/abs/2502.02617}{arXiv:2502.02617}
+    \item Gao \& Long, ``RaBitQ: Quantizing High-Dimensional Vectors with a Theoretical Error Bound for Approximate Nearest Neighbor Search,'' SIGMOD 2024. \href{https://arxiv.org/abs/2405.12497}{arXiv:2405.12497}
+    \item M.~Naik, \textit{Introduction}, Lecture~1, CIS 7000: \textit{Large Language Models}, University of Pennsylvania, Fall 2024. \href{https://llm-class.github.io/slides/Lecture\%201\%20-\%20Introduction\%20and\%20Course\%20Overview.pdf}{PDF}
+    \item Harvard University IACS, AC215: \textit{MLOps, LLMOps \& AIOps: Productionizing AI Systems} (Fall 2024), Lecture~11: \textit{Models Compression Techniques} (slides 7--34 used for the distillation figures). \href{https://harvard-iacs.github.io/2024-AC215/assets/lectures/lecture11/L11_compression_techniques.pdf}{PDF}
+    \item T.~Chen \& Z.~Jia, \textit{LLM Finetuning Techniques}, Lecture~17, CMU 15-779: \textit{Advanced Topics in Machine Learning Systems (LLM Edition)}, Fall 2025. \href{https://www.cs.cmu.edu/\%7Ezhihaoj2/15-779/slides/17-LLM-finetuning.pdf}{PDF}
+  \end{enumerate}
+\end{frame}
+
+\end{document}

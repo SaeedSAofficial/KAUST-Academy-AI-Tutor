@@ -1,0 +1,874 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/21_Vision_and_Text_Integration.pdf
+% Flattened from LaTeX/Computer_Vision/21_Vision_and_Text_Integration.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Vision and Text Integration]{Vision and Text Integration}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/vision+text/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://moonlight-paper-snapshot.s3.ap-northeast-2.amazonaws.com/arxiv/vision-and-language-integration-for-domain-generalization-0.png}{images/vision+text/cover.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: S. Debnath, ``Agentic RAG with ColPali'', Medium, 2025, \url{https://medium.com/@suman.d_16555/agentic-rag-with-colpali-3982e69a770d}]}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/vision+text/motivation ----
+\section{Motivation}
+
+\begin{frame}[allowframebreaks]{Motivation}
+    \large
+    \begin{itemize}
+        \item The human brain naturally integrates vision and language (e.g., describing scenes, reading captions).
+        \item This inspires artificial systems to process and relate visual and textual information.
+        \item Recent applications:
+        \begin{itemize}
+            \item Image captioning
+            \item Visual question answering (VQA)
+            \item Generative AI
+        \end{itemize}
+\framebreak
+        \item Joint vision-language understanding is crucial for intelligent systems.
+        \item Foundation for:
+        \begin{itemize}
+            \item Autonomous agents
+            \item Assistive technologies
+            \item Content creation tools
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/vision+text/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    By the end of this session, learners will be able to:
+    \begin{itemize}
+        \item Understand how vision and text can be jointly modeled.
+        \item Explore state-of-the-art models such as CLIP and diffusion-based text-to-image (T2I) methods.
+        \item Implement and evaluate image and video captioning systems.
+        \item Grasp classifier-free guidance and text-conditioned generation techniques.
+        \item Analyze the limitations of current approaches and propose future research directions.
+    \end{itemize}
+\end{frame}% ---- sections/vision+text/captioning ----
+\section{Image and Video Captioning}
+\begin{frame}{}
+    \LARGE Vision and Text Integration: \textbf{Image and Video Captioning}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is Captioning?}
+    \begin{itemize}
+        \item \textbf{Definition:} Generating a descriptive text from an image or a video.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://hips.hearstapps.com/popularmechanics/assets/16/38/1474656063-screen-shot-2016-09-23-at-24044-pm.png}{images/vision+text/captioning-1.png}{width=\textwidth,height=0.72\textheight,keepaspectratio}
+        \caption*{Source: Google Research Blog, ``Show and Tell: image captioning open sourced in TensorFlow'', 2016.}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Challenges:}
+        \begin{itemize}
+            \item Semantics
+            \item Scene understanding
+            \item Temporal context
+        \end{itemize}
+        \item \textbf{Applications:}
+        \begin{itemize}
+            \item Accessibility
+            \item Content indexing
+            \item Social media
+            \item Surveillance
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\subsection{Image Captioning Pipeline}
+\begin{frame}[allowframebreaks]{Image Captioning Pipeline}
+    \begin{itemize}
+        \item \textbf{Feature Extraction:} Use a CNN (e.g., ResNet) to extract visual features from the image.
+        \item \textbf{Language Modeling:} Use an RNN, LSTM, or Transformer to generate a textual description based on the extracted features.
+        \item \textbf{Encoder-Decoder Architecture:} The CNN acts as the encoder and the RNN/LSTM/Transformer as the decoder.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.72\textwidth,height=0.42\textheight,keepaspectratio]{images/vision+text/captioning-pipeline.png}
+        \caption*{Convnet features fed to the LSTM at every step (Liu, Guo \& Lew, MMM 2017).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\textwidth,height=0.8\textheight,keepaspectratio]{images/vision+text/captioning-active-learning.png}
+        \caption*{Attention-based image captioning (Show, Attend and Tell, Xu et al., ICML 2015)}
+    \end{figure}
+\end{frame}
+
+\subsection{Show and Tell}
+\begin{frame}[allowframebreaks]{Example: Show and Tell (Vinyals et al., 2015)}
+    \begin{itemize}
+        \item One of the first successful end-to-end image captioning models.
+        \item Uses a CNN (Inception) as encoder and an LSTM as decoder.
+        \item Trained to maximize the likelihood of the correct caption given the image.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vision+text/show-and-tell.png}
+        \caption*{Show and Tell model architecture (Vinyals et al., 2015).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{images/vision+text/show-and-tell-2.png}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/vision+text/show-and-tell-result.png}
+        \caption*{A selection of evaluation results, grouped by human rating (Vinyals et al., CVPR 2015, Fig.~5).}
+    \end{figure}
+\end{frame}
+
+\subsection{Video Captioning}
+\begin{frame}[allowframebreaks]{Video Captioning}
+    \begin{itemize}
+        \item \textbf{Video Captioning:} Generating descriptive text for a sequence of video frames.
+        \item \textbf{Temporal Sequence Modeling:} Adds modeling of temporal dependencies between frames, in addition to spatial features.
+        \item \textbf{Common Architecture:} 
+        \begin{itemize}
+            \item CNN for frame-level feature extraction.
+            \item RNN (e.g., LSTM/GRU) for modeling temporal sequence.
+            \item Attention mechanisms to focus on relevant frames or regions.
+        \end{itemize}
+        \item \textbf{Recent Advances:}
+        \begin{itemize}
+            \item Transformer-based models for parallel sequence modeling.
+            \item Memory networks for capturing long-term dependencies.
+        \end{itemize}
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.85\textwidth]{images/vision+text/video-captioning-pipeline.png}
+        \caption*{Dense-Captioning Events in Videos (Krishna et al., ICCV 2017)}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/publication/348510533/figure/fig2/AS:11431281179131504@1691159020381/DVC-Net-model-for-dense-video-captioning-DVC-dense-video-captioning.png}{images/vision+text/video-captioning-1.png}{width=\textwidth,height=0.8\textheight,keepaspectratio}
+        \caption*{DVC-Net model for dense video captioning (Lee \& Kim, \emph{IET Computer Vision} 15(1), 2021, Fig.~2).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth]{images/vision+text/video-captioning-2.png}
+        \caption*{One video, five time-localised events described in natural language (Lee \& Kim, \emph{IET Computer Vision} 15(1), 2021).}
+    \end{figure}
+\end{frame}
+
+\subsection{Challenges in Captioning}
+\begin{frame}[allowframebreaks]{Challenges in Captioning}
+    \begin{itemize}
+        \item \textbf{Ambiguity:} Multiple valid captions for the same image or video.
+        \item \textbf{Context Understanding:} Captions need to capture context and semantics accurately.
+        \item \textbf{Temporal Dynamics:} In video captioning, capturing the dynamics of actions and events over time is crucial.
+        \item \textbf{Data Scarcity:} High-quality annotated datasets for training captioning models are limited.
+        \item \textbf{Evaluation Metrics:} Evaluating caption quality is subjective. The usual scores compare a generated caption against human references: BLEU on n-gram precision, METEOR on stem and synonym matches weighted towards recall, CIDEr on TF-IDF weighted n-gram similarity. None of them tracks human judgment closely.
+    \end{itemize}
+\end{frame}
+    
+
+\subsection{Recent Advances and Datasets}
+\begin{frame}[allowframebreaks]{Recent Advances in Captioning}
+    \textbf{Image Captioning Advances:}
+
+    \textbf{Oscar:} Object-Semantics Aligned Pre-training for Vision-Language Tasks.
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.62\textheight,keepaspectratio]{images/vision+text/oscar_pretraining_pipeline.png}
+        \caption*{Oscar pre-training and fine-tuning pipeline (Li et al., ECCV 2020, Fig.~1).}
+    \end{figure}
+\framebreak
+    \textbf{Oscar:} Object tags anchor image regions to the words that name them.
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.62\textheight,keepaspectratio]{images/vision+text/oscar_word_tag_region.png}
+        \caption*{Word tokens, object tags and region features share one Transformer (Li et al., ECCV 2020, Fig.~3).}
+    \end{figure}
+\framebreak
+    \textbf{VinVL:} A stronger object detector supplies richer region features than the bottom-up detector Oscar used.
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.7\textheight,keepaspectratio]{images/vision+text/captioning-vinvl-2.png}
+        \caption*{Regions found by the previous detector (left) and by the VinVL detector (right) (Zhang et al., CVPR 2021, Fig.~1).}
+    \end{figure}
+\framebreak
+    \textbf{BLIP:} Bootstrapping Language-Image Pre-training for unified vision-language understanding and generation.
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.68\textheight,keepaspectratio]{images/vision+text/captioning-blip.png}
+        \caption*{BLIP (Li et al., ICML 2022).}
+    \end{figure}
+\framebreak
+    \textbf{Image Captioning Advances (continued):}
+        \begin{itemize}
+            \item \textbf{ClipCap:} A small mapping network turns a CLIP image embedding into a prefix for a GPT-2 language model, which writes the caption (Mokady et al., 2021).
+        \end{itemize}
+    \vspace{0.5em}
+    \textbf{Video Captioning Advances:}
+        \begin{itemize}
+            \item \textbf{MARN:} Memory-Attended Recurrent Network for video captioning (Pei et al., CVPR 2019).
+            \item \textbf{STG-KD:} Spatio-Temporal Graph for Video Captioning with Knowledge Distillation (Pan et al., CVPR 2020).
+        \end{itemize}
+\framebreak
+    \textbf{Key Datasets}
+        \begin{itemize}
+            \item \textbf{MSCOCO:} Large-scale dataset for image captioning.
+            \item \textbf{ActivityNet Captions:} Benchmark for dense video captioning.
+            \item \textbf{YouCook2:} Large-scale dataset of instructional cooking videos with captions.
+        \end{itemize}
+\end{frame}
+% ---- sections/vision+text/multi-modal_models ----
+\section{Multimodal Models}
+\begin{frame}{}
+    \LARGE Vision and Text Integration: \textbf{Multimodal Models}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Multimodal Models}
+    \begin{itemize}
+        \item \textbf{Definition:} Multimodal models place visual and textual information in a shared representation, so an image and the text describing it can be compared, retrieved, or generated from one another.
+        \item \textbf{Challenges:}
+        \begin{itemize}
+            \item Ambiguity in visual content
+            \item Context understanding
+            \item Temporal dynamics in videos
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Applications:}
+        \begin{itemize}
+            \item Image captioning
+            \item Video captioning
+            \item Cross-modal retrieval
+            \item Zero-shot classification
+            \item Assistive technologies (e.g., for visually impaired)
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\subsection{Multimodal Representation Learning}
+\begin{frame}[allowframebreaks]{Multimodal Representation Learning}
+    \begin{itemize}
+        \item \textbf{Goal:} Learn shared representations for different modalities (e.g., images and text).
+        \item \textbf{Approach:} Map both images and text into a joint embedding space.
+        \item \textbf{Benefit:} Enables comparison and retrieval across modalities.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:1310/1*LEc2qQNO6Vumrv5lqSpuhA.png}{images/vision+text/multimodal.png}{width=\textwidth,height=0.78\textheight,keepaspectratio}
+        \caption*{Multimodal representation learning: mapping images and text into a joint embedding space (Radford et al., ICML 2021, Fig.~1, panel 1).}
+    \end{figure}
+\end{frame}
+
+\subsection{Joint Embedding Spaces for Image-Text Pairs}
+\begin{frame}[allowframebreaks]{Joint Embedding Spaces for Image-Text Pairs}
+    \begin{itemize}
+        \item Images and their corresponding captions are projected into a common vector space.
+        \item Matching image-text pairs are close together; non-matching pairs are far apart.
+        \item Used in tasks like cross-modal retrieval and caption generation.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/publication/381470711/figure/fig2/AS:11431281252100467@1718596631792/Joint-embedding-space-of-text-and-image-representations-conceptually-similar-texts-and.png}{images/vision+text/joint_embedding.png}{width=\textwidth,height=0.60\textheight,keepaspectratio}
+        \caption*{Joint embedding space for image-text pairs: matching pairs are close, non-matching pairs are distant. {\scriptsize [Figure source: ResearchGate, \url{https://www.researchgate.net/figure/Joint-embedding-space-of-text-and-image-representations-conceptually-similar-texts-and_fig2_381470711}]}}
+    \end{figure}
+\end{frame}
+
+\subsection{Contrastive Learning for Multimodal Models}
+\begin{frame}[allowframebreaks]{Contrastive Learning for Multimodal Models}
+    \begin{itemize}
+        \item \textbf{Contrastive Objective:} Pull matching image-text pairs together, push non-matching pairs apart.
+        \item \textbf{Popular Methods:} CLIP, ALIGN, etc.
+        \item \textbf{Loss Function:} Often uses InfoNCE or similar contrastive losses.
+    \end{itemize}
+\end{frame}
+
+\subsection{CLIP: Contrastive Language–Image Pretraining}
+\begin{frame}[allowframebreaks]{CLIP (Contrastive Language–Image Pretraining)}
+    \begin{itemize}
+        \item \textbf{Overview:} CLIP is a multimodal model trained to connect images and text using contrastive learning.
+        \item \textbf{Training Data:} 400 million image-text pairs collected from the internet.
+        \item \textbf{Architecture:}
+        \begin{itemize}
+            \item Two separate encoders: a text Transformer, and an image encoder that is either a modified ResNet or a Vision Transformer.
+            \item Both modalities are mapped into a shared embedding space.
+        \end{itemize}
+        \item \textbf{Contrastive Loss:} Uses dot-product similarity to align matching image-text pairs and separate non-matching pairs.
+        \item \textbf{Zero-shot Classification:} Enables classification of images without task-specific training by comparing image embeddings to text prompt embeddings.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://raw.githubusercontent.com/openai/CLIP/main/CLIP.png}{images/vision+text/clip_architecture.png}{width=\textwidth,height=0.78\textheight,keepaspectratio}
+        \caption*{CLIP: separate encoders for images and text, mapping both into a shared embedding space (Radford et al., ICML 2021, Fig.~1).}
+    \end{figure}
+\framebreak
+    \textbf{Why CLIP Matters:}
+        \begin{itemize}
+            \item \textbf{Open-vocabulary vision models:} CLIP recognises concepts beyond a fixed label set, as long as they can be named in text.
+            \item \textbf{Robust to distribution shift:} Performs well on images from domains not seen during training.
+            \item \textbf{No task-specific training required:} A new task is set up by writing text prompts for its classes, not by collecting labels.
+        \end{itemize}
+\framebreak
+    \textbf{Limitations of CLIP:}
+        \begin{itemize}
+            \item \textbf{Struggles with fine-grained details:} May fail to distinguish subtle differences between visually similar objects.
+            \item \textbf{Lacks true reasoning abilities:} Cannot perform complex reasoning or understand relationships beyond surface-level associations.
+            \item \textbf{Prone to dataset biases:} Inherits biases present in the large-scale web data used for training.
+        \end{itemize}
+\end{frame}% ---- sections/vision+text/text_to_image ----
+\section{Text-to-Image Generation Techniques}
+\begin{frame}{}
+    \LARGE Text-to-Image Generation Techniques
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Text-to-Image Generation}
+    \begin{itemize}
+        \item Text-to-image generation involves creating images from textual descriptions.
+        \item Requires alignment between vision and language features.
+        \item Key techniques include:
+        \begin{itemize}
+            \item Diffusion models
+            \item Generative adversarial networks (GANs)
+            \item Variational autoencoders (VAEs)
+        \end{itemize}
+        \item Applications:
+        \begin{itemize}
+            \item Art and design
+            \item Content creation
+            \item Entertainment
+            \item Virtual environments
+            \item Accessibility
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item Key challenges:
+        \begin{itemize}
+            \item Ensuring high fidelity to the text description.
+            \item Maintaining diversity in generated images.
+            \item Handling complex and abstract descriptions.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:1028/0*26may-706_HoRFD7}{images/vision+text/text_to_image-1.png}{width=\textwidth,height=0.8\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: \url{https://miro.medium.com/v2/resize:fit:1028/0*26may-706_HoRFD7}]}
+    \end{figure}
+\end{frame}
+
+\subsection{GAN-based Approaches}
+\begin{frame}[allowframebreaks]{GAN-based Approaches}
+    \textbf{StackGAN} (Zhang et al., ICCV 2017): Generates images in two stages. Stage-I sketches the primitive shape and colours at $64\times64$; Stage-II re-reads the text and refines to $256\times256$.
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://user-images.githubusercontent.com/31109495/94064358-32e02d00-fe07-11ea-8ae0-a53e443f9509.png}{images/vision+text/stack-gan-arch.png}{width=\textwidth,height=0.58\textheight,keepaspectratio}
+        \caption*{StackGAN two-stage architecture with Conditioning Augmentation (Zhang et al., ICCV 2017).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:3356/1*g-0onhpbu6dU0aZbpfEUeA.jpeg}{images/vision+text/stack-gan-result-1.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{Stage-I and Stage-II samples (Zhang et al., ICCV 2017).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://cdn-ak.f.st-hatena.com/images/fotolife/n/nogawanogawa/20180414/20180414150549.jpg}{images/vision+text/stack-gan-result-2.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{Birds generated with different poses from the same text (Zhang et al., ICCV 2017).}
+    \end{figure}
+\framebreak
+    \textbf{AttnGAN} (Xu et al., CVPR 2018): Attention lets each image sub-region attend to the relevant words. A deep attentional multimodal similarity model (DAMSM) supplies a fine-grained image-text matching loss.
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://raw.githubusercontent.com/taki0112/AttnGAN-Tensorflow/master/assets/teaser.png}{images/vision+text/attn-gan-arch.png}{width=\textwidth,height=0.58\textheight,keepaspectratio}
+        \caption*{AttnGAN attentional generative network with the DAMSM loss (Xu et al., CVPR 2018).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://cugtyt.github.io/blog/papers/2020/R/attngan-fig1.png}{images/vision+text/attn-gan-result-1.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{Multi-stage AttnGAN results with word-level attention maps (Xu et al., CVPR 2018).}
+    \end{figure}
+\framebreak        
+    \textbf{Stage-wise Generation:}
+        \begin{itemize}
+            \item Images are generated progressively, refining details at each stage.
+        \end{itemize}
+    \textbf{Limitations:}
+        \begin{itemize}
+            \item Training instability
+            \item Mode collapse (lack of diversity in generated images)
+        \end{itemize}
+\end{frame}
+
+
+\subsection{Diffusion-based Approaches}
+\begin{frame}[allowframebreaks]{Diffusion-based Approaches}
+    \begin{itemize}
+        \item Diffusion models generate images by iteratively denoising random noise, conditioned on text prompts.
+        \item Notable models:
+        \begin{itemize}
+            \item \textbf{DALL\textbullet E 2}
+            \item \textbf{Imagen}
+            \item \textbf{Stable Diffusion}
+        \end{itemize}
+        \item \textbf{Key idea:} Learn to reverse a gradual noising process, producing high-quality images from pure noise.
+        \item \textbf{Advantages:}
+        \begin{itemize}
+            \item Superior image quality and diversity compared to GANs and VAEs
+            \item Better alignment with textual descriptions
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \textbf{DALL\textbullet E 2 (unCLIP; Ramesh et al., 2022):} A \emph{prior} maps the CLIP text embedding to a CLIP \emph{image} embedding; a diffusion \emph{decoder} turns that into pixels. CLIP stays frozen throughout.
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://production-media.paperswithcode.com/methods/e29fa94b-dfbb-4d35-8fed-c25fdec1fc0c.png}{images/vision+text/dalle-2.png}{width=0.9\textwidth,height=0.56\textheight,keepaspectratio}
+        \caption*{DALL\textbullet E 2 / unCLIP overview (Ramesh et al., 2022, Fig.~2).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:1400/0*TUVPZ9ZCD4q8QdUB}{images/vision+text/dalle-2-result.png}{width=0.8\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: \url{https://miro.medium.com/v2/resize:fit:1400/0*TUVPZ9ZCD4q8QdUB}]}
+    \end{figure}
+\framebreak
+    \textbf{Imagen}: A diffusion model by Google that generates high-quality images from text, focusing on photorealism and fine details.
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://cdn.prod.website-files.com/67a1e6de2f2eab2e125f8b9a/67a4f1e8263932696a929f08_JHpEPJQ8DBsIvZvwA-bxquKNLVwi62sdTy94RgIx8sziWNZAwjVjVOV5bpZtmR8eNsM12inVIiiST9FSNUIGXeANw46jYQvOyx96WgmL8FL9lem_LNN-HgeqDuXAK1902Admo2fJEFuLz3x4DCYocUk.png}{images/vision+text/imagen.png}{width=1\textwidth,height=0.58\textheight,keepaspectratio}
+        \caption*{Imagen adds a pooled text embedding to the timestep embedding; it also cross-attends to the full text embedding sequence, which this diagram does not show (source: R. O'Connor, ``How Imagen Actually Works'', AssemblyAI, 2022).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://cdn.mos.cms.futurecdn.net/7zoGtryY2HfKDUg2pz8aZD.jpg}{images/vision+text/imagen-4-result.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: \url{https://cdn.mos.cms.futurecdn.net/7zoGtryY2HfKDUg2pz8aZD.jpg}]}
+    \end{figure}
+\framebreak
+    \textbf{Stable Diffusion}: An open-source diffusion model that generates high-quality images from text, designed for efficiency and accessibility.
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:1400/1*vyzan-cdMVkpcRaVLkhQXA.png}{images/vision+text/stable-diffusion-arch.png}{width=\textwidth,height=0.7\textheight,keepaspectratio}
+        \caption*{Stable Diffusion architecture (third-party illustration, after J. Alammar, ``The Illustrated Stable Diffusion'', 2022).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://stablediffusion-online.com/Astronaut_Riding_a_Horse_(SDXL).jpg}{images/vision+text/stable-diffusion-result.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: stablediffusion-online.com, ``Astronaut Riding a Horse'' (SDXL) sample. The original link no longer resolves.]}
+    \end{figure}
+\framebreak
+    \textbf{Diffusion Model Architecture:}
+    \begin{itemize}
+        \item \textbf{U-Net backbone:} The core neural network used for denoising, featuring an encoder-decoder structure with skip connections.
+        \item \textbf{Text encoder:} Converts text prompts into embeddings. Common choices include T5 or CLIP Text Encoder.
+        \item \textbf{Cross-attention:} Mechanism to inject text conditioning into the image generation process, allowing the model to align image features with textual information.
+    \end{itemize}
+\end{frame}
+
+\subsection{Measuring Text-to-Image Quality}
+\begin{frame}{Measuring Text-to-Image Quality}
+    Comparative claims about ``quality'' and ``prompt fidelity'' rest on two measurements:
+    \begin{itemize}
+        \item \textbf{FID (Fr\'echet Inception Distance):} Fits a Gaussian to the Inception features of a set of real images and another to those of a set of generated images, then measures the Fr\'echet distance between them. Lower is better. It penalises unrealistic samples \emph{and} lost variety, so it scores a set, never a single image (Heusel et al., NeurIPS 2017).
+        \item \textbf{CLIPScore:} The cosine similarity between the CLIP embedding of the generated image and the CLIP embedding of the prompt. Higher means the image matches what was asked for (Hessel et al., EMNLP 2021).
+    \end{itemize}
+    \vspace{0.4em}
+    The two pull against each other: turning the guidance scale up raises CLIPScore and, past a point, worsens FID. Papers therefore report a curve over guidance scales rather than one number.
+\end{frame}% ---- sections/vision+text/text_conditioned_generation ----
+\section{Text-Conditioned Generation}
+\begin{frame}{}
+    \LARGE Text-Conditioned Generation
+\end{frame}
+
+\subsection{Overview of Text-Conditioned Generation}
+\begin{frame}[allowframebreaks]{Text Conditioning Strategies}
+    \begin{itemize}
+        \item \textbf{Concatenation of Embeddings:}
+        \begin{itemize}
+            \item Combine text and image embeddings before feeding them into the generative model.
+            \item Simple and effective for early fusion of modalities.
+        \end{itemize}
+        \item \textbf{Cross-Attention in Transformer Layers:}
+        \begin{itemize}
+            \item Use cross-attention mechanisms to allow the model to focus on relevant parts of the text while generating images.
+            \item Enables fine-grained alignment between text and image features.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{FiLM (Feature-wise Linear Modulation; Perez et al., AAAI 2018):}
+        \begin{itemize}
+            \item The conditioning code predicts a per-channel scale and shift applied to the decoder's features.
+            \item Cheap, and it modulates existing channels instead of appending new ones.
+        \end{itemize}
+        \item \textbf{Classifier-Free Conditioning:}
+        \begin{itemize}
+            \item Train the model with and without conditioning information.
+            \item Allows flexible control over the influence of text during generation.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/publication/370338867/figure/fig2/AS:11431281154030538@1682653188871/A-visualization-of-our-conditioning-strategies-We-consider-three-conditioning-methods.png}{images/vision+text/text-conditioning-strategy.png}{width=1\textwidth,height=0.62\textheight,keepaspectratio}
+        \caption*{Three ways to inject a conditioning code into a decoder: concatenation, FiLM and cross-attention. Drawn for a code from an image encoder; a text embedding is injected the same three ways (Gromniak, Magg \& Wermter, ICANN 2023, Fig.~2).}
+    \end{figure}
+\end{frame}
+
+\subsection{Prompt Engineering}
+\begin{frame}[allowframebreaks]{Prompt Engineering}
+    \begin{itemize}
+        \item Crafting effective prompts is crucial for controlling the output of text-to-image models.
+        \item Well-designed prompts can improve image quality, relevance, and adherence to user intent.
+        \item Key aspects:
+        \begin{itemize}
+            \item \textbf{Style Control:} Specify artistic styles (e.g., ``in the style of Van Gogh'').
+            \item \textbf{Object Presence:} Clearly mention desired objects and their attributes.
+            \item \textbf{Layout:} Indicate spatial relationships (e.g., ``a cat sitting on a chair'').
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Prompt Engineering Examples}
+    \begin{itemize}
+        \item \textbf{Midjourney:} ``\texttt{A futuristic cityscape at sunset, vibrant colors, ultra-detailed, digital art}''
+        \item \textbf{DALL-E:} ``\texttt{An armchair in the shape of an avocado}''
+        \item \textbf{SDXL:} ``\texttt{A portrait of a medieval knight, oil painting, dramatic lighting}''
+    \end{itemize}
+    \vspace{1em}
+    \begin{itemize}
+        \item Experimenting with prompt phrasing can lead to diverse and creative outputs.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:1400/1*4NmpCBpI8N3p1oYiknVZGA.jpeg}{images/vision+text/midjourney-prompt-engg.png}{width=1\textwidth,height=0.66\textheight,keepaspectratio}
+        \caption*{An advanced guide to writing prompts for Midjourney. {\scriptsize [Source: \url{https://miro.medium.com/v2/resize:fit:1400/1*4NmpCBpI8N3p1oYiknVZGA.jpeg}]}}
+    \end{figure}
+\end{frame}
+
+\subsection{Challenges in Conditioning}
+\begin{frame}[allowframebreaks]{Challenges in Conditioning}
+    \begin{itemize}
+        \item \textbf{Ambiguity in Natural Language:} Text descriptions can be vague or open to multiple interpretations, making it difficult for models to generate the intended image.
+        \item \textbf{Alignment with Low-Level Image Details:} Ensuring that fine-grained details in the image match the textual description remains a significant challenge.
+        \item \textbf{Long Prompts and Hallucinations:} Handling lengthy or complex prompts can lead to hallucinated content or loss of important details in the generated images.
+    \end{itemize}
+\end{frame}% ---- sections/vision+text/classifier_free_guidance ----
+\section{Classifier-Free Guidance (CFG)}
+\begin{frame}{}
+    \LARGE Classifier-Free Guidance (CFG)
+\end{frame}
+
+\begin{frame}{What is Classifier-Free Guidance?}
+    \begin{itemize}
+        \item A technique (Ho \& Salimans, 2022) to improve the quality of text-to-image generation by controlling the influence of text prompts.
+        \item It trades sample diversity for closer alignment with the prompt: the guidance scale sets where on that trade-off you sit.
+        \item CFG is particularly useful in diffusion models, enhancing the coherence between text and generated images.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Key Properties of Classifier-Free Guidance}
+    \begin{itemize}
+        \item \textbf{Trades diversity for fidelity:} Adjusts the balance between mode coverage, how varied the generated set is, and how faithfully each sample follows the text prompt (Ho \& Salimans, 2022).
+        \item \textbf{No external classifier needed:} Removes the requirement for a separate classifier to guide the generation process.
+        \item \textbf{Score extrapolation:} Extrapolates along the direction from unconditional to conditional outputs; a weight $w>1$ pushes past the conditional score.
+    \end{itemize}
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/vision+text/classifier-free-guidance.png}
+        \caption*{(a) Classifier-free guidance compared with (b) self-attention guidance (adapted from Hong et al., ICCV 2023, Fig.~2, with added $D_{\text{pos}}$/$D_{\text{neg}}$/$D_{\text{out}}$ annotations).}
+    \end{figure}
+
+\framebreak
+
+    \textbf{How does it work?}
+    \begin{itemize}
+        \item The model generates images based on both the text prompt and random noise.
+        \item By adjusting the guidance scale, users can control how much the text influences the final image.
+        \item Higher guidance scales lead to images that are more closely aligned with the text, while lower scales allow for more creative freedom.
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}[fragile]{Implementation of Classifier-Free Guidance}
+    \begin{itemize}
+        \item \textbf{Duplicate forward pass:} For each input, perform two forward passes through the model:
+        \begin{itemize}
+            \item One with the conditioning (e.g., text prompt)
+            \item One without conditioning (unconditional)
+        \end{itemize}
+        \item \textbf{Combine outputs:} The final score is computed as:
+        \[
+            s = s_{\text{uncond}} + w \cdot (s_{\text{cond}} - s_{\text{uncond}})
+        \]
+        where:
+        \begin{itemize}
+            \item $s_{\text{cond}}$ is the model output with conditioning
+            \item $s_{\text{uncond}}$ is the model output without conditioning
+            \item $w$ is the guidance scale parameter
+        \end{itemize}
+        \item \textbf{Effect of $w$:} Controls the strength of guidance. Higher $w$ enforces stronger adherence to the prompt.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Benefits of Classifier-Free Guidance}
+    \begin{itemize}
+        \item \textbf{Simpler:} Eliminates the separately trained classifier, at the cost of two forward passes ($\approx$2$\times$ sampling compute) per denoising step.
+        \item \textbf{Effective for text-guided diffusion:} Provides strong alignment between generated images and text prompts in diffusion models.
+        \item \textbf{Foundation of modern T2I systems:} Forms the basis of Stable Diffusion XL (SDXL) and other state-of-the-art text-to-image generation systems.
+    \end{itemize}
+\end{frame}% ---- sections/vision+text/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Vision and Text Integration: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Limitations}
+    \begin{itemize}
+        \item Captioning lacks true understanding
+        \item Multimodal alignment is shallow
+        \item Hallucinations in T2I models
+        \item Dataset bias and fairness issues
+        \item High computational cost
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \begin{itemize}
+        \item Vision-language reasoning (e.g., VQA with logic)
+        \item 3D scene and video generation from text
+        \item Interactive multimodal agents
+        \item Multilingual and cultural alignment
+        \item Personalized generation
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Key Takeaways}
+    \begin{itemize}
+        \item Vision and text integration underpins captioning, retrieval and image generation
+        \item Techniques include captioning, CLIP, T2I, CFG
+        \item Rapid evolution of generative multimodal models
+        \item Ongoing challenges and exciting frontiers
+    \end{itemize}
+\end{frame}% ---- sections/vision+text/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Vision and Text Integration: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\begin{thebibliography}{99}
+
+\bibitem{vinyals2015show}
+Vinyals, O., Toshev, A., Bengio, S., \& Erhan, D.
+\newblock Show and Tell: A Neural Image Caption Generator.
+\newblock In \emph{CVPR}, 2015.
+\newblock \url{https://arxiv.org/abs/1411.4555}
+
+\bibitem{xu2015showattendtell}
+Xu, K., Ba, J., Kiros, R., Cho, K., Courville, A., Salakhutdinov, R., Zemel, R., \& Bengio, Y.
+\newblock Show, Attend and Tell: Neural Image Caption Generation with Visual Attention.
+\newblock In \emph{ICML}, 2015.
+\newblock \url{https://arxiv.org/abs/1502.03044}
+
+\bibitem{liu2017convnets}
+Liu, Y., Guo, Y., \& Lew, M. S.
+\newblock What Convnets Make for Image Captioning?
+\newblock In \emph{MultiMedia Modeling (MMM)}, pages 416--428, 2017.
+\newblock \url{https://doi.org/10.1007/978-3-319-51811-4_34}
+
+\bibitem{zhang2017stackgan}
+Zhang, H., Xu, T., Li, H., Zhang, S., Wang, X., Huang, X., \& Metaxas, D.
+\newblock StackGAN: Text to Photo-realistic Image Synthesis with Stacked Generative Adversarial Networks.
+\newblock In \emph{ICCV}, 2017.
+\newblock \url{https://arxiv.org/abs/1612.03242}
+
+\bibitem{krishna2017densecap}
+Krishna, R., Hata, K., Ren, F., Fei-Fei, L., \& Niebles, J. C.
+\newblock Dense-Captioning Events in Videos.
+\newblock In \emph{ICCV}, 2017.
+\newblock \url{https://arxiv.org/abs/1705.00754}
+
+\bibitem{heusel2017fid}
+Heusel, M., Ramsauer, H., Unterthiner, T., Nessler, B., \& Hochreiter, S.
+\newblock GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium (introduces the Fr\'echet Inception Distance).
+\newblock In \emph{NeurIPS}, 2017.
+\newblock \url{https://arxiv.org/abs/1706.08500}
+
+\bibitem{xu2018attngan}
+Xu, T., Zhang, P., Huang, Q., Zhang, H., Gan, Z., Huang, X., \& He, X.
+\newblock AttnGAN: Fine-Grained Text to Image Generation with Attentional Generative Adversarial Networks.
+\newblock In \emph{CVPR}, 2018.
+\newblock \url{https://arxiv.org/abs/1711.10485}
+
+\bibitem{perez2018film}
+Perez, E., Strub, F., de Vries, H., Dumoulin, V., \& Courville, A.
+\newblock FiLM: Visual Reasoning with a General Conditioning Layer.
+\newblock In \emph{AAAI}, 2018.
+\newblock \url{https://arxiv.org/abs/1709.07871}
+
+\bibitem{pei2019marn}
+Pei, W., Zhang, J., Wang, X., Ke, L., Shen, X., \& Tai, Y.-W.
+\newblock Memory-Attended Recurrent Network for Video Captioning.
+\newblock In \emph{CVPR}, 2019.
+\newblock \url{https://arxiv.org/abs/1905.03966}
+
+\bibitem{li2020oscar}
+Li, X., Yin, X., Li, C., Zhang, P., Hu, X., Zhang, L., Wang, L., Hu, H., Dong, L., Wei, F., Choi, Y., \& Gao, J.
+\newblock Oscar: Object-Semantics Aligned Pre-training for Vision-Language Tasks.
+\newblock In \emph{ECCV}, 2020.
+\newblock \url{https://arxiv.org/abs/2004.06165}
+
+\bibitem{pan2020stgkd}
+Pan, B., Cai, H., Huang, D.-A., Lee, K.-H., Gaidon, A., Adeli, E., \& Niebles, J. C.
+\newblock Spatio-Temporal Graph for Video Captioning with Knowledge Distillation.
+\newblock In \emph{CVPR}, 2020.
+\newblock \url{https://arxiv.org/abs/2003.13942}
+
+\bibitem{lee2021dvcnet}
+Lee, S., \& Kim, I.
+\newblock DVC-Net: A Deep Neural Network Model for Dense Video Captioning.
+\newblock In \emph{IET Computer Vision}, 15(1), pages 12--23, 2021.
+\newblock \url{https://doi.org/10.1049/cvi2.12013}
+
+\bibitem{radford2021clip}
+Radford, A., Kim, J. W., Hallacy, C., Ramesh, A., Goh, G., Agarwal, S., Sastry, G., Askell, A., Mishkin, P., Clark, J., Krueger, G., \& Sutskever, I.
+\newblock Learning Transferable Visual Models From Natural Language Supervision (CLIP).
+\newblock In \emph{ICML}, 2021.
+\newblock \url{https://arxiv.org/abs/2103.00020}
+
+\bibitem{jia2021align}
+Jia, C., Yang, Y., Xia, Y., Chen, Y.-T., Parekh, Z., Pham, H., Le, Q. V., Sung, Y., Li, Z., \& Duerig, T.
+\newblock Scaling Up Visual and Vision-Language Representation Learning With Noisy Text Supervision (ALIGN).
+\newblock In \emph{ICML}, 2021.
+\newblock \url{https://arxiv.org/abs/2102.05918}
+
+\bibitem{zhang2021vinvl}
+Zhang, P., Li, X., Hu, X., Yang, J., Zhang, L., Wang, L., Choi, Y., \& Gao, J.
+\newblock VinVL: Revisiting Visual Representations in Vision-Language Models.
+\newblock In \emph{CVPR}, 2021.
+\newblock \url{https://arxiv.org/abs/2101.00529}
+
+\bibitem{hessel2021clipscore}
+Hessel, J., Holtzman, A., Forbes, M., Le Bras, R., \& Choi, Y.
+\newblock CLIPScore: A Reference-free Evaluation Metric for Image Captioning.
+\newblock In \emph{EMNLP}, 2021.
+\newblock \url{https://arxiv.org/abs/2104.08718}
+
+\bibitem{mokady2021clipcap}
+Mokady, R., Hertz, A., \& Bermano, A. H.
+\newblock ClipCap: CLIP Prefix for Image Captioning.
+\newblock \emph{arXiv preprint}, 2021.
+\newblock \url{https://arxiv.org/abs/2111.09734}
+
+\bibitem{li2022blip}
+Li, J., Li, D., Xiong, C., \& Hoi, S.
+\newblock BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation.
+\newblock In \emph{ICML}, 2022.
+\newblock \url{https://arxiv.org/abs/2201.12086}
+
+\bibitem{ramesh2022dalle2}
+Ramesh, A., Dhariwal, P., Nichol, A., Chu, C., \& Chen, M.
+\newblock Hierarchical Text-Conditional Image Generation with CLIP Latents (DALL-E 2).
+\newblock \emph{arXiv preprint}, 2022.
+\newblock \url{https://arxiv.org/abs/2204.06125}
+
+\bibitem{rombach2022ldm}
+Rombach, R., Blattmann, A., Lorenz, D., Esser, P., \& Ommer, B.
+\newblock High-Resolution Image Synthesis with Latent Diffusion Models (Stable Diffusion).
+\newblock In \emph{CVPR}, 2022.
+\newblock \url{https://arxiv.org/abs/2112.10752}
+
+\bibitem{saharia2022imagen}
+Saharia, C., Chan, W., Saxena, S., Li, L., Whang, J., Denton, E., Ghasemipour, S. K. S., Karagol Ayan, B., Mahdavi, S. S., Gontijo Lopes, R., Salimans, T., Ho, J., Fleet, D. J., \& Norouzi, M.
+\newblock Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding (Imagen).
+\newblock In \emph{NeurIPS}, 2022.
+\newblock \url{https://arxiv.org/abs/2205.11487}
+
+\bibitem{ho2022cfg}
+Ho, J., \& Salimans, T.
+\newblock Classifier-Free Diffusion Guidance.
+\newblock \emph{arXiv preprint} arXiv:2207.12598, 2022. A short version appeared at the \emph{NeurIPS 2021 Workshop on Deep Generative Models and Downstream Applications}.
+\newblock \url{https://arxiv.org/abs/2207.12598}
+
+\bibitem{gromniak2023conditioning}
+Gromniak, M., Magg, S., \& Wermter, S.
+\newblock Neural Field Conditioning Strategies for 2D Semantic Segmentation.
+\newblock In \emph{ICANN}, 2023.
+\newblock \url{https://arxiv.org/abs/2304.14371}
+
+\bibitem{hong2023sag}
+Hong, S., Lee, G., Jang, W., \& Kim, S.
+\newblock Improving Sample Quality of Diffusion Models Using Self-Attention Guidance.
+\newblock In \emph{ICCV}, 2023.
+\newblock \url{https://arxiv.org/abs/2210.00939}
+
+\bibitem{podell2023sdxl}
+Podell, D., English, Z., Lacey, K., Blattmann, A., Dockhorn, T., M\"uller, J., Penna, J., \& Rombach, R.
+\newblock SDXL: Improving Latent Diffusion Models for High-Resolution Image Synthesis.
+\newblock \emph{arXiv preprint}, 2023.
+\newblock \url{https://arxiv.org/abs/2307.01952}
+
+\bibitem{midjourney}
+Midjourney Documentation.
+\newblock \url{https://docs.midjourney.com/}
+
+\end{thebibliography}
+\end{frame}
+
+
+
+\end{document} 

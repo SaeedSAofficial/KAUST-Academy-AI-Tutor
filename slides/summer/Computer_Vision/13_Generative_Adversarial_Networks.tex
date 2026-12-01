@@ -1,0 +1,1101 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/13_Generative_Adversarial_Networks.pdf
+% Flattened from LaTeX/Computer_Vision/13_Generative_Adversarial_Networks.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Generative Adversarial Networks (GANs)]{Generative Adversarial Networks (GANs)}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/gan/complete/cover ----
+\begin{frame}[plain]
+    \begin{center}
+        \begin{figure}
+            \centering
+            \fetchconvertimage{https://www.solulab.com/wp-content/uploads/2023/05/Generative-Adversarial-Network.jpg}{images/gan/cover.png}{width=\textwidth,height=0.9\textheight,keepaspectratio,trim=0 {.5\textheight} 0 0,clip}
+            \caption*{\scriptsize [Source: \url{https://www.solulab.com}]}
+        \end{figure}
+    \end{center}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/gan/complete/motivation ----
+\section{Motivation}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Motivation}
+\end{frame}
+
+\begin{frame}{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://blogs.mathworks.com/deep-learning/files/2021/10/BP3_fig1-1024x390.jpg}{images/gan/architecture.png}{width=\textwidth,height=0.72\textheight,keepaspectratio}
+        \caption*{Architecture of a Generative Adversarial Network (GAN). The generator creates fake data, while the discriminator distinguishes between real and fake data. The two networks are trained in opposition to each other, leading to improved performance over time. {\scriptsize [Source: MathWorks Artificial Intelligence blog]}}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GANs: Motivation}
+So far, we have studied generative models based on maximizing likelihood or its approximations:
+\begin{enumerate}
+    \item \textbf{Autoregressive Models}: $p_\theta(x) = \prod^N_{i=1} p_\theta(x_i|x_{<i})$
+    \item \textbf{Variational Autoencoders (VAEs)}: $p_\theta(x) = \int_z p_\theta(x|z) p_\theta(z) \, dz$
+    \item \textbf{Normalizing Flow Models}: $p_X(x;\theta) = p_Z(f_\theta^{-1}(x)) \left | \det \left( \frac{\partial f_\theta^{-1}(x)}{\partial x} \right )\right |$
+\end{enumerate}
+
+\begin{block}{Problem with Traditional Generative Models:}
+    \begin{itemize}
+        \item They often require complex approximations or sampling methods.
+        \item They can produce blurry or unrealistic samples.
+        \item They depend on explicit density estimation, which can be computationally expensive.
+    \end{itemize}
+\end{block}
+
+What if we give up on explicitly modeling density, and just want
+ability to sample?
+
+\framebreak
+
+\textbf{Generative Adversarial Networks (GANs)} provide a solution to this problem by introducing a novel approach to generative modeling:
+\begin{itemize}
+    \item Introduced by Ian Goodfellow et al. (2014); they do not require explicit density estimation or Markov chains.
+    \item They consist of two neural networks, a \textbf{generator} and a \textbf{discriminator}, in a 2-player (zero-sum) game.
+    \item The adversarial setup enables the generator to learn complex data distributions and produce high-fidelity, realistic samples.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GAN Progress}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,keepaspectratio]{images/gan/motivation-1.png}
+    \end{figure}
+    \begin{itemize}
+        \item GANs are the most prominent example of Implicit Models.
+    \end{itemize}
+
+    \framebreak
+
+    
+    \centering
+    \href{https://www.youtube.com/watch?v=sW6D34mckkk}{https://www.youtube.com/watch?v=sW6D34mckkk} \\
+    \vspace{2cm}
+    \raggedleft
+    \small [BigGAN, Brock, Donahue, Simonyan, 2018]
+    
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.78\textheight,keepaspectratio]{images/gan/motivation-2.png}
+        \caption*{\scriptsize [``Portrait of Edmond de Belamy,'' Obvious collective, sold at Christie's, 25 October 2018]}
+    \end{figure}
+\end{frame}% ---- sections/gan/complete/objectives ----
+\section{Objectives \& Learning Outcomes}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Objectives \& Learning Outcomes}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GANs: Objectives}
+    \begin{enumerate}
+        \setlength{\itemsep}{-0.1em}
+        \item \textbf{Understand the fundamental concepts and motivations behind GANs.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.75em}
+            \item Learn why GANs were introduced and what problems they aim to solve in generative modeling.
+        \end{enumerate}
+        \item \textbf{Explore the mathematical formulation and training process of GANs.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.75em}
+            \item Study the minimax objective and the roles of the generator and discriminator.
+            \item Analyze how GANs compare distributions via samples.
+        \end{enumerate}
+        \item \textbf{Examine objective functions and training challenges.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.75em}
+            \item Review standard and alternative objective functions.
+            \item Identify common problems in GAN training, such as mode collapse and instability.
+        \end{enumerate}
+        \item \textbf{Survey popular GAN variants and latent space concepts.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.75em}
+            \item Deep Convolutional GANs, Wasserstein GANs, Conditional GANs, Pix2Pix, CycleGANs, StyleGANs.
+            \item Understand the role and selection of latent spaces in GANs.
+        \end{enumerate}
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{enumerate}
+        \item Understand how GANs work at a high level.
+        \item Describe the roles of the Generator and Discriminator.
+        \item Explain how GANs are trained.
+        \item Recognize major variants of GANs.
+        \item Understand challenges and limitations of GANs.
+    \end{enumerate}
+\end{frame}% ---- sections/gan/complete/comparing_distributions ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Comparing Distributions via Samples}
+Given a finite set of samples from two distributions $S_1 = \{x \sim P\}$ and $S_2 = \{x \sim Q\}$, how can we tell if these samples are from the same distribution? (i.e., $P = Q$?)
+\begin{figure}
+    \centering
+    \includegraphics[height=0.46\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_two_dist.png}
+    \caption*{\scriptsize [Source: Ermon \& Grover, ``Deep Generative Models,'' Stanford CS236, Lecture 9]}
+\end{figure}
+
+\vspace{0.5em}
+{\footnotesize GANs aim to replicate data distributions, but we rarely have access to
+the true probability distribution function. Instead, we compare samples
+from the real data distribution with those generated by the model.}
+
+\framebreak
+
+\begin{itemize}
+    \item Let's consider a test statistic $T$ for this purpose.
+    \item Test statistic $T$ compares $S_1$ and $S_2$ e.g., difference in means, variances of the two sets of samples.
+    \item \textbf{Key observation}: Test statistic is likelihood-free since it does not involve the densities $P$ or $Q$ (only samples)
+\end{itemize}
+\end{frame}% ---- sections/gan/complete/definition ----
+\section{Definition and Core Components}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Definition and Core Components}
+\end{frame}
+
+\begin{frame}{Definition and Core Components}
+\begin{itemize}
+    \item Let $S_1 = \{x \sim p_{\text{data}}\}$ and $S_2 = \{x \sim p_\theta\}$.
+    \item \textbf{Idea}: Train the generative model to minimize a two-sample test objective between $S_1$ and $S_2$, i.e., the generator.
+    \item<2-> \textbf{Question}: How do we obtain a two-sample test objective?
+    \item<3-> \textbf{Another Idea}: Train another neural network to discriminate between the two samples, i.e., the discriminator.
+    \item<4-> And Voila! That's how we arrive at a GAN. The remaining step is to define the training method.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GANs: Definition and Core Components}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_1.png}
+    \caption*{A GAN model diagram\footnote{https://github.com/JamesAllingham/LaTeX-TikZ-Diagrams}}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item Generative Adversarial Networks were introduced by Ian Goodfellow et al. (2014).
+    \item The idea behind GANs is to train two networks jointly:
+    \begin{itemize}
+        \item A \textbf{discriminator (D)} to classify samples as “real” or “fake”.
+        \item A \textbf{generator (G)} to map a simple fixed distribution to samples that fool \textbf{D}.
+    \end{itemize}
+    \item The approach is \textbf{adversarial} since the two networks have opposing objectives.
+\end{itemize}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_2.png}
+    \caption*{The generator transforms a simple distribution into samples resembling real data. The discriminator distinguishes between real and fake samples. {\scriptsize [Source: F. Fleuret, ``Deep Learning'' (EE-559), 11.1 Generative Adversarial Networks]}}
+\end{figure}
+\end{frame}% ---- sections/gan/complete/training_gans ----
+\section{Training}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Training}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Training}
+\begin{itemize}
+    \item Both Discriminator and Generator are trained jointly in a min-max game.
+    \item Minimax objective function:
+    $$\min_{\theta_G} \max_{\theta_D} V(\theta_G,\theta_D) = \mathbb{E}_{x \sim p_{data}} \log(\underbrace{D_{\theta_D}(x)}_{\substack{\text{Discriminator}\\ \text{output for}\\ \text{real data }x}}) + \mathbb{E}_{z \sim p(z)} \log(1-\underbrace{D_{\theta_D}(G_{\theta_G}(z))}_{\substack{\text{Discriminator output}\\ \text{for generated fake}\\ \text{data } G(z)}})$$
+    \item Discriminator $\theta_D$ wants to maximise objective such that $D(x)$ is close to 1 (real) and $D(G(z))$ is close to 0 (fake).
+    \item Generator $\theta_G$ wants to minimise objective such that $D(G(z))$ is close to 1 (discriminator is fooled into thinking generated $G(z)$ is real).
+
+\end{itemize}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.85\textheight, width=\textwidth, keepaspectratio]{images/gan/pseudocode.png}
+    \caption*{[Goodfellow et al., 2014]}
+\end{figure}
+
+\framebreak
+\small
+\textbf{The Adversarial Process:}
+\begin{enumerate}
+    \item Discriminator is trained to distinguish real from fake.
+    \item Generator is trained to fool the discriminator.
+    \item Repeat: Alternate steps until convergence.
+\end{enumerate}
+
+\textbf{Training Tips:}
+\begin{itemize}
+    \item Use batch normalization.
+    \item Use logits with BCE-with-logits for numerical stability (WGAN critics use a linear, no-sigmoid output).
+    \item Use Leaky ReLU in discriminator.
+\end{itemize}
+
+\textbf{Practical Issues:}
+\begin{itemize}
+    \item Discriminator becomes too strong.
+    \item Gradient vanishing for generator.
+    \item Careful balance of training speeds is necessary.
+\end{itemize}
+    
+\end{frame}% ---- sections/gan/complete/objective_function ----
+\section{Objective function}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Objective function}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Understanding the Objective function}
+The goal of GANs is to find a \textbf{Nash equilibrium} between the generator and discriminator. 
+The generator tries to minimize the probability of the discriminator correctly classifying fake data.
+\begin{figure}
+    \centering
+    \includegraphics[height=0.6\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_cost_1.png}
+    \caption*{\scriptsize [Figure source: Mark Chang, ``Generative Adversarial Networks'' (slides)]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_cost_2.png}
+    \caption*{\scriptsize [Figure source: Mark Chang, ``Generative Adversarial Networks'' (slides)]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_cost_3.png}
+    \caption*{\scriptsize [Figure source: Mark Chang, ``Generative Adversarial Networks'' (slides)]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_cost_4.png}
+    \caption*{\scriptsize [Figure source: Mark Chang, ``Generative Adversarial Networks'' (slides)]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_cost_5.png}
+    \caption*{\scriptsize [Figure source: Mark Chang, ``Generative Adversarial Networks'' (slides)]}
+\end{figure}
+\end{frame}
+
+\begin{frame}{GANs - Interactive Demo}
+\centering
+\href{https://poloclub.github.io/ganlab/}{https://poloclub.github.io/ganlab/}
+    
+\end{frame}% ---- sections/gan/complete/gan_results ----
+\section{Results}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Results}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Results}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/result-goodfellow.png}
+    \caption*{Figure from Goodfellow et al 2014, showing GAN results on various datasets.}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_mnist.png}
+    \caption*{GAN generated samples for MNIST digits dataset}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_2.png}
+    \caption*{GAN generated samples for bedroom images. {\scriptsize [Radford, Metz \& Chintala, ICLR 2016, Fig.~3]}}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_3.png}
+    \caption*{GAN generated samples for anime character faces. {\scriptsize [Jin et al., ``Towards the Automatic Anime Characters Creation with GANs,'' 2017, Fig.~9]}}
+\end{figure}
+    
+\end{frame}% ---- sections/gan/complete/variants_of_gans ----
+\section{Variants}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Variants}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GAN Variants}
+\begin{itemize}
+    \item Since the introduction of GANs, extensive research has led to many variants.
+    \item A comprehensive list of GAN variants can be found \href{https://github.com/hindupuravinash/the-gan-zoo}{here}.
+\end{itemize} 
+    \framebreak
+    
+    We will discuss the following variants:
+    \begin{itemize}
+        \item \textbf{Deep Convolutional GAN (DCGAN):}
+        \begin{itemize}
+            \item Uses convolutional and transposed convolutional layers.
+            \item Employs batch normalization and ReLU/LeakyReLU activations.
+            \item Improves training stability and image quality.
+        \end{itemize}
+        \item \textbf{Wasserstein GAN (WGAN):} 
+        \begin{itemize}
+            \item Introduces Wasserstein distance as the objective.
+            \item Replaces sigmoid with linear output.
+            \item Uses weight clipping or gradient penalty.
+            \item \textbf{Variants:}
+            \begin{itemize}
+                \item \textbf{WGAN-GP:} Uses gradient penalty instead of weight clipping for better stability.
+            \end{itemize}
+        \end{itemize}
+
+\framebreak
+
+        \item \textbf{Conditional GAN (cGAN):}
+        \begin{itemize}
+            \item Conditions both the generator and discriminator on additional information (e.g., class labels).
+            \item Useful for targeted generation.
+        \end{itemize}
+        \item \textbf{Pix2Pix:}
+        \begin{itemize}
+            \item cGAN framework for supervised, paired image-to-image translation.
+            \item U-Net generator with a PatchGAN discriminator.
+        \end{itemize}
+        \item \textbf{CycleGAN:}
+        \begin{itemize}
+            \item Enables unpaired image-to-image translation.
+            \item Uses cycle consistency loss to ensure invertibility.
+        \end{itemize}
+        \item \textbf{StyleGAN:} 
+        \begin{itemize}
+            \item Developed by NVIDIA for high-fidelity face generation.
+            \item Introduces style vectors at each generator layer.
+            \item Allows fine-grained control over image features.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% ---- sections/gan/complete/variants/deep_convolutional_gans ----
+\subsection{Deep Convolutional GAN (DCGAN)}
+\begin{frame}{}
+    \LARGE GAN Variant: \\[1.5ex] \textbf{Deep Convolutional GAN (DCGAN)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{DCGAN}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,keepaspectratio]{images/gan/dcgan-paper.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,keepaspectratio]{images/gan/dcgan-architecture.png}
+        \small [Radford et al 2016]
+    \end{figure}
+
+    \framebreak
+
+    \textbf{Architecture Design Principles:}
+    \begin{itemize}
+        \item Utilizes convolutional and transposed convolutional layers instead of fully connected layers.
+        \item Key architectural guidelines:
+            \begin{itemize}
+                \item Standard supervised CNNs are not directly usable for GANs.
+                \item Remove max-pooling and mean-pooling layers.
+                \item Generator upsamples using transposed convolutions.
+                \item Discriminator downsamples with strided convolutions (no pooling layers).
+                \item Non-linearity: ReLU for generator (except output), LeakyReLU (slope 0.2) for discriminator.
+                \item Output non-linearity: \texttt{tanh} for generator, \texttt{sigmoid} for discriminator.
+                \item Batch normalization is used to prevent mode collapse, but not applied at the output of G or input of D.
+            \end{itemize}
+        \item \textbf{Optimization}: Adam optimizer with learning rate $2 \times 10^{-4}$, momentum $0.5$, batch size $128$.
+        \item Achieves stable training and generates high-quality images.
+    \end{itemize}
+\end{frame}
+    
+\begin{frame}[allowframebreaks]{DCGAN: Results}
+    Good samples on datasets with 3M images (Faces, Bedrooms) for the first time
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\textwidth,keepaspectratio]{images/gan/dcgan-result-1.png}
+    \end{figure}
+    {\footnotesize Reference: Radford, Metz, and Chintala, ``Unsupervised Representation Learning with Deep Convolutional Generative Adversarial Networks,'' ICLR 2016}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight,keepaspectratio]{images/gan/dcgan-result-2.png}
+        \caption*{[Radford et al 2016]} 
+    \end{figure}
+
+    \framebreak
+
+    Smooth interpolations in high dimensions
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight,keepaspectratio]{images/gan/dcgan-result-3.png}
+        \caption*{[Radford et al 2016]}
+    \end{figure}
+
+    \framebreak
+
+    Imagenet samples (32x32)
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight,keepaspectratio]{images/gan/dcgan-result-4.png}
+        \caption*{[Radford et al 2016]}
+    \end{figure}
+
+    \framebreak
+
+    Vector Arithmetic
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight,keepaspectratio]{images/gan/dcgan-result-5.png}
+        \caption*{[Radford et al 2016]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight,keepaspectratio]{images/gan/dcgan-result-6.png}
+        \caption*{[Radford et al 2016]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight,keepaspectratio]{images/gan/dcgan-result-7.png}
+        \caption*{[Radford et al 2016]}
+    \end{figure}
+
+    \framebreak
+
+    Representation Learning 
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,keepaspectratio]{images/gan/dcgan-result-table.png}
+        \caption*{[Radford et al 2016]}
+    \end{figure}
+\end{frame}% ---- sections/gan/complete/variants/wasserstein_gans ----
+\subsection{Wasserstein GANs (WGANs)}
+\begin{frame}{}
+    \LARGE GAN Variant: \\[1.5ex] \textbf{Wasserstein GANs (WGANs)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Wasserstein GAN}
+\begin{itemize}
+    \item Wasserstein GAN uses the Wasserstein distance instead of the cross-entropy loss.
+    \item The Wasserstein distance has a smoother gradient everywhere.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.6\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan_1.png}
+    \caption*{\scriptsize [Arjovsky, Chintala \& Bottou, ``Wasserstein GAN,'' 2017, Fig.~2]}
+\end{figure}
+    
+\end{frame}
+
+\begin{frame}{Wasserstein Distance}
+\begin{itemize}
+    \item Intuitively, it is the shovels of earth moved to make two distributions look alike.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.6\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan_2.png}
+    \caption*{Step by Step plan of moving dirt between piles $P$ and $Q$ to make them match. {\scriptsize [Source: L. Weng, ``From GAN to WGAN,'' Fig.~7, \url{https://lilianweng.github.io/posts/2017-08-20-gan/}]}}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{WGAN}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.82\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan_3.png}
+    \caption*{\scriptsize [Source: J. Hui, ``GAN: Wasserstein GAN and WGAN-GP,'' Medium, 2018]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan_4.png}
+    \caption*{\scriptsize [Panels from Arjovsky, Chintala \& Bottou, ``Wasserstein GAN,'' 2017, Figs.~3, 4 and 8]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan_5.png}
+    \caption*{WGAN generation results on bedroom images. {\scriptsize [Gulrajani et al 2017, Fig.~4]}}
+\end{figure}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{WGAN-GP: Gradient Penalty for Lipschitzness}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_84_1_img.png}
+    \caption*{[Gulrajani et al 2017]}
+\end{figure}
+
+\framebreak
+\begin{columns}
+    \column{0.55\textwidth}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_85_3_img.png}
+    \end{figure}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.08\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_85_4_img.png}
+    \end{figure}
+    \column{0.45\textwidth}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.38\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_85_2_img.png}
+    \end{figure}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.38\textheight, width=\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_85_1_img.png}
+    \end{figure}
+\end{columns}
+{\scriptsize [Gulrajani et al 2017, Fig.~1 and Algorithm~1]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{WGAN-GP: Pseudocode}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=1\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_86_1_img.png}
+        \caption*{[Gulrajani et al 2017]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{WGAN-GP: BatchNorm}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=1\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_87_1_img.png}
+        \caption*{[Gulrajani et al 2017]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{WGAN-GP: Robustness to architectures}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight, width=.8\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_88_1_img.png}
+    \end{figure}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight, width=.8\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_88_2_img.png}
+        \caption*{[Gulrajani et al 2017]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight, width=.8\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_89_1_img.png}
+        \caption*{[Gulrajani et al 2017]}
+    \end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{WGAN-GP: High quality samples}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=1\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_90_1_img.png}
+        \caption*{[Gulrajani et al 2017]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=1\textwidth, keepaspectratio]{images/gan/wgan-gp/slide_91_1_img.png}
+        \caption*{[Gulrajani et al 2017]}
+    \end{figure}
+\end{frame}% ---- sections/gan/complete/variants/conditional_gans ----
+\subsection{Conditional GANs}
+\begin{frame}{}
+    \LARGE GAN Variant: \\[1.5ex] \textbf{Conditional GANs}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Conditional GAN}
+\begin{itemize}
+    \item In addition to random noise, a condition is added to the generator input. 
+    \item The discriminator also receives this condition.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/cond_gan_1.png}
+    \caption*{\scriptsize [Source: Busayor, ``The Story of DCGANs, WGAN and CGANs,'' Analytics Vidhya, 2021]}
+\end{figure}
+
+\framebreak
+\begin{itemize}
+    \item Discriminator Loss:
+    \begin{align*}
+    \mathcal{L}^{(D)} \left( \theta^{(G)}, \theta^{(D)} \right) =\ &
+    - \mathbb{E}_{(x,y) \sim p_{data}} \left[ \log D(x|y) \right] \\
+    & - \mathbb{E}_{z \sim p_z(z),\ y \sim p_{data}(y)} \left[ \log(1 - D(G(z|y)\,|\,y)) \right]
+    \end{align*}
+    \item Generator Loss:
+    $$
+    \mathcal{L}^{(G)} \left( \theta^{(G)}, \theta^{(D)} \right) = - \mathbb{E}_{z \sim p_z(z),\ y \sim p_{data}(y)} \left[ \log D(G(z|y)\,|\,y) \right]
+    $$
+\end{itemize}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/gan/cond_gan_2.png}
+    \caption*{A conditional GAN architecture for the MNIST digits dataset. {\scriptsize [Source: Busayor, ``The Story of DCGANs, WGAN and CGANs,'' Analytics Vidhya, 2021]}}
+\end{figure}
+
+\end{frame}
+
+% ---- sections/gan/complete/variants/pix2pix ----
+\subsection{Pix2Pix GANs}
+\begin{frame}{}
+    \LARGE GAN Variant: \\[1.5ex] \textbf{Pix2Pix GANs}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pix2Pix GANs}
+    \textbf{Motivation:}
+
+    \begin{itemize}
+        \item Many computer vision tasks require translating one type of image to another:
+        \begin{itemize}
+            \item Sketch $\rightarrow$ Photo
+            \item Day $\rightarrow$ Night
+            \item Black \& white $\rightarrow$ Color
+            \item Aerial photo $\rightarrow$ Map
+        \end{itemize}
+        \item Traditional methods rely on paired datasets (input-output examples), manual labeling, or hand-crafted heuristics.
+        \item Generative Adversarial Networks (GANs) have shown great success in generating realistic images.
+        \item Conditional GANs (cGANs) extend GANs to perform image-to-image translation by conditioning on input images.
+    \end{itemize}
+\framebreak
+    \textbf{What is Pix2Pix?}
+
+    \begin{itemize}
+        \item Pix2Pix is a Conditional GAN (cGAN) framework for supervised image-to-image translation.
+        \item Introduced in the paper: \textit{Image-to-Image Translation with Conditional Adversarial Networks} by Isola et al., 2017.
+    \end{itemize}
+\framebreak
+    \textbf{Architecture:}
+    \begin{itemize}
+        \item \textbf{Generator (G):} U-Net (encoder-decoder with skip connections) that transforms the input image (e.g., sketch) into the target image (e.g., photo).
+        \item \textbf{Discriminator (D):} PatchGAN classifier that determines whether a patch of the image is real or fake, enforcing local realism.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/publication/383558465/figure/fig3/AS:11431281274620774@1725036289021/Schema-of-Pix2Pix-GAN-architecture.jpg}{images/gan/pix2pix-architecture.png}{width=1\textwidth,height=0.55\textheight,keepaspectratio}
+        % \caption*{Pix2Pix GAN architecture. The generator transforms an input image to a target image, while the discriminator evaluates the realism of the generated output.}
+        \caption*{\scriptsize [Source: \url{https://www.researchgate.net/publication/383558465}]}
+    \end{figure}
+
+    \textbf{How It Works:}
+    \begin{itemize}
+        \item The generator learns to map an input image to a target image.
+        \item The discriminator distinguishes between:
+        \begin{itemize}
+            \item Real pairs: (input, real output)
+            \item Fake pairs: (input, generated output)
+        \end{itemize}
+        \item \textbf{Loss Function:}
+        \begin{itemize}
+            \item \textbf{Adversarial Loss:} Encourages the output to look realistic.
+            \item \textbf{L1 Loss:} Encourages the output to be close to the target image (pixel-wise similarity).
+        \end{itemize}
+        \item \textbf{Total Loss:} Adversarial Loss $+$ $\lambda$ $\times$ L1 Loss \\
+        ($\lambda$ is a weight to balance realism and similarity)
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/publication/370213457/figure/fig3/AS:11431281153057998@1682322888544/a-Schematic-of-the-pix2pix-GAN-architecture-for-reconstructing-image-from-noisy-power.png}{images/gan/pix2pix-result-0.png}{width=1\textwidth,height=0.78\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: \url{https://www.researchgate.net/publication/370213457}]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pix2Pix GANs: Results}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://phillipi.github.io/pix2pix/images/edges2cats.jpg}{images/gan/pix2pix-result-1.png}{width=1\textwidth,height=0.9\textheight,keepaspectratio,trim={0 {.5\textheight} 0 0},clip}
+        \caption*{\scriptsize [Isola, Zhu, Zhou \& Efros, pix2pix project page, \url{https://phillipi.github.io/pix2pix/}]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.tensorflow.org/images/gan/pix2pix_1.png}{images/gan/pix2pix-result-2.png}{width=1\textwidth,height=0.9\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: TensorFlow pix2pix tutorial, \url{https://www.tensorflow.org/tutorials/generative/pix2pix}]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://machinelearningmastery.com/wp-content/uploads/2019/05/Pix2Pix-GAN-Translation-of-Semantic-Images-to-Photographs-of-a-Cityscape.png}{images/gan/pix2pix-result-3.png}{width=1\textwidth,height=0.78\textheight,keepaspectratio}
+        \caption*{\scriptsize [Source: J. Brownlee, MachineLearningMastery.com, \url{https://machinelearningmastery.com}]}
+    \end{figure}
+\end{frame}% ---- sections/gan/complete/variants/cyclegans ----
+\subsection{Cycle GANs}
+\begin{frame}{}
+    \LARGE GAN Variant: \\[1.5ex] \textbf{Cycle GANs}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Cycle GANs}
+
+\begin{itemize}
+    \item Unpaired Image-to-Image Translation using Cycle-Consistent Adversarial Networks, Zhu, Park, Isola, Efros, ICCV 2017
+    
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/gan/cycle_gan_1.png}
+\end{figure}
+\framebreak
+\textbf{Cycle Consistency}
+
+\begin{itemize}
+    \item \textbf{Cycle Consistency Loss:} Ensures that translating an image to the target domain and back yields the original image.
+    \item For $x \in X$: $x \rightarrow G(x) = \hat{y} \rightarrow F(\hat{y}) \approx x$
+    \item \textbf{Mathematically:}
+    \[
+        \mathcal{L}_{cyc}(G, F) = \mathbb{E}_{x \sim p_{data}(x)} \left[ \| F(G(x)) - x \|_1 \right] + \mathbb{E}_{y \sim p_{data}(y)} \left[ \| G(F(y)) - y \|_1 \right]
+    \]
+\end{itemize}
+
+\framebreak
+\textbf{Total Loss}
+
+\begin{itemize}
+    \item \textbf{Adversarial Loss:} Makes generated images indistinguishable from real images.
+    \item \textbf{Cycle Consistency Loss:} Enforces reversibility of translation.
+    \item \textbf{(Optional) Identity Loss:} Preserves color or structure.
+    \item \textbf{Total Loss:}
+    \[
+        \mathcal{L}_{total} = \mathcal{L}_{GAN}(G, D_Y, X, Y) + \mathcal{L}_{GAN}(F, D_X, Y, X) + \lambda \mathcal{L}_{cyc}(G, F) + \gamma \mathcal{L}_{identity}
+    \]
+\end{itemize}
+\framebreak
+$$C_{horse \rightarrow zebra} = horse \rightarrow G_{horse \rightarrow zebra} \rightarrow \hat{zebra} \rightarrow [D_{zebra}, G_{zebra \rightarrow horse}] \rightarrow \hat{horse}$$
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/gan/cycle_gan_2.png}
+    \caption*{\scriptsize [Source: J. Brownlee, ``How to Develop a CycleGAN for Image-to-Image Translation with Keras,'' MachineLearningMastery.com]}
+\end{figure}
+
+\framebreak
+$$C_{zebra \rightarrow horse} = zebra \rightarrow G_{zebra \rightarrow horse} \rightarrow \hat{horse} \rightarrow [D_{horse}, G_{horse \rightarrow zebra}] \rightarrow \hat{zebra}$$
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/gan/cycle_gan_3.png}
+    \caption*{\scriptsize [Source: J. Brownlee, ``How to Develop a CycleGAN for Image-to-Image Translation with Keras,'' MachineLearningMastery.com]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/cycle_gan_4.png}
+    \caption*{\scriptsize [Source: J. Brownlee, ``How to Develop a CycleGAN for Image-to-Image Translation with Keras,'' MachineLearningMastery.com]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/cycle_gan_5.png}
+    \caption*{\scriptsize [Source: J. Brownlee, ``How to Develop a CycleGAN for Image-to-Image Translation with Keras,'' MachineLearningMastery.com]}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/gan/cycle_gan_6.png}
+    \caption*{Image to Image translation with Cycle GANs. {\scriptsize [Zhu, Park, Isola \& Efros, ICCV 2017, Fig.~1]}}
+\end{figure}
+\end{frame}% ---- sections/gan/complete/variants/stylegans ----
+\subsection{Style GANs}
+\begin{frame}{}
+    \LARGE GAN Variant: \\[1.5ex] \textbf{Style GANs}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Style GANs}
+\begin{itemize}
+    \item Goal: Better disentanglement of features in latent space (\textbf{W} space)
+\end{itemize}
+    \begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/gan/stylegan_2.png}
+\end{figure}
+
+\footnotetext{\url{https://www.cs.unc.edu/~ronisen/teaching/fall_2022/pdf_lectures/lecture6_gan2.pdf}}
+\end{frame}
+\begin{frame}[allowframebreaks]{Style GANs}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/gan/stylegan_1.png}
+\end{figure}
+\footnotetext{https://arxiv.org/pdf/1812.04948}
+\end{frame}
+\begin{frame}[allowframebreaks]{Style GANs}
+
+\begin{itemize}
+    \item \textbf{A} = learned affine transformation block for AdaIN (predicts y)
+    \item \textbf{Ada}ptive \textbf{I}nstance \textbf{N}ormalization (very effective in controlling styles)
+    $$\text{AdaIN}(x_i,y) = y_{s,i}\frac{x_i - \mu(x_i)}{\sigma(x_i)} + y_{b,i}$$
+    \item \textbf{B} = learned per-channel scaling factor for noise input.
+
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Which Latent space to choose for embedding and editing?}
+\begin{itemize}
+    \item \textbf{Z} : 512 dimensional latent space (not good)
+    \item \textbf{W} : 512 dimensional latent space (better but not perfect)
+    \item \textbf{W+} : 18x512 dimensional latent space (a different 512-d $w$ vector for each of the 18 generator layer inputs)
+    \item \textbf{W} is better for editing.
+    \item \textbf{W+} is better for reconstruction or embedding of real images.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Style GANs - Results}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/gan/stylegan_3.png}
+\end{figure}
+\footnotetext{https://arxiv.org/pdf/1812.04948}
+\end{frame}% ---- sections/gan/complete/latent_space_interpolation ----
+\section{Latent space Interpolation}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Latent space Interpolation}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Latent space Interpolation}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_latent.png}
+    \caption*{Latent space interpolation with GANs}
+\end{figure}
+\framebreak
+\centering
+Latent space interpolation with StyleGAN\\
+\centering
+(Demo by Xander Steenbrugge)\\
+
+\vspace{\baselineskip}
+
+\centering
+\href{https://colab.research.google.com/drive/1mH70YxGNlnEaSOn0J8Lsgkl-QOvsIb3M}{https://colab.research.google.com/drive/1mH70YxGNlnEaSOn0J8Lsgkl-QOvsIb3M}
+\end{frame}% ---- sections/gan/complete/gan_more_results ----
+\section{More Results}
+\begin{frame}{}
+    \LARGE GANs: \textbf{More Results}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Some more GAN results}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_4.png}
+    \caption*{Image Inpainting. https://www.nvidia.com/en-us/research/ai-demos/}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_5.png}
+    \caption*{Text to Image Synthesis with GANs. {\scriptsize [Reed et al., ``Generative Adversarial Text to Image Synthesis,'' ICML 2016, Fig.~1]}}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_6.png}
+    \caption*{Living Portraits with GANs. {\scriptsize [Zakharov et al., ``Few-Shot Adversarial Learning of Realistic Neural Talking Head Models,'' ICCV 2019]}}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_results_7.png}
+    \caption*{Image to Image translation in multiple domains with StarGAN (Choi et al., CVPR 2018)}
+\end{figure}
+\end{frame}% ---- sections/gan/complete/problems_with_gans ----
+\section{Problems}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Problems}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Problems with GANs}
+\textbf{\large Vanishing Gradients }
+    \begin{itemize}
+        \item When the discriminator is perfect, we are guaranteed with $D(x) = 1$ for all real samples $x$ and $D(x) = 0$ for all generated samples.
+        \item The loss function drops to zero, resulting in no gradient for updates.
+        \item \textbf{Solution}: Perform gradient ascent on the generator, i.e., use a different objective:
+        $$\max_{\theta_G} \mathbb{E}_{z \sim p(z)} \log(D_{\theta_D}(G_{\theta_G}(z)))$$
+    \end{itemize}
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_generator_gradient.png}
+    \caption*{Vanishing gradient in GANs (Image source: \href{https://arxiv.org/pdf/1701.04862.pdf}{Arjovsky and Bottou, 2017})}
+\end{figure}
+
+\framebreak
+
+\textbf{\large Difficulty in achieving Nash equilibrium}
+    \begin{itemize}
+        \item GANs involve training two models simultaneously to reach a Nash equilibrium in a two-player non-cooperative game. However, since each model updates its cost independently, convergence is not guaranteed.
+        \item For practical tips on training GANs, see ``How to Train a GAN? Tips and tricks to make GANs work'' by Soumith Chintala: \href{https://github.com/soumith/ganhacks}{https://github.com/soumith/ganhacks}
+    \end{itemize}
+
+\framebreak
+\textbf{\large Mode collapse}
+    \begin{itemize}
+        \item The generator aims to fool the discriminator $D$ into classifying its outputs as real. If the generator $G$ finds a single output that consistently fools $D$, it may repeatedly produce that output, leading to mode collapse.
+        \item Solutions to mode collapse are mostly empirical, including alternative architectures, modified GAN losses, and additional regularization terms.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.4\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_mode_collapse_1.png}
+        \caption*{\scriptsize [Source: \url{https://www.cnblogs.com/recoverableTi/p/13452479.html}]}
+    \end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/gan/gan_mode_collapse_2.png}
+    \caption*{GAN mode collapse on MNIST digits dataset. {\scriptsize [Metz et al., ``Unrolled Generative Adversarial Networks,'' ICLR 2017, Fig.~3]}}
+\end{figure}
+    
+\end{frame}% ---- sections/gan/complete/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE GANs: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Summary}
+\begin{itemize}
+    \item Instead of explicitly learning the data probability distribution, learn it implicitly.
+    \item Train two networks jointly. Generator generates fake samples and aims to fool discriminator. Discriminator aims to discriminate between real and fake samples.
+    \item GANs are notoriously difficult to train. Lots of tips and tricks available.
+    \item Huge amount of research done on GANs and plenty of variations with interesting results.
+\end{itemize}
+\end{frame}
+
+% ---- sections/gan/complete/limitations ----
+\section{Limitations}
+
+\begin{frame}{}
+    \LARGE GANs: \textbf{Limitations}
+\end{frame}
+
+\begin{frame}{Limitations}
+    \begin{itemize}
+        \item Hard to train
+        \item Sensitive to hyperparameters
+        \item No clear evaluation metric
+        \item Mode collapse is common
+        \item Often unpredictable behavior
+    \end{itemize}
+\end{frame}% ---- sections/gan/complete/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE GANs: \textbf{References}
+\end{frame}
+
+\begin{frame}{References}
+
+Reference Slides
+\begin{itemize}
+    \item Fei-Fei Li et al., ``Generative Models,'' Stanford CS231n
+    \item Francois Fleuret, ``Deep Learning,'' EE559
+    \item Murtaza Taj, ``Deep Learning,'' CS437
+    \item Stefano Ermon and Aditya Grover, ``Deep Generative Models,'' Stanford CS236
+    \item Mark Chang, ``Generative Adversarial Networks'' (slides)
+    \item Lilian Weng, ``From GAN to WGAN'' (\href{https://lilianweng.github.io/posts/2017-08-20-gan/}{lilianweng.github.io})
+    \item Jonathan Hui, ``GAN: Wasserstein GAN and WGAN-GP,'' Medium, 2018 (\href{https://jonathan-hui.medium.com/gan-wasserstein-gan-wgan-gp-6a1a2aa1b490}{jonathan-hui.medium.com})
+    \item Jason Brownlee, ``How to Develop a CycleGAN for Image-to-Image Translation with Keras'' (\href{https://machinelearningmastery.com/cyclegan-tutorial-with-keras/}{machinelearningmastery.com})
+    \item Busayor, ``The Story of DCGANs, WGAN and CGANs,'' Analytics Vidhya, 2021 (\href{https://medium.com/analytics-vidhya/the-story-of-dcgans-wgan-and-cgans-c0182ad014bd}{medium.com})
+\end{itemize}
+    
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References (Papers)}
+
+\begin{itemize}
+    \item Goodfellow et al., ``Generative Adversarial Networks,'' 2014. \href{https://arxiv.org/abs/1406.2661}{arXiv:1406.2661}
+    \item Mirza and Osindero, ``Conditional Generative Adversarial Nets,'' 2014. \href{https://arxiv.org/abs/1411.1784}{arXiv:1411.1784}
+    \item Radford, Metz, and Chintala, ``Unsupervised Representation Learning with Deep Convolutional Generative Adversarial Networks,'' ICLR 2016. \href{https://arxiv.org/abs/1511.06434}{arXiv:1511.06434}
+    \item Arjovsky et al., ``Wasserstein GAN,'' 2017. \href{https://arxiv.org/abs/1701.07875}{arXiv:1701.07875}
+    \item Gulrajani et al., ``Improved Training of Wasserstein GANs,'' NIPS 2017. \href{https://arxiv.org/abs/1704.00028}{arXiv:1704.00028}
+    \item Isola et al., ``Image-to-Image Translation with Conditional Adversarial Networks,'' CVPR 2017. \href{https://arxiv.org/abs/1611.07004}{arXiv:1611.07004}
+    \item Zhu et al., ``Unpaired Image-to-Image Translation using Cycle-Consistent Adversarial Networks,'' 2017. \href{https://arxiv.org/abs/1703.10593}{arXiv:1703.10593}
+    \item Reed et al., ``Generative Adversarial Text to Image Synthesis,'' ICML 2016. \href{https://arxiv.org/abs/1605.05396}{arXiv:1605.05396}
+    \item Metz, Poole, Pfau, and Sohl-Dickstein, ``Unrolled Generative Adversarial Networks,'' ICLR 2017. \href{https://arxiv.org/abs/1611.02163}{arXiv:1611.02163}
+    \item Jin et al., ``Towards the Automatic Anime Characters Creation with Generative Adversarial Networks,'' 2017. \href{https://arxiv.org/abs/1708.05509}{arXiv:1708.05509}
+    \item Karras et al., ``A Style-Based Generator Architecture for Generative Adversarial Networks,'' CVPR 2019. \href{https://arxiv.org/abs/1812.04948}{arXiv:1812.04948}
+    \item Zakharov et al., ``Few-Shot Adversarial Learning of Realistic Neural Talking Head Models,'' ICCV 2019. \href{https://arxiv.org/abs/1905.08233}{arXiv:1905.08233}
+    \item Creswell et al., ``Generative Adversarial Networks: An Overview,'' IEEE Signal Processing Magazine, 2018. \href{https://ieeexplore.ieee.org/document/8280743}{IEEE Xplore}
+\end{itemize}
+
+\end{frame}
+
+
+\end{document} 

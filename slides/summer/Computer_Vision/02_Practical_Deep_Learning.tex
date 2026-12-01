@@ -1,0 +1,1198 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/02_Practical_Deep_Learning.pdf
+% Flattened from LaTeX/Computer_Vision/02_Practical_Deep_Learning.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Practical Deep Learning]{Practical Deep Learning}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/dnn/introduction ----
+\begin{frame}{Table of Contents}
+\begin{itemize}
+    \item PyTorch CNN Implementation
+    \item Data Handling
+    \item Data Augmentation
+    \item Transfer Learning
+    \item Ensembling
+    \item Dropout
+    \item Batch Normalization
+    \item Reproducibility
+    \item Full Training Workflow
+    \item Evaluation Metrics
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Learning Outcomes}
+\begin{itemize}
+    \item Build and train a convolutional network in PyTorch
+    \item Implement efficient data handling techniques using PyTorch's Dataset and DataLoader classes
+    \item Apply appropriate data augmentation strategies based on error analysis
+    \item Utilize transfer learning effectively for different scenarios and dataset sizes
+    \item Understand ensemble methods to improve model performance
+    \item Apply regularization techniques like Dropout and Batch Normalization
+    \item Make a training run reproducible: seed every generator, control determinism, and checkpoint enough state to resume
+    \item Design a complete deep learning training workflow from initial setup to inference
+    \item Choose and interpret evaluation metrics that suit the task and the class balance
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Practical Deep Learning}
+\begin{itemize}
+    \item Practical Implementation of Deep Learning algorithms is just as much an art as it is a science.
+    \item The main takeaway is not to start from scratch but rather to build on top of previous knowledge.
+    \item Today, we will look at some important tools used in the practical implementation of Deep Learning algorithms.
+\end{itemize}
+\end{frame} % ---- sections/cnn/complete/pytorch_implementation ----
+\section{Implementing CNNs in PyTorch}
+\begin{frame}{}
+    \LARGE CNN: \textbf{Implementing CNNs in PyTorch}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{PyTorch Implementation of CNNs}
+    \ttfamily\footnotesize{
+    import torch \\
+    import torch.nn as nn \\
+    import torch.nn.functional as F \\
+
+    class SimpleCNN(nn.Module): \\
+    \hspace{1em}    def \_\_init\_\_(self): \\
+    \hspace{2em}         super(SimpleCNN, self).\_\_init\_\_() \\
+    \hspace{2em}        self.conv1 = nn.Conv2d(3, 32, kernel\_size=3, padding=1) \\
+    \hspace{2em}        self.pool = nn.MaxPool2d(2, 2) \\
+    \hspace{2em}        self.conv2 = nn.Conv2d(32, 64, kernel\_size=3, padding=1) \\
+    \hspace{2em}        self.fc1 = nn.Linear(64 * 8 * 8, 128)  \# assumes 32x32 input (e.g. CIFAR-10) \\
+    \hspace{2em}        self.fc2 = nn.Linear(128, 10)  \# assuming 10 classes \\
+
+    \hspace{1em}    def forward(self, x): \\
+    \hspace{2em}        x = self.pool(F.relu(self.conv1(x))) \\
+    \hspace{2em}        x = self.pool(F.relu(self.conv2(x))) \\
+    \hspace{2em}        x = x.view(-1, 64 * 8 * 8) \\
+    \hspace{2em}        x = F.relu(self.fc1(x)) \\
+    \hspace{2em}        x = self.fc2(x) \\
+    \hspace{2em}        return x
+    }
+
+\framebreak
+    \ttfamily\footnotesize{
+    import torch.optim as optim \\
+
+    model = SimpleCNN() \\
+    criterion = nn.CrossEntropyLoss() \\
+    optimizer = optim.Adam(model.parameters(), lr=0.001) \\
+
+    \# Training loop \\
+    for epoch in range(10): \\
+    \hspace{1em}    for images, labels in dataloader: \\
+    \hspace{2em}        optimizer.zero\_grad() \\
+    \hspace{2em}        outputs = model(images) \\
+    \hspace{2em}        loss = criterion(outputs, labels) \\
+    \hspace{2em}        loss.backward() \\
+    \hspace{2em}        optimizer.step()
+    }
+\end{frame}% ---- sections/dnn/data_handling ----
+\begin{frame}[allowframebreaks]{DataLoaders}
+\begin{itemize}
+    \item As we have previously established, Deep Learning has been made possible by large amounts of data and computational resources.
+    \item An important aspect to keep in mind is the data handling:
+    \begin{itemize}
+        \item How do we handle large amounts of data?
+        \item How do we read different components of data (from possibly different parts of our hard drive) and provide it to our training algorithms?
+        \item How do we feed this data to SGD algorithms in a streamlined manner?
+    \end{itemize}
+
+    \item PyTorch provides Dataset and DataLoaders to handle data in an efficient manner.
+    \item We will subclass \texttt{Dataset} to describe our own data, then hand it to a \texttt{DataLoader} for batching and shuffling.
+\end{itemize}
+
+\framebreak
+
+\begin{itemize}
+    \item Datasets in PyTorch: The \texttt{torch.utils.data.Dataset} class is an abstract base class used to define and manage datasets for training and evaluation.
+    \item Custom Dataset Creation: You can create a custom dataset by subclassing \texttt{Dataset} and implementing 
+    \begin{itemize}
+        \item  \texttt{\_\_len\_\_()} (returns dataset size) and 
+        \item \texttt{\_\_getitem\_\_()} (fetches a single data sample).
+    \end{itemize}
+    
+    \item DataLoaders for Batching: \texttt{torch.utils.data.DataLoader} is used to load data in mini-batches, shuffle data, and utilize multiprocessing for efficiency.
+    \item Built-in Datasets: PyTorch provides datasets in \texttt{torchvision.datasets}, making it easy to load common datasets like MNIST and CIFAR-10.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=1.0\textheight,keepaspectratio]{images/dataloaders.png}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{A Custom Dataset and DataLoader}
+    \ttfamily\footnotesize{
+    from torch.utils.data import Dataset, DataLoader \\
+    from torchvision import transforms \\
+    from PIL import Image \\
+
+    class ImageDataset(Dataset): \\
+    \hspace{1em}    def \_\_init\_\_(self, paths, labels, transform=None): \\
+    \hspace{2em}        self.paths = paths \\
+    \hspace{2em}        self.labels = labels \\
+    \hspace{2em}        self.transform = transform \\
+
+    \hspace{1em}    def \_\_len\_\_(self):  \# how many samples the dataset holds \\
+    \hspace{2em}        return len(self.paths) \\
+
+    \hspace{1em}    def \_\_getitem\_\_(self, idx):  \# fetch one sample \\
+    \hspace{2em}        image = Image.open(self.paths[idx]).convert("RGB") \\
+    \hspace{2em}        if self.transform: \\
+    \hspace{3em}            image = self.transform(image) \\
+    \hspace{2em}        return image, self.labels[idx]
+    }
+
+\framebreak
+    \ttfamily\footnotesize{
+    to\_tensor = transforms.Compose([transforms.ToTensor()]) \\
+    train\_set = ImageDataset(paths, labels, transform=to\_tensor) \\
+
+    train\_loader = DataLoader(train\_set, batch\_size=64, shuffle=True, \\
+    \hspace{9em}          num\_workers=4)
+    }
+\vspace{1em}
+\begin{itemize}
+    \item Only \texttt{\_\_len\_\_()} and \texttt{\_\_getitem\_\_()} are ours to write; \texttt{\_\_getitem\_\_()} reads one sample from disk, so nothing beyond the current batch is held in memory.
+    \item The DataLoader does the rest: it groups samples into batches, reshuffles them each epoch, and reads ahead in \texttt{num\_workers} background processes so the GPU is not left waiting.
+\end{itemize}
+\end{frame}% ---- sections/dnn/data_augmentation ----
+\begin{frame}[allowframebreaks]{Data Augmentation}
+\begin{itemize}
+    \item Data is the fundamental building block of any machine learning algorithm
+    \item In several applications we don't have access to unlimited data
+    \item So we use Data Augmentation techniques to improve the performance of our models
+    \item Note: It is better to spend time on data rather than fine-scale architecture search in deep learning
+\end{itemize}
+\framebreak
+\begin{itemize}
+    \item Create virtual training samples
+    \begin{itemize}
+        \item Horizontal flip
+        \item Random crop
+        \item Color casting
+        \item Geometric distortion
+        \item Translation
+        \item Rotation
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Data Augmentation}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.78\textheight,keepaspectratio]{images/data_augmentation.png}
+    \end{figure}
+\footnotetext{Figure: Pranjal Ostwal, \href{https://pranjal-ostwal.medium.com/data-augmentation-for-computer-vision-b88b818b6010}{``Data Augmentation for Computer Vision''} (Medium)}
+\end{frame}
+
+\begin{frame}{Data Augmentation}
+\begin{figure}
+    \centering
+    \includegraphics[width=.8\textwidth,height=.8\textheight,keepaspectratio]{images/augmentation_new.jpg}
+    \end{figure}
+\footnotetext{Figure: albumentations transform demo (\url{https://github.com/albumentations-team/albumentations}; now archived, successor: AlbumentationsX). Library: Buslaev et al., ``Albumentations: Fast and Flexible Image Augmentations'', \emph{Information} 11(2):125, 2020.}
+\end{frame}
+
+\begin{frame}{Data Augmentation (cont.)}
+\begin{itemize}
+    \item But, there are many types of augmentations. How do we choose the right ones for our task?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Data Augmentation (cont.)}
+\begin{itemize}
+    \item But, there are many types of augmentations. How do we choose the right ones for our task?
+    \item \textbf{Answer: Error Analysis} – Identify model weaknesses and apply augmentations that address those issues.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Error Analysis for Data Augmentation}
+\begin{itemize}
+    \item \textbf{Steps:}
+    \begin{enumerate}
+        \item Train a baseline model.
+        \item Make predictions on validation data.
+        \item Inspect the worst predictions to identify model weaknesses.
+        \item Apply relevant augmentations to address these issues.
+    \end{enumerate}
+    \item \textbf{Examples:}
+    \begin{itemize}
+        \item \textbf{Failure with small objects} → Use \textit{Scale Augmentation}.
+        \item \textbf{Failure with different colors/environments} → Use \textit{Color Augmentations}.
+        \item \textbf{Failure with rotated images} → Use \textit{Rotation Augmentations}.
+        \item \textbf{Failure with blurry images} → Use \textit{Blur Augmentations} (e.g., GaussianBlur, MotionBlur).
+        \item \dots etc.
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Data Augmentation}
+\begin{itemize}
+    \item \textbf{Note}: Data augmentation is applied only to the training data.
+    \item Applying it to validation/test data \textbf{directly} would lead to \textbf{incorrect evaluation and misleading performance metrics}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Data Augmentation}
+\begin{itemize}
+       \item However, there is a special inference technique called \textbf{Test-Time Augmentation (TTA)} where multiple augmented versions of the same image are passed through the model separately, and the predictions are averaged to improve accuracy.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/tta.jpg}
+    \caption{Test-time Augmentation}
+    \end{figure}
+\footnotetext{Figure: Avi Chawla \& Banias Baabe, \href{https://blog.dailydoseofds.com/p/train-and-test-time-data-augmentation}{``Train and Test-time Data Augmentation''}, Daily Dose of Data Science, 2024.}
+\end{frame}
+
+\begin{frame}{Data Augmentation}
+\begin{itemize}
+    \item TTA is an advanced technique.
+    \item Applying it requires \textbf{custom scripts} to generate augmented versions of test images, pass them through the model, and aggregate predictions.
+\end{itemize}
+\end{frame} % ---- sections/dnn/transfer_learning ----
+\begin{frame}[allowframebreaks]{Transfer Learning}
+\begin{itemize}
+    \item \textbf{What is Fine-Tuning?}  
+    \begin{itemize}
+        \item A strategy in \textbf{transfer learning} where a pre-trained model is adapted to a new task.
+        \item Instead of training from scratch, we start from a model already trained on a related task.
+    \end{itemize}
+    \item \textbf{Why use Fine-Tuning?}  
+    \begin{itemize}
+        \item Saves time and computational resources.
+        \item Improves performance, especially with limited data.
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{When to fine-tune your model?}
+    \begin{itemize}
+        \item New dataset is small + similar distribution to original dataset:
+        \begin{itemize}
+            \item Freeze (or partially freeze) feature extraction layers and fine-tune the classifier.
+        \end{itemize}
+        \item New dataset is small + different distribution to original dataset:
+        \begin{itemize}
+            \item Use the pretrained network as a generic feature extractor and train a light classifier on top (e.g., SVM).
+            \item In modern practice, you might also freeze earlier layers and selectively fine-tune later layers.
+        \end{itemize}
+        \item New dataset is large, regardless of the original data distribution:
+        \begin{itemize}
+            \item Fine-tune the entire network (both feature extractor and classifier).
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Finetuning}
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.78\textheight,keepaspectratio]{images/Finetuning_fig.png}
+    \caption{Fine-tuning a pretrained ImageNet model for a new task}
+    \end{figure}
+\footnotetext{Figure: Rahman, Tabassum, Haque, Nishat, Faisal \& Hossain, \href{https://doi.org/10.1109/STI53101.2021.9732592}{``CNN-based Deep Learning Approach for Micro-crack Detection of Solar Panels''}, STI 2021, Fig.~3.}
+\end{frame} % ---- sections/dnn/ensembling ----
+\begin{frame}{Ensembling}
+\begin{itemize}
+    \item No single model is perfect. Different models make different types of errors.
+    \item Let's visualize the predictions of two different models:
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=1.0\linewidth,height=0.58\textheight,keepaspectratio]{images/ensembling1.png}
+    \caption{Predictions of Model 1 and Model 2}
+\end{figure}
+\footnotetext{Figure: Coursera / HSE, ``How to Win a Data Science Competition: Learn from Top Kagglers'', week~4 ensembling lecture.}
+\end{frame}
+
+\begin{frame}{Ensembling}
+\begin{itemize}
+    \item Combining predictions of diverse models can reduce errors and improve accuracy. This technique is called \textbf{Ensembling}.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\linewidth,height=0.6\textheight,keepaspectratio]{images/ensembling2.png}
+    \caption{Averaged Predictions: Better Correlation}
+\end{figure}
+\footnotetext{Figure: Coursera / HSE, ``How to Win a Data Science Competition: Learn from Top Kagglers'', week~4 ensembling lecture.}
+\end{frame}
+
+\begin{frame}{Ensembling}
+\begin{itemize}
+    \item Diverse models are key to effective ensembling. Here are two strategies:
+    \begin{itemize}
+        \item \textbf{Bagging (Bootstrap Aggregating):} Train multiple models on different subsets of data (e.g., Random Forest model).
+    \end{itemize}
+    \end{itemize}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.55\textheight,keepaspectratio]{images/bagging.png}
+    \caption{Bagging example}
+\end{figure}
+\footnotetext{Figure: IBM, \url{https://www.ibm.com/think/topics/bagging}}
+\end{frame}
+
+\begin{frame}{Ensembling}
+\begin{itemize}
+    \item Boosting:
+    \begin{itemize}
+        \item Train models sequentially, where each model focuses on the errors of the previous one (e.g., AdaBoost, Gradient Boosting).
+    \end{itemize}
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.55\textheight,keepaspectratio]{images/boosting.png}
+    \caption{Boosting Example}
+\end{figure}
+\footnotetext{Figure: IBM, \url{https://www.ibm.com/think/topics/boosting}}
+\end{frame}
+
+\begin{frame}{Ensembling}
+\begin{itemize}
+\item These strategies introduce diversity in models, but how can we combine their predictions?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Ensembling}
+\begin{itemize}
+\item We can combine classifiers' predictions in two ways:
+\begin{itemize}
+    \item \textbf{Hard Voting:}
+    \begin{itemize}
+        \item Each model votes for a class.
+        \item The class with the majority of votes is selected.
+    \end{itemize}
+    \item \textbf{Soft Voting:}
+    \begin{itemize}
+        \item Average the predicted probabilities from each model.
+        \item The class with the highest average probability is selected.
+    \end{itemize}
+\end{itemize}
+\item For regressors: take the average of predictions from all models.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.4\linewidth,height=0.20\textheight,keepaspectratio]{images/voting.png}
+    \caption{Illustration of Hard and Soft Voting for Classifiers}
+\end{figure}
+% NOTE: \' is bound to hyperref's PU encoding in this preamble and errors out in
+% body text, so the acute i below uses TeX's \accent primitive instead.
+\footnotetext{Figure: Bulaty Tauil et al., \href{https://doi.org/10.55905/oelv22n5-199}{Rev. Observatorio de la Econom\accent19 ia Latinoamericana} 22(5), 2024, Fig.~2.}
+\end{frame}
+
+\begin{frame}{Ensembling}
+    \begin{itemize}
+        \item Teamwork is the best policy.
+        \item We can train multiple networks for the same task then ensemble to get better results.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Ensembling - A simple Analysis}
+    \begin{itemize}
+        \item Let's assume that we have a test dataset with $N$ elements and an ensemble of $M$ models.
+        \item Also assume that each model in the ensemble errs independently on an image with the same probability, denoted by $e$.
+        \item For example, assume $M=3$ and $e = 0.01$.
+        \item Then the probability of error of the label for the max-voting ensemble will be
+        $$p_{\text{ens}} = 1 - (1-e)^3 - \binom 32 (1-e)^2 e$$
+        \item For the above example $p_{\text{ens}}=0.0003$, which is significantly lower than a single model.
+    \end{itemize}
+\end{frame} % ---- sections/dnn/dropout ----
+\begin{frame}{Dropout}
+    \begin{itemize}
+    \item \textbf{Dropout} is a regularization technique used to prevent overfitting in neural networks.
+    \item During training, it randomly drops (sets to 0) a fraction of neurons in each layer based on a specified probability for every forward pass.
+\end{itemize}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/dropout_1.png}
+    \end{figure}
+\footnotetext{\href{https://jmlr.org/papers/volume15/srivastava14a/srivastava14a.pdf}{Srivastava JMLR 2014}}
+\end{frame}
+
+\begin{frame}{Dropout}
+\begin{itemize}
+    \item Why is dropping neurons randomly useful?
+\begin{enumerate}
+    \item By dropping a subset of neurons during each forward pass, the network learns \textbf{not to rely too heavily on specific connections}, encouraging the network to use more connections.
+    \item Dropout acts as an \textbf{efficient ensemble} of multiple smaller networks, each trained on a random subset of neurons.
+    \item More Connections + Diverse Ensemble = \textbf{less overfitting}.
+\end{enumerate}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Dropout}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/dropout_3.png}
+    \end{figure}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/dropout_4.png}
+    \end{figure}
+\footnotetext{\href{https://jmlr.org/papers/volume15/srivastava14a/srivastava14a.pdf}{Srivastava JMLR 2014}}
+\end{frame}
+
+\begin{frame}{Dropout}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/dropout_2.png}
+\end{figure}
+\begin{itemize}
+    \item We drop neurons during training, but what should we do during inference?
+    \item \textbf{During inference:} We use all neurons.
+\end{itemize}
+But...
+\footnotetext{\href{https://jmlr.org/papers/volume15/srivastava14a/srivastava14a.pdf}{Srivastava JMLR 2014}}
+\end{frame}
+
+\begin{frame}{Dropout}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.5\textheight,keepaspectratio]{images/dropout_light.png}
+    \end{figure}
+    \footnotetext{\href{https://lightning.ai/courses/deep-learning-fundamentals}{Deep Learning Fundamentals - Lightning AI}}
+\end{frame}
+
+\begin{frame}{Dropout}
+\begin{itemize}
+    \item \textbf{Problem:} Having inconsistent values during inference compared to training can cause the network to produce worse results.
+    \item \textbf{Solution:} Scale the output during inference by the \textbf{keep probability} $p$ (the chance a neuron stays active) to keep the same expected activation as in training.
+    \item \textbf{Example:}
+    \begin{itemize}
+  \item \textbf{During training (keep probability $p=0.1$)}:
+    \begin{itemize}
+      \item Activation value = 2
+      \item Active only 10\% of the time
+      \item $\Rightarrow$ Effective contribution = $2 \times 0.1 = 0.2$
+    \end{itemize}
+  \item \textbf{During inference}:
+    \begin{itemize}
+      \item Always active ($\Rightarrow$ Activation value = 2)
+      \item Scale by $p = 0.1$ $\Rightarrow$ $2 \times 0.1 = 0.2$
+    \end{itemize}
+  \item Result: Consistent activation scale between training and inference.
+\end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Dropout}
+    \begin{itemize}
+        \item In PyTorch, dropout behavior is controlled by the model's mode:
+            \begin{block}{}
+        \texttt{\small
+        \# Training Mode: Enables dropout\\
+        model.train() \\
+        output = model(input) \\[1em]
+        \# Evaluation Mode: Disables dropout (no scaling needed;\\
+        \# PyTorch already scales by 1/(1-p) during training)\\
+        model.eval() \\
+        output = model(input)
+        }
+    \end{block}
+        \item \textbf{Note:} \texttt{nn.Dropout(p)} takes the \textit{drop} probability, so a keep probability of $0.1$ is written \texttt{nn.Dropout(0.9)}.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Dropout in Practice}
+    \begin{itemize}
+        \item \textbf{How much to drop:} a keep probability of $p = 0.5$ on the hidden layers is close to optimal across most networks and tasks, and the test error stays flat for $0.4 \leq p \leq 0.8$. Input layers want a higher keep probability, around $0.8$.
+        \item \textbf{It costs training time:} a dropout network typically takes 2 to 3 times longer to train than the same architecture without it, because each update is computed on a different thinned network and so is much noisier.
+        \item \textbf{It does not always help:} with very little training data the network can memorise the training set even through the dropout noise. On MNIST subsets of 100 and 500 images, dropout gave no improvement.
+    \end{itemize}
+\footnotetext{\href{https://jmlr.org/papers/volume15/srivastava14a/srivastava14a.pdf}{Srivastava JMLR 2014}, Sections 7.3, 7.4 and 11}
+\end{frame} % ---- sections/dnn/batch_normalization ----
+\begin{frame}{Batch Normalization}
+    \begin{itemize}
+        \item \textbf{Key Insight}: Networks train better when inputs are normalized
+        \item So why not normalize intermediate layers too?
+        \item \textbf{Problem}: forcing every layer to output zero-mean, unit-variance values might be too restrictive (not always optimal).
+        \item \textbf{Solution}: Let the network learn if it wants normalization!
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+    For each feature in a layer:
+    \begin{enumerate}
+        \item First normalize: $\hat{x} = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}}$
+        \begin{itemize}
+            \item $\mu$: mean across batch dimension
+            \item $\sigma^2$: variance across batch dimension
+            \item Computed separately for each feature/channel
+        \end{itemize}
+        \vspace{0.5em}
+        \item Then give the network control:
+        $y = \gamma\hat{x} + \beta$
+        \begin{itemize}
+            \item $\gamma$ (scale): Can amplify or reduce the normalized values
+            \item $\beta$ (shift): Can move the values away from zero
+            \item These are learned during training like normal weights!
+        \end{itemize}
+        
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{Why $\gamma$ and $\beta$ Matter}
+    \begin{itemize}
+        \item After normalization, outputs are always zero-mean, unit-variance
+        \item But this might not be optimal for every layer!
+        \item $\gamma$ and $\beta$ let each layer learn:
+        \begin{itemize}
+            \item $\gamma$: ``How much variance do I want?''
+            \item $\beta$: ``What should my mean activation be?''
+        \end{itemize}
+        \item Two extremes the network can learn:
+        \begin{itemize}
+            \item ``Keep normalization'': $\gamma \approx 1$, $\beta \approx 0$
+            \item ``Undo normalization'': $\gamma$ and $\beta$ restore original scale and shift
+        \end{itemize}
+        \item Network learns what's best for each layer!
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+    Mathematically, for batch size $N$, at each feature/channel $j$:
+    \[
+    \begin{aligned}
+    \mu_j &= \frac{1}{N}\sum_{i=1}^N x_{i,j} \quad \text{(batch mean)} \\
+    \sigma^2_j &= \frac{1}{N}\sum_{i=1}^N (x_{i,j} - \mu_j)^2 \quad \text{(batch variance)} \\
+    \hat{x}_{i,j} &= \frac{x_{i,j} - \mu_j}{\sqrt{\sigma^2_j + \epsilon}} \quad \text{(normalize)} \\
+    y_{i,j} &= \gamma_j\hat{x}_{i,j} + \beta_j \quad \text{(learnable transform)}
+    \end{aligned}
+    \]
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+    \begin{itemize}
+        \item During Training:
+        \begin{itemize}
+            \item Use statistics from current batch
+            \item Keep running average of mean and variance (to use later in inference): \\
+            $\mu_{running} = 0.9 \times \mu_{running} + 0.1 \times \mu_{batch}$
+        \end{itemize}
+        \vspace{0.5em}
+        \item During Inference (We can't depend on mini-batches):
+        \begin{itemize}
+            \item Use stored running averages ($\mu_{running}$, $\sigma^2_{running}$)
+            \item These are fixed values from training
+            \item No batch statistics needed!
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/cnn/BatchNorm1.png}
+    \end{figure}
+    \footnotetext{Figure: Ketan Doshi, ``Batch Norm Explained Visually'' (towardsdatascience.com)}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.9\textheight,keepaspectratio]{images/bn4.png}
+\end{figure}
+\footnotetext{Figure: CS231n, Stanford University}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+    \begin{itemize}
+        \item In PyTorch, batch normalization behavior is controlled by the model's mode:
+            \begin{block}{}
+        \texttt{\small
+        \# Training Mode: Use batch statistics\\
+        model.train() \\
+        output = model(input) \\[1em]
+        \# Evaluation Mode: Use running statistics\\
+        model.eval() \\
+         output = model(input)
+        }
+    \end{block}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+\begin{itemize}
+    \item Advantages:
+    \begin{itemize}
+        \item Makes deep networks much easier to train!
+        \item Improves gradient flow
+        \item Allows higher learning rates, faster convergence
+        \item Networks become more robust to initialization
+        \item Acts as regularization during training
+        \item Zero overhead at test-time: can be fused with conv!
+    \end{itemize}
+    \pause
+    \item Disadvantages:
+    \begin{itemize}
+        \item Behaves differently during training and testing: this is a very common source of bugs!
+    \end{itemize}
+\end{itemize}
+\footnotetext{Slide based on \href{http://cs231n.stanford.edu/index.html}{Stanford CS231n} by Fei-Fei Li, Yunzhu Li \& Ruohan Gao}
+\end{frame}
+
+\begin{frame}{Batch Normalization}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.9\textheight,keepaspectratio]{images/cnn/batch_norm_6.png}
+\end{figure}
+\footnotetext{\href{https://arxiv.org/pdf/1502.03167v3.pdf}{Ioffe and Szegedy 2015}}
+\end{frame}
+
+\begin{frame}{Dropout and Batch Normalization Together}
+\begin{itemize}
+    \item Both reduce overfitting, so it is tempting to switch on both. They interfere.
+    \item Dropout changes the variance of a unit between training and test time. Batch normalization stores the variance it measured during training and reuses that stored value at test time, so the two disagree about the same quantity.
+    \item The disagreement compounds from layer to layer and shows up as a drop in test accuracy. It has been measured across a range of modern convolutional networks.
+    \item \textbf{Practical rule:} put dropout after all batch normalization layers, usually in the fully connected head, rather than between a convolution and its normalization. Many modern architectures get their best results from batch normalization with no dropout at all.
+\end{itemize}
+\footnotetext{Li, Chen, Hu \& Yang, \href{https://arxiv.org/abs/1801.05134}{``Understanding the Disharmony between Dropout and Batch Normalization by Variance Shift''}, CVPR 2019}
+\end{frame} % ---- sections/dnn/reproducibility ----
+% Scope: seeding, determinism and checkpointing for a single training run.
+% Experiment tracking, model registries and CI for models are taught under
+% MLOps in the Introduction to AI course.
+
+\begin{frame}{Reproducibility}
+\begin{itemize}
+    \item You add an augmentation, retrain, and validation accuracy moves from $90.1\%$ to $90.6\%$. Did the augmentation help?
+    \item You cannot answer that until you know how much that number moves when you change \textbf{nothing at all}.
+    \item Three things break when runs are not reproducible:
+    \begin{itemize}
+        \item You cannot tell a real improvement from noise.
+        \item A colleague runs your code and gets a different number.
+        \item You come back in six months and cannot recover your own result.
+    \end{itemize}
+    \item The fix is cheap: a handful of lines at the top of the script, plus the discipline to record what you ran.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Where the Randomness Comes From}
+\begin{center}
+\begin{tikzpicture}[
+    every node/.style={font=\footnotesize},
+    src/.style={draw=KAUSTblue, fill=KAUSTblue!8, rounded corners=2pt,
+                minimum width=2.9cm, minimum height=0.6cm, align=center},
+    run/.style={draw=black!55, fill=black!5, rounded corners=2pt,
+                minimum width=1.9cm, minimum height=2.6cm, align=center},
+    % style names must avoid reserved TikZ keys (out, in, at, to, step, scale)
+    score/.style={draw=KAUSTred, fill=KAUSTred!8, rounded corners=2pt,
+                minimum width=2.0cm, minimum height=0.6cm, align=center},
+    arr/.style={-{Latex[length=1.8mm]}, draw=black!55}
+]
+\node[src] (a) at (0, 1.8)  {Weight initialization};
+\node[src] (b) at (0, 1.0)  {Shuffling order};
+\node[src] (c) at (0, 0.2)  {Random augmentation};
+\node[src] (d) at (0,-0.6)  {Dropout masks};
+\node[src] (e) at (0,-1.4)  {Nondeterministic\\GPU kernels};
+
+\node[run] (r) at (3.9, 0.2) {Training\\run};
+
+\node[score] (o1) at (7.0, 0.8) {$90.1\%$};
+\node[score] (o2) at (7.0,-0.4) {$90.6\%$};
+
+\foreach \s in {a,b,c,d,e} \draw[arr] (\s.east) -- (r.west);
+\draw[arr] (r.east) -- (o1.west);
+\draw[arr] (r.east) -- (o2.west);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+    \item The first four all draw from a random number generator, so seeding fixes them.
+    \item The last one does not: some GPU kernels sum partial results in whatever order the threads finish, and floating-point addition is not associative. It needs a separate switch.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Seeding: Three Generators, Not One}
+    \ttfamily\footnotesize{
+    import random \\
+    import numpy as np \\
+    import torch \\
+
+    def set\_seed(seed=42): \\
+    \hspace{1em}    random.seed(seed) \# Python's own RNG \\
+    \hspace{1em}    np.random.seed(seed) \# NumPy's RNG \\
+    \hspace{1em}    torch.manual\_seed(seed) \# CPU and every GPU \\
+
+    set\_seed(42) \# call this before you build the model
+    }
+\vspace{1em}
+\begin{itemize}
+    \item Three libraries, three independent generators. Your augmentation pipeline may use any of them, so seed all three.
+    \item \texttt{torch.manual\_seed} ``sets the seed for generating random numbers on all devices'', so a separate \texttt{torch.cuda.manual\_seed\_all} is redundant.
+    \item Seed \textbf{before} constructing the model: weight initialization is the first thing that consumes random numbers.
+\end{itemize}
+\footnotetext{Quotation and API from the \href{https://docs.pytorch.org/docs/stable/notes/randomness.html}{PyTorch Reproducibility notes} and \href{https://docs.pytorch.org/docs/stable/generated/torch.manual_seed.html}{\texttt{torch.manual\_seed}} documentation}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Seeding DataLoader Workers}
+\begin{itemize}
+    \item With \texttt{num\_workers > 0} the DataLoader forks background processes, and \textbf{each worker gets its own copy of the RNG state}.
+    \item Seeding the main process does not reach them, so your random crops and flips are unseeded even though everything else is.
+    \item Two arguments fix it: \texttt{worker\_init\_fn} reseeds each worker, and \texttt{generator} pins the shuffling order in the main process.
+\end{itemize}
+
+\framebreak
+    \ttfamily\footnotesize{
+    def seed\_worker(worker\_id): \\
+    \hspace{1em}    worker\_seed = torch.initial\_seed() \% 2**32 \\
+    \hspace{1em}    np.random.seed(worker\_seed) \\
+    \hspace{1em}    random.seed(worker\_seed) \\
+
+    g = torch.Generator() \\
+    g.manual\_seed(42) \\
+
+    train\_loader = DataLoader(train\_set, batch\_size=64, \\
+    \hspace{6em}      shuffle=True, num\_workers=4, \\
+    \hspace{6em}      worker\_init\_fn=seed\_worker, generator=g)
+    }
+\vspace{1em}
+\begin{itemize}
+    \item PyTorch already gives each worker a distinct \texttt{torch} seed derived from \texttt{g}; \texttt{seed\_worker} passes that same value on to NumPy and to Python's \texttt{random}.
+    \item This is the single most common reason a ``seeded'' training script still wanders.
+\end{itemize}
+\footnotetext{Code follows the \href{https://docs.pytorch.org/docs/stable/notes/randomness.html}{PyTorch Reproducibility notes}, \emph{DataLoader} section}
+\end{frame}
+
+\begin{frame}{Determinism Switches}
+    \ttfamily\footnotesize{
+    import os \\
+    os.environ["CUBLAS\_WORKSPACE\_CONFIG"] = ":4096:8" \\
+    import torch \# set the variable before torch loads cuBLAS \\
+
+    torch.use\_deterministic\_algorithms(True) \\
+    torch.backends.cudnn.deterministic = True \\
+    torch.backends.cudnn.benchmark = False
+    }
+\vspace{1em}
+\begin{itemize}
+    \item \texttt{use\_deterministic\_algorithms(True)} makes PyTorch pick a deterministic kernel wherever one exists; \texttt{cudnn.deterministic} does the same for convolutions alone.
+    \item \texttt{cudnn.benchmark = False} switches off the autotuner, which otherwise times several convolution algorithms and may choose a different one from run to run.
+    \item Several cuBLAS reductions are nondeterministic from CUDA 10.2 onwards unless \texttt{CUBLAS\_WORKSPACE\_CONFIG} is set to \texttt{:4096:8} or \texttt{:16:8}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Determinism Is Not Free}
+\begin{itemize}
+    \item Some operations have \textbf{no} deterministic implementation on CUDA: \texttt{AvgPool3d}, \texttt{AdaptiveAvgPool2d/3d}, \texttt{MaxUnpool}, reflection padding, \texttt{NLLLoss} and \texttt{CTCLoss} are among them.
+    \item Under \texttt{use\_deterministic\_algorithms(True)} they raise a \texttt{RuntimeError} instead of quietly staying random. That is a feature: it names the layer that is the source of the wobble.
+    \item Deterministic kernels are usually slower, and losing the cuDNN autotuner costs more still.
+\end{itemize}
+\vspace{0.5em}
+\begin{center}
+\small
+\begin{tabular}{|l|l|}
+    \hline
+    \textbf{Situation} & \textbf{Turn determinism on?} \\
+    \hline
+    Chasing a bug you cannot reproduce & Yes, fully \\
+    Numbers going into a report & Yes, plus a seed sweep \\
+    Comparing two ideas & Fix the seed in both arms \\
+    A long production run & No, use \texttt{benchmark=True} \\
+    \hline
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{Same Seed Does Not Mean Same Number}
+\begin{itemize}
+    \item The PyTorch documentation is blunt about this: ``Completely reproducible results are not guaranteed across PyTorch releases, individual commits, or different platforms. Furthermore, results may not be reproducible between CPU and GPU executions, even when using identical seeds.''
+    \item So a seeded run is reproducible on \emph{that} machine, with \emph{that} software stack. Change any of the following and the digits move:
+    \begin{itemize}
+        \item a different GPU architecture, driver, or cuDNN build;
+        \item a different PyTorch or CUDA version;
+        \item a different \texttt{num\_workers}: the batches are the same, but a different worker draws the augmentation for each sample, so the images are not.
+    \end{itemize}
+    \item Aim for two things rather than bit-equality: a run you can repeat exactly on your own machine, and a \emph{distribution} of results, over several seeds, that you can quote elsewhere.
+\end{itemize}
+\footnotetext{Quotation: \href{https://docs.pytorch.org/docs/stable/notes/randomness.html}{PyTorch Reproducibility notes}}
+\end{frame}
+
+\begin{frame}{How Much Can the Seed Alone Move a Score?}
+Picard trained the same CIFAR-10 network thousands of times, changing only \texttt{torch.manual\_seed}.
+\vspace{0.5em}
+
+\begin{center}
+\small
+\begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{CIFAR-10, ResNet9} & \textbf{Seeds} & \textbf{Mean $\pm$ std} & \textbf{Min} & \textbf{Max} \\
+    \hline
+    Long training (converged) & 500 & $90.70 \pm 0.20$ & $90.14$ & $91.41$ \\
+    Short training & $10^4$ & $90.02 \pm 0.23$ & $89.01$ & $90.83$ \\
+    \hline
+\end{tabular}
+\end{center}
+
+\vspace{0.3em}
+\begin{itemize}
+    \item Across $10^4$ seeds the luckiest and unluckiest runs are $1.82$ points apart, larger than plenty of published ``improvements''.
+    \item On ImageNet with a pretrained ResNet50 (50 seeds) the effect shrinks but does not vanish: $75.48 \pm 0.10$, with a min-to-max gap of $0.44$ points.
+    \item \textbf{Practical rule:} if your improvement is smaller than the spread you get from reseeding, you have not measured an improvement yet. Run three to five seeds and compare the means.
+\end{itemize}
+\footnotetext{Numbers from Picard, \href{https://arxiv.org/abs/2109.08203v2}{``torch.manual\_seed(3407) is all you need''}, arXiv:2109.08203v2, 2023, Tables 1--2}
+\end{frame}
+
+\begin{frame}{Pin the Environment, Not Just the Seed}
+\begin{itemize}
+    \item A seed is worthless if the library that consumes it changed underneath you. Record the stack next to the result:
+    \begin{itemize}
+        \item the exact package versions (\texttt{pip freeze > requirements.txt}, a \texttt{uv.lock}, or \texttt{conda env export});
+        \item the git commit of the training code;
+        \item the GPU model, driver, CUDA and cuDNN versions.
+    \end{itemize}
+\end{itemize}
+\vspace{0.5em}
+    \ttfamily\footnotesize{
+    print(torch.\_\_version\_\_, torch.version.cuda) \\
+    print(torch.backends.cudnn.version()) \\
+    print(torch.cuda.get\_device\_name(0))
+    }
+\vspace{1em}
+\begin{itemize}
+    \item Three lines at the start of every run, written into the log. It costs nothing and it is the first thing you will want when a number stops replicating.
+    \item Containers, lockfile-driven CI, experiment trackers and model registries take this much further; they belong to MLOps, which the Introduction to AI course covers separately.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Checkpoint Discipline}
+\begin{itemize}
+    \item A file containing only \texttt{model.state\_dict()} is enough for inference and useless for resuming: the optimizer's momentum buffers and the learning-rate scheduler's step count are gone.
+    \item Save the whole training state, and the configuration that produced it, in one object.
+\end{itemize}
+
+\framebreak
+    \ttfamily\footnotesize{
+    torch.save(\{ \\
+    \hspace{1em}    "epoch": epoch, \\
+    \hspace{1em}    "model\_state\_dict": model.state\_dict(), \\
+    \hspace{1em}    "optim\_state\_dict": optimizer.state\_dict(), \\
+    \hspace{1em}    "sched\_state\_dict": scheduler.state\_dict(), \\
+    \hspace{1em}    "best\_val\_acc": best\_val\_acc, \\
+    \hspace{1em}    "seed": seed, \\
+    \hspace{1em}    "config": config, \# lr, batch size, augment \\
+    \hspace{1em}    "torch\_version": torch.\_\_version\_\_, \\
+    \}, "resnet9\_seed42\_ep12\_acc9071.pt")
+    }
+\vspace{1em}
+\begin{itemize}
+    \item The file name carries the metadata you will search on later: architecture, seed, epoch, score. \texttt{model\_final\_v2\_REAL.pt} does not.
+    \item Keep the payload to tensors and plain Python types: \texttt{torch.load} now defaults to \texttt{weights\_only=True}, which refuses arbitrary pickled objects.
+\end{itemize}
+\footnotetext{Checkpoint pattern follows the PyTorch \href{https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html}{Saving and Loading Models} tutorial}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Resuming a Run Correctly}
+    \ttfamily\footnotesize{
+    ckpt = torch.load(path, weights\_only=True) \\
+    model.load\_state\_dict(ckpt["model\_state\_dict"]) \\
+    optimizer.load\_state\_dict(ckpt["optim\_state\_dict"]) \\
+    scheduler.load\_state\_dict(ckpt["sched\_state\_dict"]) \\
+    start\_epoch = ckpt["epoch"] + 1 \\
+    model.train() \# dropout and BN back into train mode
+    }
+\vspace{1em}
+\begin{itemize}
+    \item Forgetting \texttt{model.train()} after loading leaves dropout off and batch normalization on stored statistics; training continues, badly, and nothing warns you.
+    \item Rebuild the model and optimizer objects first; \texttt{load\_state\_dict} fills an existing object, it does not construct one.
+\end{itemize}
+
+\framebreak
+\begin{itemize}
+    \item Resuming does \textbf{not} give you the run you would have had without interrupting it. Reseeding at startup rewinds the generators, so the data order for epoch 12 is the order you saw in epoch 0.
+    \item If the continued run has to match, save the generator states too:
+\end{itemize}
+\vspace{0.5em}
+    \ttfamily\footnotesize{
+    \# add to the checkpoint dictionary \\
+    "torch\_rng": torch.get\_rng\_state(), \\
+    "cuda\_rng": torch.cuda.get\_rng\_state\_all(), \\
+    "numpy\_rng": np.random.get\_state(), \\
+    "python\_rng": random.getstate(),
+    }
+\vspace{1em}
+\begin{itemize}
+    \item Restore them with the matching setters (\texttt{torch.set\_rng\_state}, \texttt{torch.cuda.set\_rng\_state\_all}, \texttt{np.random.set\_state}, \texttt{random.setstate}) instead of calling \texttt{set\_seed} again.
+    \item For most coursework this is overkill, but it is the reason a resumed run and an uninterrupted run rarely land on the same number.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Reproducibility Checklist}
+\begin{itemize}
+    \item[\cmark] Seed \texttt{random}, \texttt{numpy} and \texttt{torch} before building the model.
+    \item[\cmark] Pass \texttt{worker\_init\_fn} \emph{and} \texttt{generator} to every DataLoader.
+    \item[\cmark] Turn on \texttt{use\_deterministic\_algorithms} and the cuDNN flags while debugging; turn them off for long runs.
+    \item[\cmark] Log the package versions, git commit and GPU alongside every result.
+    \item[\cmark] Checkpoint model, optimizer, scheduler, epoch, seed and config together, with a name you can read.
+    \item[\cmark] Report more than one seed before you claim an improvement.
+\end{itemize}
+\vspace{0.5em}
+\begin{itemize}
+    \item The NeurIPS reproducibility checklist generalizes this to a whole paper: code, data splits, hyperparameter search ranges, number of runs, and error bars.
+\end{itemize}
+\footnotetext{Pineau et al., \href{https://www.jmlr.org/papers/v22/20-303.html}{``Improving Reproducibility in Machine Learning Research''}, JMLR 22(164):1--20, 2021}
+\end{frame}
+% ---- sections/dnn/training_workflow ----
+\begin{frame}{Full Training Workflow}
+\begin{itemize}
+    \item \textbf{Step 1: Initial Setup}
+    \begin{itemize}
+        \item Start with a pretrained model and just finetune when possible; it saves time and improves results.
+        \item Define an initial architecture without regularization (e.g., dropout) or augmentations.
+        \item Set up validation strategy and choose an appropriate evaluation loss and metric.
+        \item Train the model to get a \textbf{baseline score}.
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Full Training Workflow}
+\begin{itemize}
+    \item \textbf{Step 2: Improvement Process}
+    \begin{itemize}
+        \item Overfitting is common at the start; use regularization techniques like:
+        \begin{itemize}
+            \item Dropout, batch normalization,...
+        \end{itemize}
+        \item Perform error analysis to identify weaknesses and choose appropriate augmentations or preprocessing.
+        \item Tune hyperparameters: layers, epochs, learning rate, batch size, etc.
+        \item Optionally, use ensembling to boost scores (requires more resources).
+    \end{itemize}
+    \item \textbf{Key Tip:} Track scores and improvements at every step to measure progress effectively.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Measuring an Improvement Against the Baseline}
+\begin{itemize}
+    \item The baseline from Step 1 is the thing every later run is compared to. Freeze it and keep its checkpoint.
+    \item Change \textbf{one} thing at a time, and hold the seed fixed across both arms, so the difference you measure is the change and not the draw.
+    \item Before believing a gain, find out how big the noise is: rerun the baseline with a different seed and nothing else altered.
+    \item If the improvement is smaller than that seed-only spread, it is not an improvement yet. Rerun both arms on three to five seeds and compare the means.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Keep a Run Log}
+\begin{itemize}
+    \item Every run should leave a row behind: what you changed, what it scored, and enough information to reproduce it.
+\end{itemize}
+\vspace{0.5em}
+\begin{center}
+\small
+\begin{tabular}{|c|c|c|l|c|}
+    \hline
+    \textbf{Run} & \textbf{Commit} & \textbf{Seed} & \textbf{Change from baseline} & \textbf{Val acc} \\
+    \hline
+    001 & a3f19c & 42 & baseline, no augmentation & 0.812 \\
+    002 & a3f19c & 43 & baseline, seed only & 0.807 \\
+    003 & 7d2e40 & 42 & + random crop and flip & 0.841 \\
+    004 & 91b6aa & 42 & + dropout 0.3 in the head & 0.815 \\
+    \hline
+\end{tabular}
+\end{center}
+\vspace{0.5em}
+\begin{itemize}
+    \item Run 002 is the one that makes the table worth keeping: reseeding alone moved the score by $0.005$, so run 004 is noise while run 003 is real.
+    \item A spreadsheet is enough for a course project, as long as you fill it in as you go rather than from memory afterwards.
+    \item Tools such as TensorBoard, MLflow and Weights \& Biases automate this and version the artifacts too; the Introduction to AI course covers them under MLOps.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Full Training Workflow}
+\begin{itemize}
+    \item \textbf{Step 3: Finalization}
+    \begin{itemize}
+        \item Save the optimized model for deployment.
+        \item Use the model for inference in real-world applications.
+    \end{itemize}
+\end{itemize}
+\end{frame} % ---- sections/cnn/evaluation_metrics ----
+\begin{frame}[fragile, allowframebreaks]{CNN - Evaluation Metrics}
+\begin{block}{Accuracy:}
+    \begin{itemize}
+        \item The ratio of correctly predicted instances to the total instances.
+        \item It is a common metric for classification tasks.
+        \item Formula: 
+            \[
+            \text{Accuracy} = \frac{\text{TP} + \text{TN}}{\text{TP} + \text{TN} + \text{FP} + \text{FN}}
+            \]
+        \item Where:
+            \begin{itemize}
+                \item TP: True Positives
+                \item TN: True Negatives
+                \item FP: False Positives
+                \item FN: False Negatives
+            \end{itemize}
+        \item Limitations:
+            \begin{itemize}
+                \item It can be misleading in imbalanced datasets.
+                \item It does not provide information about the types of errors made.
+            \end{itemize}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Precision:}
+    \begin{itemize}
+        \item The ratio of correctly predicted positive instances to the total predicted positive instances.
+        \item Formula: 
+            \[
+            \text{Precision} = \frac{\text{TP}}{\text{TP} + \text{FP}}
+            \]
+        \item It indicates how many of the predicted positive instances were actually positive.
+        \item High precision means fewer false positives.
+        \item Limitations:
+            \begin{itemize}
+                \item It does not consider false negatives.
+                \item It can be misleading in imbalanced datasets.
+            \end{itemize}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Recall:}
+    \begin{itemize}
+        \item The ratio of correctly predicted positive instances to the total actual positive instances.
+        \item Formula: 
+            \[
+            \text{Recall} = \frac{\text{TP}}{\text{TP} + \text{FN}}
+            \]
+        \item It indicates how many of the actual positive instances were predicted correctly.
+        \item High recall means fewer false negatives.
+        \item Limitations:
+            \begin{itemize}
+                \item It does not consider false positives.
+                \item It can be misleading in imbalanced datasets.
+            \end{itemize}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{F1 Score:}
+    \begin{itemize}
+        \item The harmonic mean of precision and recall.
+        \item Formula: 
+            \[
+            \text{F1 Score} = 2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}
+            \]
+        \item It provides a balance between precision and recall.
+        \item Useful for imbalanced datasets where one class is more important than the other.
+        \item Limitations:
+            \begin{itemize}
+                \item It can be misleading if the precision and recall are very different.
+                \item It does not provide information about the types of errors made.
+            \end{itemize}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Confusion Matrix:}
+    \begin{itemize}
+        \item A table that summarizes the performance of a classification model.
+        \item It shows the true positive, true negative, false positive, and false negative counts.
+        \item It provides a detailed breakdown of the model's performance.
+        \item Useful for understanding the types of errors made by the model.
+        \item Can be used to calculate other metrics like accuracy, precision, recall, and F1 score.
+        \item Example:
+            \[
+            \begin{array}{|c|c|c|}
+            \hline
+            & \text{Predicted Positive} & \text{Predicted Negative} \\
+            \hline
+            \text{Actual Positive} & \text{TP} & \text{FN} \\
+            \hline
+            \text{Actual Negative} & \text{FP} & \text{TN} \\
+            \hline
+            \end{array}
+            \]
+        \item Where:
+            \begin{itemize}
+                \item TP: True Positives
+                \item TN: True Negatives
+                \item FP: False Positives
+                \item FN: False Negatives
+            \end{itemize}
+    \end{itemize}
+\end{block}
+\framebreak
+
+\begin{block}{mAP:}
+    \begin{itemize}
+        \item mAP is calculated by averaging the average precision (AP) across all classes.
+        \item AP is calculated by plotting the precision-recall curve and computing the area under the curve.
+        \item mAP is particularly useful for evaluating models on datasets with multiple classes.
+        \item It provides a comprehensive measure of the model's performance across all classes.
+        \item Example:
+            \[
+            \text{mAP} = \frac{1}{N} \sum_{i=1}^{N} \text{AP}_i
+            \]
+            \item Where:
+                \begin{itemize}
+                    \item \(N\) is the number of classes.
+                    \item \(\text{AP}_i\) is the average precision for class \(i\).
+                \end{itemize}
+        \item mAP can be calculated at different IoU thresholds (Intersection over Union: the overlap between the predicted and true boxes; e.g., 0.5, 0.75) to evaluate the model's performance at different levels of overlap.
+    \end{itemize}
+\end{block}
+\framebreak
+
+\begin{lstlisting}[language=Python, caption={Code snippet (PyTorch)}, basicstyle=\ttfamily\footnotesize]
+from torcheval.metrics.functional import multiclass_precision, multiclass_recall, multiclass_f1_score
+
+p = multiclass_precision(preds, labels)
+r = multiclass_recall(preds, labels)
+f1= multiclass_f1_score(preds, labels)
+\end{lstlisting}
+\end{frame} % ---- sections/dnn/references ----
+\begin{frame}[allowframebreaks]{References}
+\small
+These slides have been adapted from
+\begin{itemize}
+    \item Fei-Fei Li, Yunzhu Li \& Ruohan Gao, Stanford CS231n: \href{http://cs231n.stanford.edu/index.html}{Deep Learning for Computer Vision}
+    \item Sebastian Raschka, Lightning AI: \href{https://lightning.ai/courses/deep-learning-fundamentals}{Deep Learning Fundamentals}
+    \item PyTorch documentation: \href{https://pytorch.org/docs/stable/data.html}{torch.utils.data}
+    \item PyTorch documentation: \href{https://docs.pytorch.org/docs/stable/notes/randomness.html}{Reproducibility} and \href{https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html}{Saving and Loading Models}
+\end{itemize}
+\vspace{1em}
+Primary sources for the methods covered
+\begin{itemize}
+    \item Srivastava, Hinton, Krizhevsky, Sutskever \& Salakhutdinov, \href{https://jmlr.org/papers/volume15/srivastava14a/srivastava14a.pdf}{Dropout: A Simple Way to Prevent Neural Networks from Overfitting}, JMLR 15, 2014
+    \item Ioffe \& Szegedy, \href{https://arxiv.org/abs/1502.03167}{Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift}, ICML 2015
+    \item Li, Chen, Hu \& Yang, \href{https://arxiv.org/abs/1801.05134}{Understanding the Disharmony between Dropout and Batch Normalization by Variance Shift}, CVPR 2019
+    \item Buslaev, Iglovikov, Khvedchenya, Parinov, Druzhinin \& Kalinin, \href{https://www.mdpi.com/2078-2489/11/2/125}{Albumentations: Fast and Flexible Image Augmentations}, Information 11(2):125, 2020
+    \item Pineau, Vincent-Lamarre, Sinha, Larivi\accent18 ere, Beygelzimer, d'Alch\accent19 e-Buc, Fox \& Larochelle, \href{https://www.jmlr.org/papers/v22/20-303.html}{Improving Reproducibility in Machine Learning Research (A Report from the NeurIPS 2019 Reproducibility Program)}, JMLR 22(164):1--20, 2021 (arXiv:2003.12206v4)
+    \item Picard, \href{https://arxiv.org/abs/2109.08203v2}{torch.manual\_seed(3407) is all you need: On the influence of random seeds in deep learning architectures for computer vision}, arXiv:2109.08203v2, 2023
+\end{itemize}
+\end{frame}
+
+\end{document}

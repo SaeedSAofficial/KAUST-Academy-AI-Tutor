@@ -1,0 +1,539 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/07_Transformers.pdf
+% Flattened from LaTeX/Computer_Vision/07_Transformers.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Transformers]{Transformers}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/advanced-cv/transformer_cover ----
+% Cover: DETR (CNN backbone + transformer encoder/decoder + prediction heads)
+% Source: https://blog.roboflow.com/what-is-detr/ (DETR architecture, Carion et al., 2020)
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/cover_transformer.png}
+    \end{figure}
+    \vfill
+    {\centering\scriptsize\color{gray} Source: \href{https://blog.roboflow.com/what-is-detr/}{Roboflow --- What is DETR?} (Carion et al., 2020)\par}
+\end{frame}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/advanced-cv/transformer_motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \large Why this topic matters:
+        \begin{itemize}
+            \item RNNs are sequential and struggle with long-range dependencies.
+            \item Attention lets a model focus on the most relevant parts of the input.
+            \item Transformers replace recurrence with self-attention, making them fully parallelizable.
+            \item They are the backbone of modern NLP and, increasingly, computer vision.
+            \item \textit{``Attention is all you need.''} --- \href{https://arxiv.org/abs/1706.03762}{Vaswani et al., 2017}.
+        \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/transformer_learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \item Explain the general attention layer and the role of queries, keys, and values.
+        \item Describe self-attention and why it is permutation equivariant.
+        \item Understand positional encodings, masked attention, and multi-head attention.
+        \item Describe the Transformer block and how blocks stack into a full Transformer.
+        \item Compare Transformers with RNNs in terms of parallelism and long-range modeling.
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/general_attention ----
+\section{General Attention Layer}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{General Attention Layer}
+\end{frame}
+
+\begin{frame}{Attention We Just Saw in Image Captioning}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_20.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure} 
+\end{frame}
+
+\begin{frame}{General Attention Layer}
+\begin{columns}
+    
+    \begin{column}{0.55\textwidth}
+    \only<1>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_21.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<2>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_22.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<3>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_23.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<4>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_24.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<5>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_25.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<6>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/attention_26.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+        
+    \end{column}
+
+    \begin{column}{0.45\textwidth}
+    \only<1>{
+    \begin{itemize}
+        \item The attention operation is permutation invariant.
+        \item It does not depend on the ordering of the features.
+        \item Stretch $H \times W = N$ into $N$ vectors.
+    \end{itemize}
+    }
+
+    \only<2>{
+    Change $f_{att}(.)$ to a scaled simple dot product:
+    \begin{itemize}
+        \item Larger dimensions mean more terms in the dot product sum.
+        \item Therefore, the variance of the logits is higher. Large-magnitude vectors will produce much higher logits.
+        \item As a result, the post-softmax distribution has lower entropy, assuming logits are IID.
+        \item Ultimately, these large-magnitude vectors will cause softmax to peak and assign very little weight to all others.
+        \item Divide by $\sqrt{D}$ to reduce the effect of large-magnitude vectors.
+    \end{itemize}
+    }
+
+    \only<3>{
+    \begin{itemize}
+        \item We can have multiple query vectors.
+        \item Each query creates a new output context vector.
+    \end{itemize}
+    }
+
+    \only<4->{
+    \begin{itemize}
+        \item Notice that the input vectors are used for both the alignment and the attention calculations.
+    \end{itemize}
+    }
+
+    \only<5->{
+    \begin{itemize}
+        \item We can add more expressivity to the layer by adding a different fully connected (FC) layer before each of the two steps.
+    \end{itemize}
+    }
+
+    \only<6->{
+    \begin{itemize}
+        \item The input and output dimensions can now change depending on the key and value FC layers.
+    \end{itemize}
+    }
+    
+    \end{column}
+\end{columns}
+\end{frame}
+% ---- sections/advanced-cv/self_attention ----
+\section{Self-Attention Layer}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{Self-Attention Layer}
+\end{frame}
+
+\begin{frame}{Self-Attention Mechanism}
+    \begin{itemize}
+        \item \textbf{Self-Attention:} Computes attention within a single sequence.
+        \item \textbf{How it works:}
+        \begin{itemize}
+            \item Each token attends to every other token.
+            \item Captures global context, not just local dependencies.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Self-Attention Layer}
+\begin{columns}
+    
+    \begin{column}{0.55\textwidth}
+    \only<1>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_27.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<2>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_28.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+
+    \only<3>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_29.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+        
+    \end{column}
+
+    \begin{column}{0.45\textwidth}
+    \only<1-2>{
+    \begin{itemize}
+        \item Recall that the query vector is a function of the input vectors.
+        \item We can calculate the query vectors from the input vectors, thus defining a ``self-attention'' layer.
+        \item There are no input query vectors anymore.
+        \item Instead, query vectors are calculated using a fully connected (FC) layer.
+    \end{itemize}
+    }
+
+
+    \only<3>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.5\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_30.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+    
+    \end{column}
+\end{columns}
+\end{frame}% ---- sections/advanced-cv/permutation_invariance ----
+\section{Permutation Equivariance}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{Permutation Equivariance}
+\end{frame}
+
+\begin{frame}{Permutation Equivariance}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_31.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}
+
+\begin{itemize}
+    \item Self-Attention Layer is Permutation equivariant
+    \item It doesn’t care about the order of the inputs!
+    \item \textbf{Problem:} How can we encode ordered sequences like language or spatially ordered image features?
+\end{itemize}
+    
+\end{frame}
+
+\begin{frame}{Positional encoding}
+\begin{itemize}
+    \item Concatenate/add special positional encoding $p_j$ to each input vector $x_j$
+    \item We use a function pos: $\mathbb{N} \rightarrow \mathbb{R}^D$ to process the position $j$ of the vector into a $D$-dimensional vector
+    \item So, $p_j = pos(j)$
+
+\end{itemize}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.55\textheight,keepaspectratio]{images/advanced-cv/attention_32.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}
+
+    
+\end{frame}
+
+\begin{frame}{Masked self-attention layer}
+\begin{columns}
+    
+    \begin{column}{0.55\textwidth}
+    \only<1>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_33.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}
+    }
+        
+    \end{column}
+
+    \begin{column}{0.45\textwidth}
+    \only<1>{
+    \begin{itemize}
+        \item Prevent vectors from looking at future vectors.
+        \item Manually set alignment scores to $-\infty$
+    \end{itemize}
+    }
+    
+    \end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Multi-head self-attention layer}
+\begin{itemize}
+    \item Multiple self-attention heads in parallel
+
+\end{itemize}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.72\textheight,keepaspectratio]{images/advanced-cv/attention_34.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}
+\end{frame}
+
+\begin{frame}{General attention versus self-attention}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.72\textheight,keepaspectratio]{images/advanced-cv/attention_35.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}
+    
+\end{frame}
+
+\begin{frame}{Example: CNN with Self-Attention}
+\only<1>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_36.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers; module after Zhang et al., ``Self-Attention Generative Adversarial Networks,'' ICML 2019}
+\end{figure}  
+}
+
+\only<2>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_37.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers; module after Zhang et al., ``Self-Attention Generative Adversarial Networks,'' ICML 2019}
+\end{figure}  
+}
+
+\only<3>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_38.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers; module after Zhang et al., ``Self-Attention Generative Adversarial Networks,'' ICML 2019}
+\end{figure}  
+}
+
+\only<4>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_39.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers; module after Zhang et al., ``Self-Attention Generative Adversarial Networks,'' ICML 2019}
+\end{figure}  
+}
+
+\only<5>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_40.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers; module after Zhang et al., ``Self-Attention Generative Adversarial Networks,'' ICML 2019}
+\end{figure}  
+}
+
+\only<6>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/attention_41.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers; module after Zhang et al., ``Self-Attention Generative Adversarial Networks,'' ICML 2019}
+\end{figure}  
+}
+\end{frame}% ---- sections/advanced-cv/transformer_overview ----
+\section{Transformer Overview}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{Transformer Overview}
+\end{frame}
+
+\begin{frame}{Transformers}
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/advanced-cv/transformers_1.png}
+\end{figure} 
+    
+\end{frame}
+
+\begin{frame}{Transformer Block}
+
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{itemize}
+            \item \textbf{Input:} Set of vectors $\mathbf{x}$
+            \item \textbf{Output:} Set of vectors $\mathbf{y}$
+            \vspace{0.5cm}
+            \item Self-attention is the only interaction between vectors!
+            \item Layer normalization and MLP operate independently on each vector.
+            \item Highly scalable and highly parallelizable.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/advanced-cv/transformers_2.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 17: Attention, J. Johnson}
+        \end{figure} 
+    \end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Transformers}
+
+\begin{itemize}
+    \item A Transformer consists of a sequence of transformer blocks.
+    \item Vaswani et al.'s base model used 6 encoder and 6 decoder blocks, $d_{\text{model}} = 512$, and 8 attention heads.
+\end{itemize}
+
+\begin{figure}
+\centering
+\includegraphics[width=0.90\textwidth,height=0.85\textheight,keepaspectratio]{images/advanced-cv/transformers_3.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 17: Attention, J. Johnson}
+\end{figure} 
+    
+\end{frame}
+% ---- sections/advanced-cv/rnn_vs_transformer ----
+\section{RNNs vs Transformers}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{RNNs vs Transformers}
+\end{frame}
+
+\begin{frame}{RNNs vs Transformers}
+    \begin{table}[]
+    \centering
+    \begin{tabular}{|l|c|c|}
+    \hline
+    \textbf{Aspect} & \textbf{RNN / LSTM} & \textbf{Transformer} \\
+    \hline
+    Computation & Sequential & Parallel \\
+    Long-range dependencies & Hard (signal decays) & Direct (any-to-any) \\
+    Path length between tokens & $O(n)$ & $O(1)$ \\
+    Complexity per layer & $O(n \cdot d^2)$ & $O(n^2 \cdot d)$ \\
+    Order information & Built-in (recurrence) & Added (positional encoding) \\
+    \hline
+    \end{tabular}
+    \end{table}
+    \vspace{0.4cm}
+    \begin{itemize}
+        \item Transformers trade quadratic attention cost for full parallelism and shorter gradient paths.
+        \item This makes them far more scalable on modern hardware, which is the key to large pretrained models.
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/transformer_limitations ----
+\section{Limitations and Future Directions}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{Limitations and Future Directions}
+\end{frame}
+
+\begin{frame}{Limitations of Transformers}
+    \begin{itemize}
+        \item \textbf{Quadratic complexity}: self-attention scales as $O(n^2)$ in sequence length.
+        \item \textbf{Data hungry}: need large datasets or pretraining to perform well.
+        \item \textbf{Weak inductive biases}: unlike CNNs/RNNs, no built-in locality or order bias; order must be injected via positional encodings.
+        \item \textbf{Memory intensive}: long sequences are expensive to store and compute.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \begin{itemize}
+        \item \textbf{Efficient attention}: \href{https://arxiv.org/abs/2006.04768}{Linformer}, \href{https://arxiv.org/abs/2009.14794}{Performer}, \href{https://arxiv.org/abs/2004.05150}{Longformer}, \href{https://arxiv.org/abs/2205.14135}{FlashAttention}.
+        \item \textbf{Vision}: extend self-attention to images (\href{https://arxiv.org/abs/2010.11929}{Vision Transformers}, covered later in the course).
+        \item \textbf{Multimodality}: unify text, image, and audio in a single architecture (e.g., \href{https://arxiv.org/abs/2204.14198}{Flamingo}).
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/transformer_references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Transformers: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \begin{thebibliography}{99}
+        \bibitem{vaswani2017attention}
+        Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, \L., \& Polosukhin, I. (2017).
+        Attention is All You Need.
+        \emph{Advances in Neural Information Processing Systems}, 30.
+        \url{https://arxiv.org/abs/1706.03762}
+
+        \bibitem{bahdanau2015attention}
+        Bahdanau, D., Cho, K., \& Bengio, Y. (2015).
+        Neural Machine Translation by Jointly Learning to Align and Translate.
+        \emph{International Conference on Learning Representations}.
+        \url{https://arxiv.org/abs/1409.0473}
+
+        \bibitem{zhang2019sagan}
+        Zhang, H., Goodfellow, I., Metaxas, D., \& Odena, A. (2019).
+        Self-Attention Generative Adversarial Networks.
+        \emph{International Conference on Machine Learning}, 7354--7363.
+        \url{https://arxiv.org/abs/1805.08318}
+
+        \bibitem{cs231n}
+        Fei-Fei Li, Johnson, J., \& Yeung, S.
+        Stanford CS231n: Deep Learning for Computer Vision.
+        \url{http://cs231n.stanford.edu/}
+
+        \bibitem{umichdlcv}
+        Johnson, J.
+        UMich EECS 498.008/598.008: Deep Learning for Computer Vision.
+        \url{https://web.eecs.umich.edu/~justincj/teaching/eecs498/WI2022/}
+    \end{thebibliography}
+\end{frame}
+
+
+
+\end{document}

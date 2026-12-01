@@ -1,0 +1,2026 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/09_Introduction_to_Deep_Unsupervised_Learning.pdf
+% Flattened from LaTeX/Computer_Vision/09_Introduction_to_Deep_Unsupervised_Learning.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Deep Unsupervised Learning]{Deep Unsupervised Learning}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/dul/toc ----
+\begin{frame}[allowframebreaks]{Table of Contents}
+\begin{enumerate}
+    \setlength{\itemsep}{-0.2em}
+    \item Motivation
+    \item What is Deep Unsupervised Learning?
+    \item Learning Outcomes
+    \item Components / Supervised vs Unsupervised
+    \item Applications
+    \item Challenges
+    \item Types: Clustering, Dimensionality Reduction, Anomaly Detection
+    \item Clustering: K-means, Hierarchical, DBSCAN
+    \item Dimensionality Reduction: PCA, t-SNE, UMAP
+    \item References
+\end{enumerate}
+\end{frame}
+% ---- sections/dul/motivation ----
+\begin{frame}{Motivation: Why Go Beyond Supervised Learning?}
+    \textbf{Supervised learning is effective, but it has some limitations}:
+    \begin{itemize}
+        \item \textcolor{red}{Needs a lot of labeled data} to work well.
+        \item Getting labels can be \textcolor{red}{difficult or costly.}
+        \item \textcolor{red}{Depends on experts} to label the data.
+        \item Not practical for many real-world situations where \textcolor{red}{labeling is hard or impossible.}
+    \end{itemize}
+\end{frame}
+\begin{frame}{The Bottleneck}
+    \begin{itemize}
+        \item Humans are good at:
+        \begin{itemize}
+            \item Learning patterns from experience
+            \item Discovering hidden structures
+        \end{itemize}
+        \item But:
+        \begin{itemize}
+            \item They are slow and limited
+            \item Not always available
+            \item Can't always explain what they observe
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{A New Possibility}
+    \begin{itemize}
+        \setlength{\itemsep}{1cm}
+        \item What if machines could learn to:
+        \begin{itemize}
+            \item Find hidden patterns
+            \item Understand structures in data
+            \item Group and compare similar things
+        \end{itemize}
+        \item[] {\Large \textbf{Without any human-provided labels?}}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Unsupervised Learning to the Rescue}
+    \begin{itemize}
+        \item Learns \textbf{without labels}
+        \item Discovers \textbf{structure within the data}
+        \item Mimics how humans learn from \textbf{observation}
+        \item Useful for:
+        \begin{itemize}
+            \item Clustering
+            \item Dimensionality reduction
+            \item Representation learning
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Deep?}
+    \begin{itemize}
+        \item Simple models can’t handle:
+        \begin{itemize}
+            \item High variability in real-world data
+            \item Complex abstract features
+        \end{itemize}
+        \item We need:
+        \begin{itemize}
+            \item Neural networks
+            \item With many layers $\rightarrow$ \textbf{``Deep''}
+            \item To learn hierarchical patterns
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}{Deep Unsupervised Learning: The Goal}
+    \begin{itemize}
+        \item Discover hidden patterns
+        \item Learn rich representations
+        \item Group and distinguish data points
+        \item Match similar structures
+    \end{itemize}
+\end{frame}% ---- sections/dul/definition ----
+\begin{frame}{What is Deep Unsupervised Learning?}
+    \textbf{Deep Unsupervised Learning} aims to discover \textbf{hidden patterns} and \textbf{structures} in raw data using deep neural networks, \textbf{without any human-provided labels}. 
+    
+    It focuses on \textbf{capturing rich patterns in raw data with deep networks in a label-free way}.
+        \begin{itemize}
+            \item \textbf{Learns from observation}: mimics how humans learn from experience
+            \item \textbf{Discovers structure}: finds groups, similarities, and representations
+            \item \textbf{Scales to complex data}: uses deep models to capture abstract features
+            \item \textbf{Generative Models}: recreate raw data distribution
+            \item \textbf{Self-supervised Learning}: “puzzle” tasks that require semantic understanding
+        \end{itemize}
+        \vspace{0.5em}
+        \centering
+        {\Large \textbf{Why do we care?}}
+\end{frame}
+
+\begin{frame}{}
+    \begin{center}
+    \begin{minipage}{0.9\textwidth}
+        \begin{columns}
+            \column{0.2\textwidth}
+                \includegraphics[width=0.8\linewidth]{images/dul/slide_15_1_img.png}
+            \column{0.5\textwidth}
+                \centering
+                \textbf{Geoffrey Hinton}\\
+                (in his 2014 AMA on Reddit)
+        \end{columns}
+        \vspace{1em}
+        \begin{center}
+        \textit{“The brain has about $10^{14}$ synapses and we only live for about $10^{9}$ seconds. 
+        So we have a lot more parameters than data. This motivates the idea that we must do a lot of 
+        unsupervised learning since the perceptual input (including proprioception) is the only place 
+        we can get $10^{5}$ dimensions of constraint per second.”}
+        \end{center}
+    \end{minipage}
+    \end{center}
+\end{frame}
+
+\begin{frame}{}
+    \begin{columns}
+        \column{0.3\textwidth}
+            \centering
+            \includegraphics[width=0.8\linewidth]{images/dul/slide_16_2_img.png}
+            \textbf{Yann LeCun}\\[1em]
+            \textcolor{blue}{Need tremendous amount of information to build machines that have common sense and generalize well.}\\[1em]
+            [LeCun, ``Predictive Learning'' keynote, NeurIPS 2016]
+        \column{0.7\textwidth}
+            \includegraphics[width=1.0\linewidth]{images/dul/slide_16_1_img.png}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{``Ideal Intelligence''}
+    \begin{itemize}
+        \item \textbf{“Ideal Intelligence” is all about compression} (finding all patterns)
+        \item Finding all patterns = short description of raw data (\textit{low Kolmogorov Complexity})
+        \item Shortest code-length = optimal inference (\textit{Solomonoff Induction})
+        \item Extensible to optimal action-making agents (\textit{AIXI})
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Transfer Learning via Compression:}
+    \begin{itemize}
+        \item Assume we pretrain unsupervised on Data Distribution $D_1$ and then finetune on Data Distribution $D_2$
+        \item If $D_1$ and $D_2$ are related, compressing $D_2$ conditioned on $D_1$ should be more efficient than compressing $D_2$ outright
+        \item \textbf{Hence:} pretraining on $D_1$ should aid faster learning of $D_2$
+    \end{itemize}
+\end{frame}% ---- sections/dul/learning-outcomes ----
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{enumerate}
+        \item \textbf{Define} deep unsupervised learning and \textbf{differentiate} it from supervised approaches.
+        \item \textbf{Understand} the importance and real-world applications of unsupervised learning in:
+        \begin{itemize}
+            \item Natural language processing
+            \item Computer vision
+            \item Fraud detection
+        \end{itemize}
+        \item \textbf{Identify} key challenges in unsupervised learning:
+        \begin{itemize}
+            \item Model evaluation
+            \item Lack of labeled ground truth
+        \end{itemize}
+
+        \framebreak
+
+        \item \textbf{Classify} main types of unsupervised learning tasks:
+        \begin{itemize}
+            \item Clustering
+            \item Dimensionality reduction
+            \item Anomaly detection
+        \end{itemize}
+        \item \textbf{Compare} the main clustering algorithms and the assumptions each one makes:
+        \begin{itemize}
+            \item K-means
+            \item Hierarchical clustering
+            \item DBSCAN
+        \end{itemize}
+        \item \textbf{Explain} core dimensionality reduction techniques:
+        \begin{itemize}
+            \item Principal Component Analysis (PCA)
+            \item t-Distributed Stochastic Neighbor Embedding (t-SNE)
+            \item Uniform Manifold Approximation and Projection (UMAP)
+        \end{itemize}
+    \end{enumerate}
+\end{frame}% ---- sections/dul/components ----
+\begin{frame}[allowframebreaks]{Components of Unsupervised Learning}
+\begin{itemize}
+    \item \textbf{Data}: Unlabeled data, e.g., images, text, or sensor readings.
+    \item \textbf{Model}: A mathematical representation of the data, e.g., a mixture model or a neural network.
+    \item \textbf{Objective function}: A measure of how well the model fits the data, e.g., likelihood or reconstruction error.
+    \item \textbf{Optimization algorithm}: An algorithm to minimize the objective function, e.g., gradient descent or expectation-maximization.
+    \item \textbf{Evaluation metrics}: Measures to assess the quality of the learned model, e.g., silhouette score or clustering accuracy.
+\end{itemize}
+\vspace{1em}
+\textbf{Applications}: Use cases for unsupervised learning, e.g., clustering, dimensionality reduction, or anomaly detection.
+
+\framebreak
+
+\includegraphics[width=1.0\textwidth,keepaspectratio]{images/dul/unsupervised.png}
+{\small \textit{Source: geeksforgeeks.org}}
+\end{frame}
+
+\begin{frame}[fragile]{Supervised vs Unsupervised Learning}
+  \scriptsize  % or \footnotesize, \small, even \tiny if absolutely necessary 
+  \begin{table}[h!]
+    \centering
+    \begin{tabular}{|p{2cm}|p{3cm}|p{3cm}|}
+      \hline
+      \textbf{Aspect}        & \textbf{Supervised Learning}                                              & \textbf{Unsupervised Learning}                                                                  \\
+      \hline
+      \textbf{Objective}     & Learn a function \(f\) from labeled input–output pairs.                  & Discover structure or representations in unlabeled data.                                          \\
+      \hline
+      \textbf{Evaluation}    & Accuracy, precision/recall on held‑out labels.                           & Clustering validity indices (e.g.\ silhouette), reconstruction error.                             \\
+      \hline
+      \textbf{Cost}          & Methods range from \(\mathcal O(n)\) to \(\mathcal O(n^3)\) per fit.     & k‑means \(\mathcal O(nkd)\), hierarchical \(\mathcal O(n^2)\), PCA \(\mathcal O(nd^2)\).         \\
+      \hline
+      \textbf{Labels/Clusters} & Fixed, known set of classes.                                           & Number of clusters unknown; must be chosen or inferred.                                           \\
+      \hline
+      \textbf{Output}        & Classifier or regressor for new inputs.                                  & Cluster assignments, embeddings, density models, or generative samples.                           \\
+      \hline
+    \end{tabular}
+    \caption{Key differences between Supervised and Unsupervised Learning}
+  \end{table}
+\end{frame}
+
+% ---- sections/dul/applications ----
+\begin{frame}[allowframebreaks]{Unsupervised Learning - Applications}
+    Deep Unsupervised Learning is already used across several areas:
+    \begin{itemize}
+        \item \textbf{Generate Novel Data}: Create new data samples similar to the training set.
+        \item \textbf{Conditional Synthesis Technology}: Enable advanced applications such as WaveNet for audio generation and GAN-based models like pix2pix for image-to-image translation.
+        \item \textbf{Compression}: Learn compact representations for efficient data storage and transmission.
+        \item \textbf{Improve Downstream Tasks}: Enhance performance of supervised tasks through unsupervised or self-supervised pre-training.
+        \item \textbf{Production-Level Impact}: Power real-world systems, e.g., Google Search improvements with BERT pre-training.
+        \item \textbf{Flexible Building Blocks}: Provide reusable components for larger machine learning pipelines.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Application: Generate Images}
+    \begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight]{images/dul/slide_19_1_img.png}
+    \caption{[Deep Belief Nets, Hinton, Osindero, Teh, 2006]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{columns}
+        \column{0.5\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=1\textwidth]{images/dul/slide_21_1_img.png}
+            \end{figure}
+        \column{0.5\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=1\textwidth]{images/dul/slide_21_2_img.png}
+            \end{figure}
+    \end{columns}
+    \vspace{1em}
+    \centering
+    [GAN, Goodfellow et al. 2014]
+
+\end{frame}
+
+
+\begin{frame}{Application: Discovering Structure in Digits}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.75\textheight,keepaspectratio]{images/dul/discover-structure.jpg}
+    \caption{Unsupervised learning can discover structure in digits without any labels.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Application: DNA Analysis}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.75\textheight,keepaspectratio]{images/dul/dim-reduce.jpg}
+    \caption{Dimensionality reduction applied to DNA reveals the geography of European countries. [Novembre et al., ``Genes mirror geography within Europe'', Nature 456, 2008]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Application: Text to Image Generation}
+    \centering
+    “a masterful oil painting a persian exotic cat discovering their astounding crypto losses while checking their phone”
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.68\textheight,keepaspectratio]{images/dul/slide_29_1_img.png}
+    \end{figure}
+    \centering
+    [DALL$\cdot$E 2, OpenAI, 2022]
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Application: Text to Audio Generation}
+    \begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight]{images/dul/slide_34_1_img.png}
+    \caption{[AudioCraft, Copet et al., 2023]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Application: Text to Speech Generation}
+    \begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight]{images/dul/slide_35_1_img.png}
+    \caption{[Tacotron2, Shen et al., 2018]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Application: Generate Math}
+    \begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight]{images/dul/slide_43_1_img.png}
+    \caption{[Char-RNN, Karpathy, 2015]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[t]{Application: Generate Text}
+    \textbf{Prompt [human written]}: 
+    {\small A train carriage containing controlled nuclear materials was stolen in Cincinnati today. Its whereabouts are unknown.} \\
+\textbf{GPT-2}: {\small The incident occurred on the downtown train line, which runs from Covington and Ashland stations. In an email to Ohio news outlets, the U.S. Department of Energy said it is working with the Federal Railroad Administration to find the thief.
+‘The theft of this nuclear material will have significant negative consequences on public and environmental health, our workforce and the economy of our nation,’ said Tom Hicks, the U.S. Energy Secretary, in a statement. ‘Our top priority is to secure the theft and ensure it doesn’t happen again.’
+The stolen material was taken from the University of Cincinnati’s Research Triangle Park nuclear research site, according to a news release from Department officials.
+The Nuclear Regulatory Commission did not immediately release any information. According to the release, the U.S. Department of Energy’s Office of Nuclear Material Safety and Security is leading that team’s investigation.
+‘The safety of people, the environment and the nation’s nuclear stockpile is our highest priority,’ Hicks said. ‘We will get to the bottom of this and make no excuses.’}
+
+\vspace{0.25em}
+\centering
+{\small[OpenAI’s GPT2 -- Radford, Wu, Child, Luan, Amodei, Sutskever, 2019]}
+\end{frame}% ---- sections/dul/challenges ----
+\begin{frame}[allowframebreaks]{Unsupervised Learning - Challenges}
+    Why is unsupervised learning challenging?
+    \begin{itemize}
+        \item \textbf{Exploratory data analysis}: Unsupervised learning is often used for exploratory data analysis, where the goal is to discover patterns or structures in the data without any prior knowledge of the labels.
+        \item \textbf{Difficult to assess performance}: Evaluating the performance of unsupervised learning algorithms can be challenging, as there are no ground truth labels to compare against (``right answer'' unknown).
+        \item \textbf{Sensitivity to noise}: Unsupervised learning algorithms can be sensitive to noise and outliers in the data, which can lead to misleading results.
+        \item \textbf{Curse of dimensionality}: As the number of features increases, the data becomes sparse, making it difficult to find meaningful patterns.
+        \item \textbf{Lack of labeled data}: There is no supervision signal to guide the learning process toward task-relevant structure.
+        \item \textbf{Interpretability issues}: The patterns and representations discovered can be hard to interpret or validate.
+    \end{itemize}
+\end{frame}% ---- sections/dul/types ----
+\begin{frame}[allowframebreaks]{Unsupervised Learning - Types}
+    \begin{itemize}
+        \item \textbf{Cluster Analysis}: 
+        \begin{itemize}
+            \item For identifying homogeneous subgroups of samples.
+            \item \textbf{Examples}: K-means, hierarchical clustering, DBSCAN.
+        \end{itemize}    
+        \item \textbf{Dimensionality Reduction}:
+        \begin{itemize}
+            \item For finding a low-dimensional representation to characterize and visualize the data.
+            \item Reducing the number of features in a dataset while preserving important information.
+            \item \textbf{Examples}: PCA, t-SNE, UMAP.
+        \end{itemize}
+        \item \textbf{Anomaly Detection}: 
+        \begin{itemize}
+            \item \textbf{Finding outliers in the dataset}: Identifying unusual (rare items, events, or observations) data points that do not conform to expected patterns.
+            \item \textbf{Examples}: Isolation Forest, One-Class SVM, Autoencoders.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% ---- sections/dul/clustering ----
+\begin{frame}[allowframebreaks]{Clustering}
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        A set of methods for finding  subgroups within the dataset. 
+        \vspace{0.8em}
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em}
+            \item Observations should share  common characteristics within the  same group, but differ across  groups.
+            \item Groupings are determined from  attributes of the data itself, which is what  differs from classification.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.95\textwidth,keepaspectratio]{images/dul/clustering-example.png}
+            \caption{Taking a 2 dimensional dataset and separating it into 3 distinct clusters. [\href{https://medium.com/square-corner-blog/so-you-have-some-clusters-now-what-abfd297a575b}{Source}]}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\framebreak
+
+\begingroup\setlength{\parfillskip}{0pt plus 1fil}%
+\begin{algorithm}[H]
+\caption{Centroid-Based (K-means-style) Clustering}
+
+\KwIn{Dataset $D = \{x_1, x_2, \dots, x_n\}$, number of clusters $k$}
+\KwOut{Cluster assignments for each data point}
+
+\vspace{0.5em}
+\textbf{Initialization:} Randomly initialize $k$ cluster centroids or seeds\;
+
+\vspace{0.5em}
+\Repeat{convergence or maximum iterations reached}{
+    \vspace{0.3em}
+    \textbf{Assignment Step:} Assign each data point $x_i$ to the nearest cluster based on a distance metric\;
+    
+    \vspace{0.3em}
+    \textbf{Update Step:} Recompute cluster centroids using current assignments\;
+}
+
+\vspace{0.5em}
+\Return Final cluster assignments\;
+\vspace{0.8em}
+
+\end{algorithm}
+
+\endgroup
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Clustering Vs Classification}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,keepaspectratio]{images/dul/sample-clustering-classification.png}
+    \caption{Sample data points. [Source: CME 250, S. Wang, Stanford]}
+\end{figure}
+
+\framebreak
+
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+        \textbf{Classification}
+        \begin{itemize}
+            \item Labels available
+            \item Assigning to known classes
+            \item Supervised
+        \end{itemize}
+        \vspace{0.8em}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.92\textwidth,height=0.46\textheight,keepaspectratio]{images/dul/sample-result-classification.png}
+            \caption{Classification result.}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \textbf{Clustering}
+        \begin{itemize}
+            \item No labels
+            \item Grouping based on similarity
+            \item Unsupervised
+        \end{itemize}
+        \vspace{0.8em}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.92\textwidth,height=0.46\textheight,keepaspectratio]{images/dul/sample-result-clustering.png}
+            \caption{Clustering result.}
+        \end{figure}
+    \end{column}
+\end{columns}
+\centering
+{\scriptsize [Source: CME 250, S. Wang, Stanford]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Clustering: Types}
+    \begin{itemize}
+        \item \textbf{Centroid-Based Clustering}: Groups data points based on their proximity to a central point, such as K-means or K-medoids.
+        \item \textbf{Hierarchical Clustering}: Builds a hierarchy of clusters using either agglomerative (bottom-up) or divisive (top-down) approaches.
+        \item \textbf{Density-Based Clustering}: Grows clusters out of regions where points are packed closely together and labels sparse regions as noise, such as DBSCAN or OPTICS.
+        \item \textbf{Model-Based Clustering}:
+        \begin{itemize}
+            \item Each cluster is represented by a parametric distribution.
+            \item Dataset is a mixture of distributions.
+            \item Assumes a probabilistic model for the data and uses statistical methods to identify clusters, such as Gaussian Mixture Models (GMM).
+        \end{itemize}
+        \item \textbf{Hard Clustering}: 
+        \begin{itemize}
+            \item Each data point is assigned exclusively to exactly one cluster.
+            \item \textbf{Example algorithms}: K-means, Hierarchical clustering.
+            \item \textbf{Interpretation}: No ambiguity; clusters are crisp and non-overlapping.
+        \end{itemize}
+        \item \textbf{Soft/Fuzzy Clustering}: 
+        \begin{itemize}
+            \item Each data point can belong to multiple clusters simultaneously with varying degrees of membership (probabilities or weights).
+            \item \textbf{Example algorithms}: Gaussian Mixture Models (GMM), Fuzzy C-means.
+            \item \textbf{Interpretation}: Reflects uncertainty or mixed membership; clusters can overlap.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% ---- sections/dul/clustering/KMeans ----
+\begin{frame}[allowframebreaks]{Clustering - K-means}
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        Groups data into $K$ clusters that  satisfy two properties.
+        \vspace{0.8em}
+        \begin{enumerate}
+            \setlength{\itemsep}{0.5em}
+            \item Each observation belongs to at least one of the $K$ clusters.
+            \item Clusters are non-overlapping.  No observation belongs to more  than one cluster.
+        \end{enumerate}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.95\textwidth,keepaspectratio]{images/dul/kmeans/k-means-example-1.jpg}
+            \caption{Clusters.}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\framebreak
+
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+    A good clustering is one for which the \textit{within-cluster variation} is as small as possible.
+
+    \vspace{1em}
+
+    Denote each cluster by $C_k$, and let $W(C_k)$ be a measure of the within-cluster variation.
+
+    \vspace{1em}
+
+    K-means aims to solve the following optimization problem:
+
+    \vspace{0.5em}
+
+    \begin{equation}
+        \operatorname*{minimise}_{C_1, \ldots, C_K} \left\{ \sum_{k=1}^{K} W(C_k) \right\}
+    \end{equation}
+
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.95\textwidth,keepaspectratio]{images/dul/kmeans/k-means-example-1.jpg}
+            \caption{Clusters.}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\framebreak
+
+\begin{block}{}
+    How to measure within-cluster variation? 
+
+    \vspace{0.5em}
+
+    The most common choice is squared Euclidean distance:
+        \begin{equation}
+            W(C_k) = \frac{1}{|C_k|} \sum_{i, i' \in C_k} \sum_{j=1}^{p} (x_{ij} - x_{i'j})^2
+        \end{equation}
+    
+        where $|C_k|$ is the number of points in cluster $C_k$ and $x_{ij}$ is the $j^{th}$ feature of the $i^{th}$ point.
+    
+    \vspace{0.5em}
+    
+    Which means overall we solve:
+        \begin{equation}
+            \operatorname*{minimise}_{C_1, \ldots, C_K} \left\{ \sum_{k=1}^{K} \frac{1}{|C_k|} \sum_{i, i' \in C_k} \sum_{j=1}^{p} (x_{ij} - x_{i'j})^2 \right\}
+        \end{equation}
+\end{block}
+
+\framebreak
+
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item It turns out that this optimization problem is difficult to solve, as it is  discrete and there are nearly $K^n$	ways to split $n$ samples into $K$ clusters.
+    \item In practice, use an iterative algorithm that finds a local minimum to this  optimization.
+\end{itemize}
+
+\framebreak
+
+\begingroup\setlength{\parfillskip}{0pt plus 1fil}%
+\begin{algorithm}[H]
+\caption{K-means Clustering Algorithm}
+\KwIn{Dataset $D = \{x_1, x_2, \dots, x_n\}$, number of clusters $k$}
+\KwOut{Cluster assignments for each data point}
+
+\vspace{0.8em}
+
+\textbf{Initialization:} Randomly initialize $k$ cluster centroids or seeds\;
+
+\vspace{0.8em}
+
+\textbf{Repeat until convergence:}
+\begin{itemize}
+    \item \textbf{Assignment Step:} Assign each data point $x_i$ to the nearest cluster based on a distance metric\;
+    \vspace{0.5em}
+    \item \textbf{Update Step:} Recompute cluster centroids using current assignments\;
+    \vspace{0.5em}
+    \item \textbf{Convergence Check:} Check if cluster assignments have changed or if centroids have stabilized\;
+\end{itemize}
+
+\vspace{0.8em}
+
+\textbf{Return:} Final cluster assignments and centroids\;
+\vspace{0.8em}
+
+\end{algorithm}
+
+\endgroup
+
+\framebreak
+
+\begin{center}
+    Watch the K-means clustering algorithm in action:
+
+    \vspace{1em}
+
+    \href{https://www.youtube.com/watch?v=2lZZ_FzlIJY}{%
+    \includegraphics[width=0.6\textwidth,keepaspectratio]{images/thumbnails/k-means-youtube-thumbnail-0.png}
+    }
+
+    \vspace{0.5em}
+
+    {\scriptsize [Video thumbnail: ``K-Means Algorithm Visualization'' (YouTube), linked above]}
+\end{center}
+
+\framebreak
+
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        \begin{enumerate}
+            \setlength{\itemsep}{1em}
+            \item It can be shown that the value of  the objective function will never  increase at each iteration of $k$-means.
+            \item Since the algorithm finds local  minima, however, it will result in  different clusters with different  initializations.
+        \end{enumerate}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{images/dul/kmeans/k-mean-different-init.jpg}
+            \caption{Different initializations of K-means. [ISL Fig.~10.7 (8th printing 2017),
+            via CME 250, S. Wang, Stanford]}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{K-means - Pros and Cons}
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        \textbf{Pros}
+        \begin{itemize}
+            \setlength{\itemsep}{1em}
+            \item Simple and easy to implement
+            \item Scales to large datasets
+            \item Works well with spherical clusters
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \textbf{Cons}
+        \begin{itemize}
+            \setlength{\itemsep}{1em}
+            \item Sensitive to initial centroid placement and to small perturbations of the data
+            \item Assumes spherical clusters
+            \item Requires specifying the number of clusters $K$ in advance
+            \item Sensitive to outliers
+            \item May converge to local minima
+            \item Not suitable for non-convex shapes
+        \end{itemize}
+    \end{column}
+\end{columns}
+\end{frame}% ---- sections/dul/clustering/hierarchical ----
+\begin{frame}[allowframebreaks]{Clustering - Hierarchical}
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        Cluster based on distances  between observations.
+
+        \vspace{0.8em}
+
+        Represented as a tree hierarchy  (\textit{dendrogram}) rather than a  partition of data.
+
+        \vspace{0.8em}
+
+        Does not require committing to a  choice of $K$.
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.8\textwidth,keepaspectratio]{images/dul/hierarchical/breast-tumor-subtypes.jpg}
+            \caption{Sørlie, Therese, et al. (2003) ``Repeated observation of breast tumor subtypes in independent gene expression data sets,'' PNAS.}
+        \end{figure}
+    \end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Clustering - Hierarchical: Dendrograms}
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em}
+            \item Each leaf in a dendrogram is a sample/  observation.
+            \item As we move up the dendrogram, observations  that are similar to each other begin to fuse  into branches.
+            \item Branches then fuse into bigger branches.
+            \item Observations that fuse later (near the top of  the tree, or root) are more different than observations that fuse earlier (near the leaves).
+        \end{itemize}
+    \end{column}
+
+    \vspace{0.8em}
+
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.95\textwidth,height=0.62\textheight,keepaspectratio]{images/dul/hierarchical/dendrograms.png}
+            \caption{James, Witten, Hastie \& Tibshirani, \emph{An Introduction to Statistical Learning} (ISL), 8th printing 2017}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\framebreak
+
+\begin{block}{}
+    Note that the horizontal distance between observations on a  dendrogram is not the appropriate assessment of observation  similarity. Instead, look at vertical axis where branches are first fused.
+
+    \vspace{1.5em}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.95\textwidth,height=0.55\textheight,keepaspectratio]{images/dul/hierarchical/dendograms-distance-metric.png}
+        \caption{ISL (8th printing 2017)}
+    \end{figure}
+\end{block}
+
+\framebreak
+
+\begin{columns}
+    \begin{column}{0.45\textwidth}
+        Clusters are created by  making a horizontal cut  across the dendrogram.  Clusters are the separate  trees below the cut.
+    \end{column}
+
+    \vspace{0.8em}
+
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1.0\textwidth,height=0.62\textheight,keepaspectratio]{images/dul/hierarchical/dendrograms-cluster.png}
+            \caption{ISL (8th printing 2017)}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\framebreak
+
+\begin{block}{Building a Dendrogram}
+    A dendrogram is most commonly built using a bottom-up or agglomerative algorithm.
+
+    \vspace{0.8em}
+
+    We start at the leaves and group observations until we reach the root  containing the entire dataset.
+    
+    \vspace{0.8em}
+
+    Like in $k$-means, we need a measure of similarity. Again, the most  common is Euclidean distance.
+
+    \vspace{0.8em}
+
+    \begin{itemize}
+        \setlength{\itemsep}{0.5em}
+        \item Compute the distance between each pair of observations.
+        \item Merge the two closest observations into a cluster.
+        \item Compute the distance between the new cluster and all other observations.
+        \item Repeat until all observations are in one cluster.
+        \item The distance between clusters is computed using a linkage method.
+    \end{itemize}
+\end{block}
+
+\framebreak
+
+\begingroup\setlength{\parfillskip}{0pt plus 1fil}%
+\begin{algorithm}[H]
+\caption{Hierarchical Clustering Algorithm}
+\KwIn{Dataset $D = \{x_1, x_2, \dots, x_n\}$}
+\KwOut{Dendrogram representing the hierarchical structure of clusters}
+\textbf{Initialization:} Treat each data point as a separate cluster\;
+\textbf{Compute distance matrix:} Calculate pairwise distances between all clusters\;
+\textbf{Repeat until only one cluster remains:}
+\begin{itemize}
+    \item Find the two closest clusters based on the distance matrix\;
+    \item Merge the two clusters into a new cluster\;
+    \item Update the distance matrix to reflect the new cluster\;
+    \item Recompute distances between the new cluster and all other clusters using a linkage method\;
+\end{itemize}
+\textbf{Return:} Dendrogram representing the hierarchical structure of clusters\;
+\end{algorithm}
+
+\endgroup
+\href{https://www.w3schools.com/python/python_ml_hierarchial_clustering.asp}{w3schools: Codes and Playground}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.7\textheight,keepaspectratio]{images/dul/hierarchical/dendrogram-interpretation.png}
+    \caption{Dendrogram interpretation.}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Clustering - Hierarchical: Distance Metrics}
+\vspace*{-2em}
+\begin{block}{Distance between groups}
+    It’s easy to compute Euclidean distance between two observations.  What is the distance or similarity between two groups or clusters of  observations?
+    
+    \vspace{0.8em}
+    \textbf{Linkage}: defines the dissimilarity between two groups of observations.  Most common types are \textit{complete}, \textit{average}, \textit{single}, and \textit{centroid}.
+\end{block}
+
+\framebreak
+
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item \textbf{Single Linkage}: Distance between two clusters is the minimum distance between any two points in the clusters.
+    \item \textbf{Complete Linkage}: Distance between two clusters is the maximum distance between any two points in the clusters.
+    \item \textbf{Average Linkage}: Distance between two clusters is the average distance between all pairs of points in the clusters.
+    \item \textbf{Centroid Linkage}: Distance between two clusters is the distance between their centroids.
+    \item \textbf{Ward's Linkage}: Distance between two clusters is the increase in variance when the two clusters are merged.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/dul/hierarchical/linkage.png}
+    \caption{Linkage methods.}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/dul/hierarchical/dendrogram-linkage-types.png}
+    \caption{Dendrogram with different linkage types. [ISL Fig.~10.12 (8th printing 2017),
+    via CME 250, S. Wang, Stanford]}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Clustering - Hierarchical: Pros and Cons}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+        \textbf{Pros}
+        \begin{itemize}
+            \setlength{\itemsep}{1em}
+            \item No need to specify the number of clusters $K$ in advance.
+            \item Dendrograms provide a visual representation of the clustering process.
+            \item Can capture complex cluster shapes and relationships.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \textbf{Cons}
+        \begin{itemize}
+            \setlength{\itemsep}{1em}
+            \item Computationally expensive for large datasets.
+            \item Must choose where to cut the dendrogram, and the cut height that gives the best clusters is not obvious.
+            \item Sensitive to similarity measure and type of linkage used.
+            \item Sensitive to noise and outliers.
+        \end{itemize}
+    \end{column}
+\end{columns}
+\end{frame}
+% ---- sections/dul/clustering/dbscan ----
+\begin{frame}[allowframebreaks]{Clustering - Density-Based Methods}
+\begin{itemize}
+    \setlength{\itemsep}{0.1em}
+    \item Clustering based on density (local cluster criterion), such as density-connected points or based on an explicitly constructed density function.
+    \item \textbf{Major features}:
+    \begin{itemize}
+        \item Discover clusters of arbitrary shape
+        \item Handle noise
+        \item One scan
+        \item Need density parameters
+    \end{itemize}
+
+    \framebreak
+    
+    \item \textbf{Major algorithms}:
+    \begin{itemize}
+        \item DBSCAN (Density-Based Spatial Clustering of Applications with Noise): Ester, et al. (KDD’96)
+        \item OPTICS (Ordering Points to Identify the Clustering Structure): Ankerst, et al. (SIGMOD’99)
+        \item HDBSCAN (Hierarchical Density-Based Spatial Clustering of Applications with Noise): Campello, et al. (ACM TKDD’15)
+        \item DENCLUE (DENsity-based CLUstEring): Hinneburg and Keim (KDD’98)
+        \item CLIQUE (CLustering In QUEst): Agrawal, et al. (SIGMOD’98)
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Clustering - DBSCAN}
+\begin{itemize}
+    \item \textbf{DBSCAN} (Density-Based Spatial Clustering of Applications with Noise):
+    \begin{itemize}
+        \item Density = number of points within a specified radius $\epsilon$.
+        \item A point is a core point if it has at least MinPts points within $\epsilon$ (including itself). These are points that are at the interior of a cluster.
+        \item A border point has fewer than MinPts within $\epsilon$, but is in the neighborhood of a core point
+        \item A noise point is any point that is not a core point or a border point.
+        \item Groups together points that are closely packed together, marking as outliers points that lie alone in low-density regions.
+        \item Parameters:
+        \begin{itemize}
+            \item $\epsilon$: Maximum distance between two points for them to be considered as in the same neighborhood.
+            \item MinPts: Minimum number of points required to form a dense region.
+        \end{itemize}
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.66\textheight,keepaspectratio]{images/dul/dbscan/dbscan-features.png}
+    \caption{DBSCAN features: Core, Border, and Noise Points [Tan, Steinbach \& Kumar,
+    \emph{Introduction to Data Mining}, via C. F. Eick, Machine Learning, Univ. of Houston]}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Clustering - DBSCAN: Algorithm}
+\begingroup\setlength{\parfillskip}{0pt plus 1fil}%
+\begin{algorithm}[H]
+\caption{Graph-Based DBSCAN Clustering}
+\KwIn{Set of points $P$, distance threshold $\varepsilon$, minimum number of points $minPts$}
+\KwOut{A set of clusters}
+
+Construct a directed graph $G = (V, E)$ where each node in $V$ corresponds to a point in $P$\;
+
+\ForEach{point $c \in P$}{
+    \If{$c$ is a core point (i.e., $|\mathcal{N}_\varepsilon(c)| \geq minPts$)}{
+        \ForEach{point $p \in \mathcal{N}_\varepsilon(c)$}{
+            Add a directed edge $(c \rightarrow p)$ to $E$\;
+        }
+    }
+}
+
+$N \leftarrow V$\;
+
+\While{there exists a core point $c \in N$}{
+    Let $X$ be the set of nodes reachable from $c$ via directed edges in $G$\;
+    Form a cluster $C = X \cup \{c\}$\;
+    Remove all nodes in $C$ from $N$\;
+}
+
+\end{algorithm}
+
+\endgroup
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Clustering - DBSCAN: Core, Border, and Noise Points}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+       \begin{figure}
+            \centering
+            \includegraphics[width=0.82\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dbscan/dbscan-original-pts-1.png}
+            \caption{Original Points}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.82\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dbscan/dbscan-core-border-noise.png}
+            \caption{Point types: \textcolor{green}{Core}, \textcolor{blue}{Border}, and \textcolor{red}{Noise} Points [Tan, Steinbach \& Kumar, \emph{Introduction to Data Mining}]}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\begin{center}
+Eps = 10, MinPts = 4
+\end{center}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{When DBSCAN Works Well}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+       \begin{figure}
+            \centering
+            \includegraphics[width=0.82\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dbscan/dbscan-original-pts-1.png}
+            \caption{Original Points}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.82\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dbscan/dbscan-clusters.png}
+            \caption{Clusters identified by DBSCAN}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+DBSCAN works well when:
+\begin{itemize}
+        \item Clusters are of varying shapes and sizes.
+        \item There is a clear distinction between dense and sparse regions.
+        \item The data contains noise or outliers.
+\end{itemize}
+
+\centering
+{\scriptsize [Tan, Steinbach \& Kumar, \emph{Introduction to Data Mining}, via C. F. Eick, Machine Learning, Univ. of Houston]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{When DBSCAN Doesn't Work Well}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+       \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dbscan/dbscan-original-pts-2.png}
+            \caption{Original Points}
+        \end{figure}
+
+        DBSCAN does not work well when:
+        \begin{itemize}
+            \item Clusters are of varying densities.
+            \item The data has varying scales or dimensions.
+            \item There are overlapping clusters.
+            \item The choice of $\epsilon$ and MinPts is not suitable for the data distribution.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dbscan/dbscan-clusters-1.png}
+            \caption{MinPts=4, $\epsilon$=9.75}
+        \end{figure}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dbscan/dbscan-clusters-2.png}
+            \caption{MinPts=4, $\epsilon$=9.92}
+        \end{figure}
+    \end{column}
+\end{columns}
+
+\centering
+{\scriptsize [Tan, Steinbach \& Kumar, \emph{Introduction to Data Mining}, via C. F. Eick, Machine Learning, Univ. of Houston]}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{DBSCAN: Determining $\epsilon$ and MinPts}
+\begin{itemize}
+    \item A common approach to determine $\epsilon$ is to use a k-distance graph:
+    \begin{itemize}
+        \item For each point, compute the distance to its k-th nearest neighbor.
+        \item Plot these distances in ascending order.
+        \item Look for a ``knee'' in the plot, which indicates a suitable value for $\epsilon$.
+    \end{itemize}
+    \item MinPts is often set based on domain knowledge or heuristics:
+    \begin{itemize}
+        \item A common rule of thumb is to set MinPts to at least the dimensionality of the data plus one (e.g., for 2D data, MinPts = 3).
+        \item Higher values of MinPts can lead to fewer clusters and more noise points.
+    \end{itemize}
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.58\textheight,keepaspectratio]{images/dul/dbscan/eps-determination.png}
+    \caption{Sorted 4-nearest-neighbour distance plot (MinPts=4); the knee gives $\epsilon$
+    [Tan, Steinbach \& Kumar, \emph{Introduction to Data Mining}; core/non-core annotation from
+    C. F. Eick, Machine Learning, Univ. of Houston]}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{DBSCAN: Complexity and Limitations}
+\begin{itemize}
+    \item \textbf{Complexity}:
+    \begin{itemize}
+        \item The time complexity of DBSCAN is $O(n \log n)$ for spatial data structures like KD-trees or R-trees, where $n$ is the number of points.
+        \item Without spatial indexing, the complexity can degrade to $O(n^2)$.
+        \item Space complexity is $O(n)$, as it needs to store the points and their cluster assignments.
+    \end{itemize}
+    \item \textbf{Limitations}:
+    \begin{itemize}
+        \item Sensitive to the choice of $\epsilon$ and MinPts parameters.
+        \item Struggles with clusters of varying densities.
+        \item Not suitable for high-dimensional data due to the curse of dimensionality.
+        \item Cannot handle clusters that are not well-separated in terms of density.
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{DBSCAN: Summary}
+\begin{itemize}
+    \item \textbf{Good}:
+    \begin{itemize}
+        \item Can discover clusters of arbitrary shape.
+        \item Effectively handles noise and outliers.
+        \item Requires only one scan of the data.
+        \item Does not require prior knowledge of the number of clusters.
+    \end{itemize}
+    \item \textbf{Bad}:
+    \begin{itemize}
+        \item Does not work well in high-dimensional datasets.
+        \item Parameter selection is tricky.
+        \item Has problems identifying clusters of varying densities (\textrightarrow{} SNN (Shared Nearest Neighbour) algorithm).
+        \item Density estimation is simplistic (\textrightarrow{} does not create a real density function, but rather a graph of density-connected points).
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{DBSCAN: Algorithm Revisited}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.66\textheight,keepaspectratio]{images/dul/dbscan/algorithm.png}
+    \caption{DBSCAN Algorithm Steps [Tan, Steinbach \& Kumar, \emph{Introduction to Data Mining},
+    via C. F. Eick, Machine Learning, Univ. of Houston]}
+\end{figure}
+\end{frame}% ---- sections/dul/dimensionality_reduction ----
+\begin{frame}[allowframebreaks]{Where are we heading?}
+\begin{columns}
+    \begin{column}{0.7\textwidth}
+       \begin{figure}
+            \centering
+            \includegraphics[width=\textwidth,keepaspectratio]{images/dul/gene-datapoints.png}
+            \caption{Gene expression matrix (genes $\times$ cells)}
+        \end{figure}
+        \vspace{1em}
+        \begin{itemize}
+            \item Each dot is a cell.
+            \item Groups of dots are similar cells.
+            \item Separation of groups could be interesting biology.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.3\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/gene-datapoints-plot.png}
+            \caption{Cells projected to 2D, coloured by group}
+        \end{figure}
+    \end{column}
+\end{columns}
+\centering
+{\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Too much data!}
+    \begin{itemize}
+        \item 5000 cells and 2500 measured genes
+        \item Realistically only 2 dimensions we can plot (x, y)
+    \end{itemize}
+\begin{columns}
+    \begin{column}{0.33\textwidth}
+       \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/gene-AB.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/genes-mean.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/genes-separations.png}
+        \end{figure}
+    \end{column}
+\end{columns}
+\centering
+{\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+% ---- sections/dul/dim-reduce/pca ----
+\begin{frame}[allowframebreaks]{Principal Component Analysis (PCA)}
+    \begin{itemize}
+        \item Principal Component Analysis (PCA) is a method for optimally summarizing large, multi-dimensional datasets.
+        \item PCA identifies a smaller number of dimensions (ideally 2) that retain most of the useful information present in the original data.
+        \item The technique constructs a set of new variables, called Principal Components (PCs), which are linear combinations of the original variables.
+        \item Each Principal Component represents a specific weighted sum of the original features. For example:
+        \begin{equation*}
+            \text{PC} = (10 \times \text{GeneA}) + (3 \times \text{GeneB}) + (-4 \times \text{GeneC}) + (-20 \times \text{GeneD}) + \ldots
+        \end{equation*}
+        \item By projecting the data onto these principal components, PCA reduces dimensionality while preserving as much variance (information) as possible.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{itemize}
+        \item Principal Component Analysis (PCA) is a method for optimally summarizing large, multi-dimensional datasets.
+        \item PCA identifies a smaller number of dimensions (ideally 2) that retain most of the useful information present in the original data.
+        \item The technique constructs a set of new variables, called Principal Components (PCs), which are linear combinations of the original variables.
+        \item Each Principal Component represents a specific weighted sum of the original features. For example:
+        \begin{equation*}
+            \textcolor{gray}{\text{PC}} = \textcolor{gray}{(}10 \textcolor{gray}{\times \text{GeneA}) + (}3 \textcolor{gray}{\times \text{GeneB}) + (}-4 \textcolor{gray}{\times \text{GeneC}) + (}-20 \textcolor{gray}{\times \text{GeneD}) + \ldots}
+        \end{equation*}
+        \item By projecting the data onto these principal components, PCA reduces dimensionality while preserving as much variance (information) as possible.
+    \end{itemize}
+
+    Simple example using 2 genes and 10 cells
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{How does PCA work?}    
+    Simple example using 2 genes and 10 cells
+    \vspace{1cm}
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/points.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/points-separation.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+
+    \framebreak
+
+    Find line of best fit, passing through the origin
+    \vspace{1cm}
+    \begin{columns}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/line-fit.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/line-fit-rotate.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/line-fit-best.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Assigning Loadings to Genes}
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.62\textwidth,height=0.44\textheight,keepaspectratio]{images/dul/dim-reduce/line-fit-best.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.62\textwidth,height=0.44\textheight,keepaspectratio]{images/dul/dim-reduce/line-eigenvector.png}
+            \caption{\textbf{Eigenvector} or Singular Vector
+            [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \begin{itemize}
+        \setlength{\itemsep}{-0.5em}
+        \item \textbf{Loadings} represent the contribution of each gene to the principal component.
+        \item For this example using 2 genes and 10 cells:
+        \begin{itemize}
+            \setlength{\itemsep}{-0.5em}
+            \item Gene1 loading: $0.82$
+            \item Gene2 loading: $0.57$
+        \end{itemize}
+        \item A higher loading means the gene has a greater influence on the principal component.
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{More Dimensions}    
+    \begin{columns}
+    \begin{column}{0.4\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/multi-pcs.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+        \begin{itemize}
+            \item The same idea extends to datasets with more dimensions ($n$ genes).
+            \item The first principal component (PC1) finds the direction of maximum variance, rotating in $(n-1)$ dimensions.
+            \item The next principal component (PC2) is perpendicular to PC1 and rotates in the remaining $(n-2)$ dimensions.
+            \item Each subsequent principal component is always perpendicular to the previous ones, capturing the next largest variance.
+            \item The last principal component is the only remaining perpendicular direction.
+            \item The number of principal components is at most $\min(\text{number of samples} - 1,\ \text{number of features})$.
+        \end{itemize}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Explaining Variance}    
+    \begin{itemize}
+        \item Each principal component (PC) explains a certain proportion of the total variance in the data. Together, all PCs account for 100\% of the variance.
+        \item PC1 always explains the largest amount of variance.
+        \item PC2 explains the next largest amount, and so on for subsequent PCs.
+        \item Since we typically plot only 2 dimensions (PC1 and PC2), it's important to check how much of the total variance these two PCs explain.
+        \item \textbf{How do we calculate this?}
+    \end{itemize}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/variance-explained.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{itemize}
+            \item Project each data point onto the principal component (PC).
+            \item Calculate the distance of each projected point to the origin.
+            \item Compute the sum of squared distances (SSD) from the origin.
+            \item This SSD is a measure of variance, called the \textit{eigenvalue}.
+            \item Divide the SSD by $(\text{number of points} - 1)$ to obtain the actual variance explained by the PC.
+        \end{itemize}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/variance-graph-1.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/variance-graph-2.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{So PCA is great then?}
+    Kind of\dots
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/pca-nonlinear-separation-1.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/pca-nonlinear-separation-2.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \begin{center}
+        Non-linear separation of values
+
+        {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{center}
+
+    \framebreak
+
+    Kind of\dots
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/pca-nonlinear-optimised-1.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/pca-nonlinear-optimised-2.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \begin{center}
+        Not optimised for 2-dimensions
+
+        {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{center}
+\end{frame}% ---- sections/dul/dim-reduce/tsne ----
+\begin{frame}[allowframebreaks]{tSNE to the rescue\dots}
+    \begin{itemize}
+        \item t-Distributed Stochastic Neighbour Embedding
+        \item Aims to solve the problems of PCA
+        \item Non-linear scaling to represent changes at different levels
+        \item Optimal separation in 2-dimensions
+    \end{itemize}
+    \vspace{1em}
+    \centering
+    [t-SNE, van der Maaten \& Hinton, JMLR 9, 2008; builds on SNE, Hinton \& Roweis, NIPS 2002]
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE: How does it work?}
+    \begin{itemize}
+        \item Based around all-vs-all table of pairwise cell to cell distances
+        \item Each cell is represented as a point in a high-dimensional space
+        \item The pairwise distances are converted into probabilities
+    \end{itemize}
+    \vspace{1em}
+    \begin{columns}
+        \begin{column}{0.33\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=0.85\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-points.png}
+            \end{figure}
+        \end{column}
+        \begin{column}{0.33\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=0.85\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-graph.png}
+            \end{figure}
+        \end{column}
+        \begin{column}{0.33\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=0.85\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-matrix.png}
+            \end{figure}
+        \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE: Underlying idea}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-high2low.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE: Stochastic Neighbor Embedding}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-stochastic.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-stochastic-steps.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{KL Divergence}
+    \begin{columns}
+    \begin{column}{0.4\textwidth}
+        Measures how one probability distribution diverges from another; it is asymmetric.
+
+        \vspace{1em}
+
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-similarity.jpg}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-similarity-graph.jpg}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE: Stochastic Neighbor Embedding}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-gradient.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.4\textwidth}
+        \begin{itemize}
+            \item The result of running the SNE algorithm on 3000 256-dimensional grayscale images of handwritten digits.
+            \item The classes are quite well separated even though SNE had no information about class labels.
+            \item Furthermore, within each class, properties like orientation, skew, and stroke thickness tend to vary smoothly across the space.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,height=0.7\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-result-1.png}
+            \caption{[Hinton \& Roweis, ``Stochastic Neighbor Embedding'', NIPS 2002, Fig.~1]}
+        \end{figure}
+    \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Symmetric SNE}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{images/dul/dim-reduce/symmetric-sne.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{t-Distribution}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/t-distribution.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Student's t-Distribution}
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{itemize}
+            \item Why do we define map similarities as:
+            \begin{equation*}
+                q_{ij} = \frac{(1 + \|y_i - y_j\|^2)^{-1}}{\sum_{k \neq l} (1 + \|y_k - y_l\|^2)^{-1}}
+            \end{equation*}
+            \item Suppose data is intrinsically high dimensional
+            \item We try to model the local structure of this data in the map
+            \item Result: Dissimilar points have to be modeled as too far apart in the map!
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/stundets-t-distrubution.jpg}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{t-Distributed Stochastic Neighbor Embedding}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.78\textheight,keepaspectratio]{images/dul/dim-reduce/t-distributed-stochastic.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.78\textheight,keepaspectratio]{images/dul/dim-reduce/t-distributed-stochastic-cost.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Distance scaling and perplexity}
+    \begin{itemize}
+        \item Perplexity = effective number of nearest neighbours each point is compared against
+        \item Distances scaled relative to perplexity neighbours
+    \end{itemize}
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-distance-scaling.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/tsne-distance-scaling-matrix.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Perplexity Robustness}
+    \begin{columns}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_29_1_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_29_2_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_29_3_img.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE Projection}
+    \begin{itemize}
+        \item Randomly scatter all points within the space (normally 2D)
+        \item Start a simulation
+        \begin{itemize}
+            \item Aim is to make the point distances match the distance matrix
+            \item Shuffle points based on how well they match
+            \item Stop after fixed number of iterations, or
+            \item Stop after distances have converged
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.2\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_31_1_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.2\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_31_2_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.2\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_31_3_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.2\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_31_4_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.2\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_31_5_img.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+
+    \vspace{1em}
+    \begin{itemize}
+        \item X and Y don’t mean anything (unlike PCA)
+        \item Distance doesn’t mean anything (unlike PCA)
+        \item Close proximity is highly informative
+        \item Distant proximity isn’t very interesting
+        \item Can’t rationalise distances, or add in more data
+    \end{itemize}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE: Practical Examples}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.92\textwidth,height=0.58\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-perplexity-settings.png}
+        \caption*{\scriptsize [Wattenberg, Vi\'egas \& Johnson, ``How to Use t-SNE Effectively'', Distill 2016,
+        via S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.92\textwidth,height=0.58\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-perplexity-settings-2.png}
+        \caption*{\scriptsize [Wattenberg, Vi\'egas \& Johnson, ``How to Use t-SNE Effectively'', Distill 2016,
+        via S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.92\textwidth,height=0.58\textheight,keepaspectratio]{images/dul/dim-reduce/tsne-perplexity-settings-3.png}
+        \caption*{\scriptsize [Wattenberg, Vi\'egas \& Johnson, ``How to Use t-SNE Effectively'', Distill 2016,
+        via S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{tSNE: Results on MNIST}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_35_1_img.jpg}
+        \caption*{\scriptsize [Source: Z. Fataliyev, ``Dimensionality reduction with t-SNE'', Seoul AI]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{So tSNE is great then?}
+    Kind of\dots
+
+    Imagine a dataset with only one super informative gene
+
+    \begin{columns}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_36_1_img.png}
+        \end{figure}
+
+        \vspace{0.5em}
+
+Distance within cluster = low
+
+\vspace{0.5em}
+
+Distance between clusters = high
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,height=0.42\textheight,keepaspectratio]{images/dul/dim-reduce/slide_36_2_img.png}
+        \end{figure}
+
+        \vspace{0.5em}
+
+Distance within cluster = higher
+
+\vspace{0.5em}
+
+Distance between clusters = lower
+    \end{column}
+    \begin{column}{0.33\textwidth}
+        \begin{itemize}
+            \item First - 3 genes
+            \item Second -  3,000 genes
+            \item Everything is the same distance from everything
+        \end{itemize}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{So there is no clear solution?}
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        PCA:
+        \begin{itemize}
+            \item Requires more than 2 dimensions
+            \item Expects linear relationships
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        tSNE:
+        \begin{itemize}
+            \item Can’t cope with noisy data
+            \item Loses the ability to cluster
+        \end{itemize}
+    \end{column}
+    \end{columns}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        PCA:
+        \begin{itemize}
+            \item Requires more than 2 dimensions
+            \item Expects linear relationships
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        tSNE:
+        \begin{itemize}
+            \item Can’t cope with noisy data
+            \item Loses the ability to cluster
+        \end{itemize}
+    \end{column}
+    \end{columns}
+    \vspace{1em}
+    \textbf{Answer: Combine the two methods, get the best of both worlds!}
+    \vspace{1em}
+    \begin{columns}
+    \begin{column}{0.5\textwidth}
+        PCA:
+        \begin{itemize}
+            \item Good at extracting signal from noise
+            \item Extracts informative dimensions
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        tSNE:
+        \begin{itemize}
+            \item Can reduce to 2D well
+            \item Can cope with non-linear scaling
+        \end{itemize}
+    \end{column}
+    \end{columns}
+    \vspace{1em}
+    \textbf{This is what many pipelines do in their default analysis!}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{So PCA + tSNE is great then?}
+    Kind of\dots
+    \begin{itemize}
+        \item tSNE is slow; this is its biggest drawback.
+        \begin{itemize}
+            \item tSNE does not scale well to large datasets (10,000+ samples).
+        \end{itemize}
+        \item tSNE provides reliable information only about the closest neighbors; large distance information is mostly irrelevant.
+    \end{itemize}
+\end{frame}% ---- sections/dul/dim-reduce/umap ----
+\begin{frame}[allowframebreaks]{UMAP to the rescue!}
+    \begin{itemize}
+        \item UMAP is a replacement for t-SNE, designed to fulfill the same role in dimensionality reduction.
+        \item It is conceptually very similar to t-SNE, but introduces several relevant (and somewhat technical) changes.
+        \item In practice, UMAP offers several advantages:
+        \begin{itemize}
+            \item UMAP is significantly faster than t-SNE.
+            \item It can preserve more global structure compared to t-SNE.\footnote{Preservation of global structure may depend on the dataset and parameter choices.}
+            \item UMAP can operate directly on raw data without requiring PCA preprocessing.\footnote{Although PCA preprocessing can still be beneficial in some cases.}
+            \item It allows new data points to be added to an existing projection, enabling incremental updates.
+        \end{itemize}
+    \end{itemize}
+    \vspace{1em}
+    \centering
+    [UMAP, McInnes, Healy \& Melville, 2018]
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{UMAP differences}
+    \begin{itemize}
+        \item Unlike t-SNE, which uses a single perplexity parameter, UMAP introduces two key parameters:
+        \begin{itemize}
+            \item \textbf{Number of Nearest Neighbours:} Specifies how many nearest neighbours are considered for each point. This is conceptually similar to perplexity in t-SNE and controls the balance between local and global structure in the embedding.
+            \item \textbf{Minimum Distance:} Determines how closely UMAP packs points together in the low-dimensional space. Lower values allow points to be closer, resulting in more compact clusters, while higher values spread points apart.
+        \end{itemize}
+        \item The \textbf{nearest neighbours} parameter influences the trade-off between preserving local versus global structure in the data.
+        \item The \textbf{minimum distance} parameter affects the density and compactness of clusters in the resulting visualization.
+        \item Together, these parameters provide more flexibility and control over the embedding compared to t-SNE's single perplexity value.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Structure preservation}: mostly in the 2D projection scoring
+    \vspace{1em}
+    \begin{columns}
+    \begin{column}{0.4\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_41_1_img.png}
+            \caption{t-SNE}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_41_2_img.png}
+            \caption{UMAP}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.2\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=1\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_41_3_img.png}
+        \end{figure}
+    \end{column}
+    \end{columns}
+    \centering
+    {\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{So UMAP is great then?}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.9\textwidth,height=0.64\textheight,keepaspectratio]{images/dul/dim-reduce/slide_42_1_img.png}
+        \caption*{\scriptsize [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{So UMAP is all hype then?}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.9\textwidth,height=0.58\textheight,keepaspectratio]{images/dul/dim-reduce/slide_43_1_img.png}
+        \caption*{\scriptsize [Mammoth projections from \url{https://pair-code.github.io/understanding-umap/},
+        via S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+    \end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Practical approach PCA + tSNE/UMAP}
+    \begin{itemize}
+        \item \textbf{Filter the data:}
+        \begin{itemize}
+            \item Remove poorly behaving cells to ensure data quality.
+            \item Select only expressed genes for further analysis.
+            \item Identify and retain variable genes to focus on informative features.
+        \end{itemize}
+        \item \textbf{Apply PCA (Principal Component Analysis):}
+        \begin{itemize}
+            \item Extract the most interesting and informative signals from the data.
+            \item Select the top principal components (PCs) to reduce dimensionality, but do not reduce directly to 2 dimensions.
+        \end{itemize}
+        \item \textbf{Run t-SNE or UMAP:}
+        \begin{itemize}
+            \item Calculate distances between samples using the PCA projections.
+            \item Scale these distances appropriately.
+            \item Project the data into 2 dimensions for visualization using t-SNE or UMAP.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{So PCA + UMAP is great then?}
+    \begin{columns}
+    \begin{column}{0.4\textwidth}
+        \begin{itemize}
+            \item Kind of\ldots{} as long as you only have one dataset.
+            \begin{itemize}
+                \item In 10X experiments, each library is considered a \textbf{batch}.
+                \item Over time or distance, additional biases can be introduced.
+                \item These biases make direct comparisons between datasets challenging.
+                \item To enable meaningful comparisons, it is necessary to align the datasets and correct for batch effects.
+            \end{itemize}
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=0.5\textwidth,keepaspectratio]{images/dul/dim-reduce/slide_45_1_img.png}
+            \caption{UMAP [Source: S. Andrews, ``Dimension Reduction'', Babraham Bioinformatics]}
+        \end{figure}
+    \end{column}
+    \end{columns}
+\end{frame}% ---- sections/dul/references ----
+\begin{frame}[allowframebreaks]{References}
+    \begin{itemize}
+        \item Sherrie Wang, CME 250: Introduction to Machine Learning, Stanford University. \url{https://web.stanford.edu/class/cme250/}
+        \item Volodymyr Kuleshov, CS 5785: Applied Machine Learning, Cornell University. \url{https://kuleshov-group.github.io/aml-website/}
+        \item Aykut Erdem, COMP547: Deep Unsupervised Learning, Koç University. \url{https://aykuterdem.github.io/classes/comp547.s24/}
+        \item Christoph F. Eick, Machine Learning, University of Houston. \url{http://www2.cs.uh.edu/~ceick/ML/Topic9.ppt}
+        \item Zaur Fataliyev, Seoul AI. \url{https://seoulai.com/presentations/t-SNE.pdf}
+        \item Simon Andrews, ``Dimensionality Reduction'', Babraham Bioinformatics. \url{https://www.bioinformatics.babraham.ac.uk/training/10XRNASeq/Dimension\%20Reduction.pptx}
+    \end{itemize}
+
+\framebreak
+
+    Primary sources for the methods covered:
+    \small
+    \begin{itemize}
+        \setlength{\itemsep}{0.2em}
+        \item James, Witten, Hastie \& Tibshirani, \emph{An Introduction to Statistical Learning} (ISL), Springer, 8th printing 2017.
+        \item Tan, Steinbach \& Kumar, \emph{Introduction to Data Mining}, Addison-Wesley.
+        \item Ester, Kriegel, Sander \& Xu, ``A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise'', KDD 1996.
+        \item Hinton \& Roweis, ``Stochastic Neighbor Embedding'', NIPS 2002.
+        \item van der Maaten \& Hinton, ``Visualizing Data using t-SNE'', JMLR 9:2579--2605, 2008.
+        \item McInnes, Healy \& Melville, ``UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction'', \url{https://arxiv.org/abs/1802.03426}, 2018.
+        \item Wattenberg, Vi\'egas \& Johnson, ``How to Use t-SNE Effectively'', \emph{Distill}, 2016. \url{https://distill.pub/2016/misread-tsne/}
+        \item ``Understanding UMAP'', Google PAIR. \url{https://pair-code.github.io/understanding-umap/}
+    \end{itemize}
+\end{frame}
+
+
+
+
+\end{document} 

@@ -1,0 +1,778 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/14_Diffusion_Models.pdf
+% Flattened from LaTeX/Computer_Vision/14_Diffusion_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Diffusion Models]{Diffusion Models}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/diffusion/complete/cover ----
+\begin{frame}[plain]
+    \begin{center}
+        \begin{figure}
+            \centering
+            \fetchconvertimage{https://lilianweng.github.io/posts/2021-07-11-diffusion-models/latent-diffusion-arch.png}{images/diffusion/cover.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+            \caption*{\scriptsize Rombach et al., \href{https://arxiv.org/abs/2112.10752}{High-Resolution Image Synthesis with Latent Diffusion Models}, CVPR 2022, Fig.~3}
+        \end{figure}
+    \end{center}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/diffusion/complete/gan-recap ----
+\section{GANs Recap}
+\begin{frame}{GANs: Recap}
+We have previously discussed Generative Adversarial Networks (GANs), 
+which are a powerful class of generative models. 
+Here are some key points to remember:
+\begin{itemize}
+    \item Instead of explicitly modeling the data probability distribution, GANs learn it implicitly.
+    \item<2-> Two networks are trained jointly: the \textcolor{purple}{\textbf{generator}} creates fake samples to fool the \textcolor{blue}{\textbf{discriminator}}, while the discriminator tries to distinguish between real and fake samples.
+    \item<3-> GANs have been state-of-the-art in image generation due to the high quality of their outputs.
+\end{itemize}
+\end{frame}
+% ---- sections/diffusion/complete/motivation ----
+\section{Motivation}
+\begin{frame}[allowframebreaks]{Diffusion Models: Motivation}
+    \textbf{The Journey of Generative Modeling:}
+    \begin{itemize}
+        \item Early successes: GANs and VAEs enabled impressive image synthesis and data generation.
+        \item \textcolor{red}{Drawbacks:} 
+        \begin{itemize}
+            \item GANs: Training instability, mode collapse, and sensitivity to hyperparameters.
+            \item VAEs: Blurry outputs and limited expressiveness.
+        \end{itemize}
+        \item \textcolor{blue}{Key Challenge:} Achieving both high sample quality and stable, reliable training.
+    \end{itemize}
+
+\framebreak
+
+    \textbf{Where do we go from here?}
+    \begin{itemize}
+        \item Need for models that combine stable training with diverse, high-quality samples.
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Enter Diffusion Models:}
+    \begin{itemize}
+        \item Inspired by thermodynamics, diffusion models gradually transform noise into data.
+        \item \textcolor[rgb]{0,0.6,0}{Highlights:} 
+        \begin{itemize}
+            \item Simple training objective
+            \item Stable optimization
+            \item State-of-the-art sample quality
+            \item Probabilistic and interpretable framework
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://blog.marvik.ai/wp-content/uploads/2023/11/an_intro_to_diffusion_models_img_14.png}{images/diffusion/architecture.png}{height=0.72\textheight,width=1\textwidth,keepaspectratio}
+        \caption*{\scriptsize I. Aristimu\~{n}o, \href{https://www.marvik.ai/blog/an-introduction-to-diffusion-models-and-stable-diffusion}{An Introduction to Diffusion Models and Stable Diffusion}, Marvik blog, 2023}
+    \end{figure}
+\end{frame}% ---- sections/diffusion/complete/objectives ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    After this session, you will be able to:
+    \begin{itemize}
+        \item Explain the core principles behind diffusion-based generative models.
+        \item Understand the forward and reverse processes in diffusion.
+        \item Relate the training objective to variational inference and ELBO.
+        \item Describe model architectures used in state-of-the-art diffusion models.
+        \item Analyze and critique applications like GLIDE, DALL·E 2, Imagen, etc.
+    \end{itemize}
+\end{frame}% ---- sections/diffusion/complete/introduction ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}{Introduction}
+
+Diffusion models are a class of probabilistic generative models that learn to reverse a gradual noising process applied to data. They have gained popularity due to their ability to generate samples with high fidelity and diversity.
+
+\begin{itemize}
+    \item<2-> \textbf{Inspiration:} Rooted in concepts from thermodynamics and stochastic processes.
+    \item<3-> \textbf{Key Idea:} 
+    \begin{itemize}
+        \item \textit{Forward process:} Progressively corrupt data by adding Gaussian noise.
+        \item \textit{Reverse process:} Learn to recover the original data by reversing the noising process.
+    \end{itemize}
+    \item<4-> \textbf{Popularity:} Known for producing high-quality and diverse generated samples.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Quick Overview}
+    \begin{itemize}
+        \item \textbf{Forward:} Clean $\rightarrow$ Noise (additive Gaussian steps)
+        \item \textbf{Reverse:} Learn \textbf{U-Net} to remove noise step by step
+        \item \textbf{Training:} Model predicts the noise added
+        \item \textbf{Sampling:} Roll back from pure noise to a data sample
+    \end{itemize}
+\end{frame}% ---- sections/diffusion/complete/denoising ----
+\section{Denoising}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Denoising}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Denoising Diffusion Probabilistic Models}
+    
+Denoising diffusion models, closely related to score-based generative models, have recently emerged as a powerful class of generative models. They achieve remarkable results in high-fidelity image generation, often outperforming GANs.
+\begin{figure}
+    \centering
+    \includegraphics[height=0.5\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_1.png}
+    \caption*{Diffusion Models Beat GANs on Image Synthesis \href{https://arxiv.org/abs/2105.05233}{Dhariwal \& Nichol, OpenAI, 2021}}
+\end{figure}
+
+\framebreak
+Denoising diffusion models consist of two processes:
+\begin{itemize}
+    \item A fixed (predefined) \textbf{forward diffusion process} $q$, which gradually adds Gaussian noise to an image until only pure noise remains.
+    \item A learned \textbf{reverse denoising diffusion process} $p_\theta$, where a neural network is trained to gradually denoise an image starting from pure noise, eventually recovering the original image.
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_3.png}
+    \caption*{\scriptsize Ho, Jain \& Abbeel, \href{https://arxiv.org/abs/2006.11239}{Denoising Diffusion Probabilistic Models}, NeurIPS 2020, Fig.~2}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diffusion_1.png}
+    \caption*{\scriptsize Kreis, Gao \& Vahdat, \href{https://cvpr2022-tutorial-diffusion-models.github.io/}{CVPR 2022 Tutorial: Denoising Diffusion-based Generative Modeling}}
+\end{figure}
+
+\end{frame}% ---- sections/diffusion/complete/forward ----
+\section{Forward Process}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Forward Process}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Forward Diffusion Process}
+    \begin{itemize}
+        \item The forward process is a Markov chain that iteratively adds Gaussian noise to the image at each timestep.
+        \item Given clean data $\mathbf{x}_0$, we generate $\mathbf{x}_t$ as:
+        $$q(\mathbf{x}_t|\mathbf{x}_{t-1}) = \mathcal{N}(\mathbf{x}_t;\sqrt{1-\beta_t}\mathbf{x}_{t-1}, \beta_t\mathbf{I})$$
+        \item Over many steps (e.g., 1000), the data becomes indistinguishable from pure noise.
+    \framebreak
+        \item This process is predefined and not learned.
+        \item The full forward process:
+        $$q(\mathbf{x}_{1:T}|\mathbf{x}_{0}) = \prod^{T}_{t=1}q(\mathbf{x}_t|\mathbf{x}_{t-1})$$
+        \item Each new (slightly noisier) image at time step $t$ is drawn from a conditional Gaussian distribution with $\mathbf{\mu}_t = \sqrt{1 - \beta_t} \mathbf{x}_{t-1}$ and $\sigma^2_t = \beta_t$, which we can do by sampling $\mathbf{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ and then setting $\mathbf{x}_t = \sqrt{1 - \beta_t} \mathbf{x}_{t-1} +  \sqrt{\beta_t} \mathbf{\epsilon}$.
+    \end{itemize}
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.58\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_2.png}
+        \caption*{\scriptsize Kreis, Gao \& Vahdat, \href{https://cvpr2022-tutorial-diffusion-models.github.io/}{CVPR 2022 Tutorial: Denoising Diffusion-based Generative Modeling}}
+    \end{figure}
+    \begin{itemize}
+        \item What if we want to go directly from $q_0$ to $q_t$?
+        \item Let $\alpha_t := 1-\beta_t$ and $\overline{\alpha}_t = \prod^t_{s=1}\alpha_s = \prod^t_{s=1}(1-\beta_s)$, then
+        $$q(\mathbf{x}_t | \mathbf{x}_0) = \mathcal{N}(\mathbf{x}_t; \sqrt{\overline{\alpha}_t} \mathbf{x}_0 , (1 - \overline{\alpha}_t) \mathbf{I})$$
+        \item This allows us, during training, to optimize random terms of the loss function $L$ (i.e., randomly sample $t$ and optimize $L_t$).
+    \end{itemize}
+\end{frame}
+
+% ---- sections/diffusion/complete/noise-schedules ----
+\section{Noise Schedules}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Noise Schedules}
+\end{frame}
+
+
+\begin{frame}{Noise Schedules}
+    \begin{columns}
+    \begin{column}{0.45\textwidth}
+       \begin{itemize}
+            \item The noise schedule $\{\beta_t\}$ controls the amount of noise added at each timestep.
+            \item<2-> Common schedules:
+            \begin{itemize}
+                \item \textbf{Linear:} Simple and intuitive.
+                \item \textbf{Cosine:} Preserves perceptual signal longer; often yields better image generation results.
+            \end{itemize}
+            \item<3-> The choice of schedule impacts training dynamics and the quality of generated samples.
+            \item<4-> Visualizing different schedules helps understand how noise accumulates over time.
+        \end{itemize}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[height=\textheight, width=\textwidth, keepaspectratio]{images/diffusion/noise_schedules.png}
+            \caption*{Comparison of linear and cosine noise schedules. {\scriptsize Nichol \& Dhariwal, \href{https://arxiv.org/abs/2102.09672}{Improved Denoising Diffusion Probabilistic Models}, ICML 2021, Fig.~4}}
+        \end{figure}
+    \end{column}
+\end{columns}
+\end{frame}% ---- sections/diffusion/complete/reverse ----
+\section{Reverse Denoising Process}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Reverse Denoising Process}
+\end{frame}
+
+\begin{frame}{Reverse Denoising Process}
+    In the reverse denoising process, we denoise Gaussian noise to generate an image.
+    \begin{itemize}
+        \item<2-> We start with a sample from the noise distribution $p(\mathbf{x}_T) = \mathcal{N}(\mathbf{x}_T; \mathbf{0}, \mathbf{I})$.
+        \item<3-> The goal is to iteratively denoise this sample to recover the original image $\mathbf{x}_0$.
+        \item<4-> At each time step $t$, we want to sample $\mathbf{x}_{t-1}$ given $\mathbf{x}_t$.
+        \item<5-> The reverse process is defined as $p_\theta(\mathbf{x}_{t-1}|\mathbf{x}_t)$, which we will learn using a neural network.
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Reverse Denoising Process}
+    \begin{itemize}
+        \item The reverse process is a Markov chain that iteratively denoises the image.
+        \item We want to sample $\mathbf{x}_{t-1}$ from $p_\theta(\mathbf{x}_{t-1}|\mathbf{x}_t)$.
+        \item However, $p_\theta(\mathbf{x}_{t-1}|\mathbf{x}_t)$ is unknown and needs to be learned.
+        
+\framebreak
+        
+        \item We approximate it with a neural network that predicts the mean and variance of the Gaussian distribution.
+        \item If $\beta_t$ is small enough at each time step, the true reverse conditional is approximately Gaussian, so we can model $p_\theta(\mathbf{x}_{t-1}|\mathbf{x}_t)$ as:
+        $$
+        p_\theta (\mathbf{x}_{t-1} | \mathbf{x}_t) = \mathcal{N}(\mathbf{x}_{t-1}; \mu_\theta(\mathbf{x}_{t}, t), \Sigma_\theta (\mathbf{x}_{t}, t))
+        $$
+        where $\mu_\theta$ and $\Sigma_\theta$ are neural networks conditioned on $\mathbf{x}_t$ and $t$.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item For simplicity, we can fix the variance $\Sigma_\theta$ to a constant value (e.g., $\beta_t \mathbf{I}$) and only learn the mean $\mu_\theta$.
+        \item The reverse process can then be expressed as:
+        $$
+        p_\theta (\mathbf{x}_{t-1} | \mathbf{x}_t) = \mathcal{N}(\mathbf{x}_{t-1}; \mu_\theta(\mathbf{x}_{t}, t), \beta_t \mathbf{I})
+        $$
+        and the joint distribution over all time steps is:
+        $$
+        p_\theta(\mathbf{x}_{0:T}) = p(\mathbf{x}_T) \prod_{t=1}^T p_\theta (\mathbf{x}_{t-1} | \mathbf{x}_t)
+        $$
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.30\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_4.png}
+        \caption*{\scriptsize Kreis, Gao \& Vahdat, \href{https://cvpr2022-tutorial-diffusion-models.github.io/}{CVPR 2022 Tutorial: Denoising Diffusion-based Generative Modeling}}
+    \end{figure}
+\end{frame}% ---- sections/diffusion/complete/elbo ----
+\section{Evidence Lower Bound (ELBO) \& Variational Inference}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Evidence Lower Bound (ELBO) \& Variational Inference}
+\end{frame}
+
+\begin{frame}{ELBO \& Variational Inference}
+    \begin{itemize}
+        \item \textbf{Direct maximization of the marginal likelihood $p(\mathbf{x})$ is often intractable.}
+        \item<2-> \textbf{Solution:} Use the \textit{Evidence Lower Bound} (ELBO) as a tractable proxy objective:
+        \begin{equation*}
+            \log p(\mathbf{x}) \geq \mathbb{E}_{q(\mathbf{z}|\mathbf{x})} \left[ \log \frac{p(\mathbf{x}, \mathbf{z})}{q(\mathbf{z}|\mathbf{x})} \right] = \text{ELBO}
+        \end{equation*}
+        \item<3-> \textbf{ELBO Decomposition:}
+        \begin{itemize}
+            \item \textbf{Reconstruction term:} Measures how well the model can reconstruct the data $\mathbf{x}$ from the latent variables $\mathbf{z}$.
+            \item \textbf{KL divergence:} Penalizes the difference between the approximate posterior $q(\mathbf{z}|\mathbf{x})$ and the true/model prior $p(\mathbf{z})$.
+        \end{itemize}
+        \item<4-> The full training objective is derived from ELBO:
+
+        {\small $\mathcal{L}_{\text{ELBO}} = \mathbb{E}[-\log p_\theta(\mathbf{x}_0|\mathbf{x}_1)] + \sum_{t>1} \mathbb{E}[D_{KL}(q(\mathbf{x}_{t-1}|\mathbf{x}_t, \mathbf{x}_0) \| p_\theta(\mathbf{x}_{t-1}|\mathbf{x}_t))] + D_{KL}(q(\mathbf{x}_T|\mathbf{x}_0) \| p(\mathbf{x}_T))$}
+
+        \item<5-> \textbf{Training:} Minimize $\mathcal{L}_{\text{ELBO}}$ (equivalently, maximize the ELBO), which encourages both accurate reconstruction and regularization of the latent space.
+    \end{itemize}
+\end{frame}% ---- sections/diffusion/complete/learning-mechanisms ----
+\section{Learning Denoising Models}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Learning Denoising Models}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Learning Denoising Models}
+In diffusion models, we learn a denoising function that can reverse the noise addition process. The training objective is to minimize the difference between the predicted noise and the actual noise added at each step.
+\begin{itemize}
+    \item For training, we can form a variational upper bound, commonly used for training variational autoencoders:
+    $$
+    \mathbb{E}_{q(x_0)} \left[-\log p_\theta(\mathbf{x}_0)\right] \leq \mathbb{E}_{q(x_0)q(\mathbf{x}_{1:T}|x_0)} \left[ -\log\frac{p_\theta(\mathbf{x}_{0:T})}{q(\mathbf{x}_{1:T}|x_0)} \right]
+    $$
+    \item The ELBO for this process can be expressed as a sum of losses at each time step $t$:
+    $$
+    L = L_0 + L_1 + \dots + L_T
+    $$
+\end{itemize}
+
+\framebreak
+
+\begin{itemize}
+    \item We can reparametrize the mean so that the neural network learns to predict the added noise (using a network $\mathbf{\epsilon}_\theta(\mathbf{x}_t, t)$ for noise level $t$ in the KL terms that constitute the losses). This means our neural network becomes a noise predictor, rather than a direct mean predictor. The mean can be computed as:
+    $$
+    \mathbf{\mu}_\theta(\mathbf{x}_t, t) = \frac{1}{\sqrt{\alpha_t}} \left(  \mathbf{x}_t - \frac{\beta_t}{\sqrt{1- \bar{\alpha}_t}} \mathbf{\epsilon}_\theta(\mathbf{x}_t, t) \right)
+    $$
+    \item The final objective function $L_t$ (for a random time step $t$ and $\mathbf{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$) is:
+    $$
+    \left\| \mathbf{\epsilon} - \mathbf{\epsilon}_\theta(\mathbf{x}_t, t) \right\|^2 = \left\| \mathbf{\epsilon} - \mathbf{\epsilon}_\theta\left( \sqrt{\bar{\alpha}_t} \mathbf{x}_0 + \sqrt{1- \bar{\alpha}_t} \, \mathbf{\epsilon}, t \right) \right\|^2
+    $$
+    \item For a complete derivation, see \href{https://lilianweng.github.io/posts/2021-07-11-diffusion-models/}{here}.
+\end{itemize}
+\end{frame}% ---- sections/diffusion/complete/algorithm ----
+\section{Training \& Sampling Algorithms}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Training \& Sampling Algorithms}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Algorithm}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+       \begin{figure}
+            \centering
+            \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_5.png}
+            \caption*{[Ho et al., 2020]}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \textbf{Training Algorithm}
+        \begin{enumerate}
+            \item Sample $x_0$ from the data distribution.
+            \item Randomly select a timestep $t$.
+            \item Corrupt $x_0$ with noise to obtain $x_t$.
+            \item Model predicts noise $\epsilon_\theta(x_t, t)$.
+            \item Compute loss: mean squared error between predicted and true noise.
+            \item Optimize using SGD or Adam.
+        \end{enumerate}
+    \end{column}
+\end{columns}
+    
+\framebreak
+
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_6.png}
+            \caption*{[Ho et al., 2020]}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \textbf{Sampling Algorithm}
+        \begin{enumerate}
+            \item Start from Gaussian noise $x_T$.
+            \item For each timestep $t = T, \ldots, 1$:
+            \begin{enumerate}
+                \item Predict noise $\epsilon_\theta(x_t, t)$.
+                \item Compute posterior mean $\mu_\theta(x_t, t)$.
+                \item Sample $x_{t-1}$ from the Gaussian posterior.
+                \item (Optional) Apply guidance for improved results (covered later in the course).
+            \end{enumerate}
+        \end{enumerate}
+    \end{column}
+\end{columns}
+    
+\end{frame}% ---- sections/diffusion/complete/architectures ----
+\section{Network Architectures}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Network Architectures}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Network Architectures}
+\begin{itemize}
+    \item Diffusion models commonly use U-Net architectures with ResNet blocks and self-attention layers to represent $\epsilon_\theta(x_t, t)$.
+    \item Time is encoded using sinusoidal positional embeddings or random Fourier features.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.52\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_7.png}
+    \caption*{\scriptsize Kreis, Gao \& Vahdat, \href{https://cvpr2022-tutorial-diffusion-models.github.io/}{CVPR 2022 Tutorial: Denoising Diffusion-based Generative Modeling}}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/diffusion/architecture-network.png}
+    \caption*{\scriptsize Kemal Erdem, \href{https://erdem.pl/2023/11/step-by-step-visual-introduction-to-diffusion-models/}{Step by Step visual introduction to Diffusion Models}, 2023}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/architecture-forward-backward.png}
+    \caption*{\scriptsize Chen, Wang \& Zheng, \href{https://doi.org/10.1088/1361-6560/ad4080}{ERSegDiff: a diffusion-based model for edge reshaping in medical image segmentation}, Phys.~Med.~Biol.\ 2024, Fig.~3}
+\end{figure}
+\end{frame}
+
+\begin{frame}{Connection to VAEs}
+\begin{columns}
+    \begin{column}{0.7\textwidth}
+    \begin{itemize}
+        \setlength{\itemsep}{0.75em}
+        \item Diffusion models can be viewed as a special form of hierarchical VAEs (one VAE after another).
+        \item In diffusion models:
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em}
+            \item The encoder is fixed.
+            \item The latent variables have the same dimension as the data.
+            \item The denoising model is shared across different timesteps.
+            \item The model is trained with a reweighted variational bound.
+        \end{itemize}
+    \end{itemize}
+    \end{column}
+
+    \begin{column}{0.3\textwidth}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_8.png}
+        \caption*{\scriptsize Vahdat \& Kautz, \href{https://arxiv.org/abs/2007.03898}{NVAE: A Deep Hierarchical Variational Autoencoder}, NeurIPS 2020, Fig.~2(b)}
+    \end{figure}
+    \end{column}
+\end{columns}
+\end{frame}
+% ---- sections/diffusion/complete/latent-diffusion ----
+\section{Latent Diffusion Models (LDMs)}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Latent Diffusion Models (LDMs)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is a Latent Space?}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://nvlabs.github.io/LSGM/assets/pipelinefig.png}{images/diffusion/latent-space-diffusion.png}{width=\textwidth,height=0.5\textheight,keepaspectratio}
+        \caption*{\scriptsize Vahdat, Kreis \& Kautz, \href{https://arxiv.org/abs/2106.05931}{Score-based Generative Modeling in Latent Space}, NeurIPS 2021, Fig.~1}
+    \end{figure}
+    \begin{itemize}
+        \setlength{\itemsep}{-0.5em}
+        \item A \textbf{latent space} is an abstract, compressed space where high-dimensional data (like images) is represented in a lower-dimensional form.
+        \item Think of it as a hidden layer of meaning: each point in this space represents a potential image or concept.
+        \item In classical models like GANs or VAEs, the latent space is directly sampled from (e.g., a vector $\mathbf{z}$), and the generator turns it into an image.
+        \item \textbf{Latent} space = ``Hidden space of ideas or features''
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Where is the Latent Space in Diffusion?}
+    \textbf{Two main ways latent spaces are used in diffusion:}
+        \begin{itemize}
+            \item \textbf{1. Latent Diffusion Models (LDMs):}
+            \begin{itemize}
+                \item Diffusion is performed in a compressed latent space, not directly on high-dimensional images.
+                \item \textbf{Pipeline:} Compress image $\rightarrow$ Denoise in latent space $\rightarrow$ Decode back to image.
+                \item Enables faster, cheaper training and inference, and allows for semantic control (e.g., text prompts, masks).
+            \end{itemize}
+            \item \textbf{2. Latent Representations in Noise Vectors:}
+            \begin{itemize}
+                \item Even in standard diffusion models, the initial noise vector acts as a latent code.
+                \item Changing the noise vector generates different images or morphs between them.
+            \end{itemize}
+        \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://towardsdatascience.com/wp-content/uploads/2022/09/1WTe5olMSFC-T6No0Y_gKWg.png}{images/diffusion/latent-space-diffusion-explained.png}{width=\textwidth,height=0.72\textheight,keepaspectratio}
+        \caption*{\scriptsize Annotated by J. R. Siddiqui, \href{https://towardsdatascience.com/what-are-stable-diffusion-models-and-why-are-they-a-step-forward-for-image-generation-aa1182801d46/}{Towards Data Science}, 2022; base diagram: Rombach et al., CVPR 2022}
+    \end{figure}
+\framebreak
+    \textbf{Why Latent Diffusion?}
+    \begin{itemize}
+        \item Reduces computational cost by operating in a lower-dimensional space.
+        \item Maintains high-quality image generation while being more efficient.
+        \item Allows for more complex operations like text-guided generation and image editing.
+    \end{itemize}
+\framebreak
+    \textbf{Applications:}
+        \begin{itemize}
+            \item Text-to-image generation (e.g., Stable Diffusion) uses text embeddings in latent space.
+            \item Image editing by modifying specific parts of the latent.
+            \item Inversion: map a real image to latent, edit, then decode back.
+        \end{itemize}
+\end{frame}
+% ---- sections/diffusion/complete/issues ----
+\section{Issues with Diffusion Models}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Issues with Diffusion Models}
+\end{frame}
+
+
+% --- Issues with Diffusion Models ---
+\begin{frame}{Issues with Diffusion Models}
+\begin{itemize}
+    \item \textbf{Slow Sampling:} Diffusion models require hundreds to thousands of iterative steps to generate a sample, making them computationally expensive and slow compared to other generative models.
+\end{itemize}
+\end{frame}
+
+% --- Generative Learning Trilemma ---
+\begin{frame}{Trilemma of Generative Learning}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/trilemma.png}
+        \caption*{Generative Learning Trilemma: Balancing sample quality, diversity, and fast sampling.}
+    \end{figure}
+    \footnotetext{\href{https://arxiv.org/abs/2112.07804}{Tackling the Generative Learning Trilemma with Denoising Diffusion GANs}}
+\end{frame}
+
+% --- Incremental: Current Research Directions ---
+\begin{frame}[allowframebreaks]{Diffusion Models: Current Research Directions}
+\begin{itemize}
+    \item \textbf{Faster Sampling:}
+    \begin{itemize}
+        \item \href{https://arxiv.org/abs/2010.02502}{Denoising Diffusion Implicit Models (DDIM):} 
+        Propose a non-Markovian process for faster and deterministic sampling by skipping steps and refining the sample.
+    \end{itemize}
+    \item \textbf{Improved Training:}
+    \begin{itemize}
+        \item \href{https://arxiv.org/abs/2102.09672}{Improved Denoising Diffusion Probabilistic Models:}
+        Learn the noise variance $\sigma^2$ during training, rather than fixing it, for better flexibility and performance.
+    \end{itemize}
+    \item \textbf{Score-Based Modeling:}
+    \begin{itemize}
+        \item \href{https://arxiv.org/abs/2011.13456}{Score-Based Generative Modeling through SDEs:}
+        Model the gradient of the log-density (score function) using stochastic differential equations for improved sample quality.
+    \end{itemize}
+\framebreak
+    \item \textbf{Combining GANs and Diffusion:}
+    \begin{itemize}
+        \item \href{https://arxiv.org/abs/2112.07804}{Denoising Diffusion GANs:}
+        Use GANs to model each denoising step, addressing the trilemma by improving speed and sample quality.
+    \end{itemize}
+    \item \textbf{High-Fidelity Generation:}
+    \begin{itemize}
+        \item \href{https://arxiv.org/abs/2106.15282}{Cascaded Diffusion Models:}
+        Employ a cascade of diffusion models at different resolutions to boost sample fidelity.
+    \end{itemize}
+\end{itemize}
+\end{frame}
+% ---- sections/diffusion/complete/applications ----
+\section{Applications}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Applications}
+\end{frame}
+
+% ---- sections/diffusion/complete/applications/glide ----
+\begin{frame}{Application: GLIDE - OpenAI}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_2.png}
+    \caption*{Image Inpainting with GLIDE}
+\end{figure}
+\footnotetext{\href{https://arxiv.org/abs/2112.10741}{GLIDE: Towards Photorealistic Image Generation and Editing with Text-Guided Diffusion Models}}
+\end{frame}% ---- sections/diffusion/complete/applications/dalle2 ----
+\begin{frame}{Application: DALL·E 2 - OpenAI}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_3.png}
+    \caption*{Text to image generation with DALL·E 2}
+\end{figure}
+\footnotetext{\href{https://arxiv.org/abs/2204.06125}{Hierarchical Text-Conditional Image Generation with CLIP Latents}}
+\end{frame}
+
+\begin{frame}{DALL·E 2 - OpenAI}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_4.png}
+    \caption*{Image Variations}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2204.06125}{Hierarchical Text-Conditional Image Generation with CLIP Latents}}
+
+
+\end{frame}
+
+\begin{frame}{DALL·E 2 - OpenAI}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_5.png}
+    \caption*{Image interpolation}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2204.06125}{Hierarchical Text-Conditional Image Generation with CLIP Latents}}
+
+\end{frame}
+
+\begin{frame}{DALL·E 2 - OpenAI}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_6.png}
+    \caption*{Text Difference Image interpolation}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2204.06125}{Hierarchical Text-Conditional Image Generation with CLIP Latents}}
+
+\end{frame}% ---- sections/diffusion/complete/applications/imagen ----
+\begin{frame}{Imagen - Google}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_7.png}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2205.11487}{Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding}}
+\end{frame}
+
+\begin{frame}{Imagen - Google}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_8.png}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2205.11487}{Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding}}
+\end{frame}
+
+\begin{frame}{Imagen - Google}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_9.png}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2205.11487}{Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding}}
+\end{frame}% ---- sections/diffusion/complete/applications/dae ----
+\begin{frame}{Diffusion Autoencoders}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_10.png}
+    \caption*{Learning semantically meaningful latent representations in diffusion models}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2111.15640}{Diffusion Autoencoders: Toward a Meaningful and Decodable Representation}}
+\end{frame}% ---- sections/diffusion/complete/applications/super-resolution ----
+\begin{frame}{Super Resolution}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_11.png}
+    \caption*{Natural Image Super Resolution $64 \times 64 \longrightarrow 256 \times 256$}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2104.07636}{Image Super-Resolution via Iterative Refinement}}
+\end{frame}% ---- sections/diffusion/complete/applications/3d-shape-generation ----
+\begin{frame}{3D Shape Generation}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/diffusion/diff_results_12.png}
+\end{figure}
+
+\footnotetext{\href{https://arxiv.org/abs/2104.03670}{3D Shape Generation and Completion through Point-Voxel Diffusion}}
+\end{frame}% ---- sections/diffusion/complete/summary ----
+\section{Summary \& Limitations}
+\begin{frame}{}
+    \LARGE Diffusion Models: \textbf{Summary \& Limitations}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item Diffusion models add noise to data and learn to reverse it
+        \item Core task: Predict noise at different steps
+        \item Training is efficient; Sampling is iterative and slow
+        \item U-Nets with attention are the winning architecture
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}{The Generative AI Landscape}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/diffusion/gen_ai_landscape.jpg}
+\end{figure}
+\footnotetext{\href{https://www.sequoiacap.com/article/generative-ai-a-creative-new-world/}{Sonya Huang, Sequoia: ``Generative AI: A Creative New World''}}
+\end{frame}
+
+\begin{frame}{The Generative AI Landscape}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/diffusion/gen_ai_landscape_2.jpg}
+\end{figure}
+\footnotetext{\href{https://www.sequoiacap.com/article/generative-ai-a-creative-new-world/}{Sonya Huang, Sequoia: ``Generative AI: A Creative New World''}}
+\end{frame}
+
+
+\begin{frame}{Limitations}
+    \begin{itemize}
+        \item \textbf{Slow sampling} – iterative process
+        \item \textbf{Data-heavy} – needs lots of varied data
+        \item \textbf{Distribution miss} – struggles in tails of data
+        \item \textbf{Compute needs} – high GPU/time investment
+        \item \textbf{Misinformation concerns} – used in deepfake creation
+    \end{itemize}
+\end{frame}
+% ---- sections/diffusion/complete/references ----
+\section{References}
+\begin{frame}[allowframebreaks]{References}
+\textbf{Tutorials and Surveys}
+\begin{itemize}
+    \item Kreis, K., Gao, R., \& Vahdat, A.: \href{https://cvpr2022-tutorial-diffusion-models.github.io/}{CVPR 2022 Tutorial: Diffusion Models}
+    \item Rogge, N., \& Rasul, K.: \href{https://huggingface.co/blog/annotated-diffusion}{The Annotated Diffusion Model}
+    \item Yang Song: \href{https://yang-song.github.io/blog/2021/score/}{Score-Based Generative Modeling: A Brief Overview}
+    \item Lilian Weng: \href{https://lilianweng.github.io/posts/2021-07-11-diffusion-models/}{What are Diffusion Models?}
+    \item Kemal Erdem: \href{https://erdem.pl/2023/11/step-by-step-visual-introduction-to-diffusion-models/}{Step by Step visual introduction to Diffusion Models}
+\end{itemize}
+
+\framebreak
+
+\textbf{Foundational Papers}
+\begin{itemize}
+    \item Ho, J., Jain, A., \& Abbeel, P. (2020). \href{https://arxiv.org/abs/2006.11239}{Denoising Diffusion Probabilistic Models}
+    \item Sohl-Dickstein, J., Weiss, E., Maheswaranathan, N., \& Ganguli, S. (2015). \href{https://arxiv.org/abs/1503.03585}{Deep Unsupervised Learning using Nonequilibrium Thermodynamics}
+    \item Song, Y., \& Ermon, S. (2019). \href{https://arxiv.org/abs/1907.05600}{Generative Modeling by Estimating Gradients of the Data Distribution}
+    \item Nichol, A., \& Dhariwal, P. (2021). \href{https://arxiv.org/abs/2102.09672}{Improved Denoising Diffusion Probabilistic Models}
+    \item Dhariwal, P., \& Nichol, A. (2021). \href{https://arxiv.org/abs/2105.05233}{Diffusion Models Beat GANs on Image Synthesis}. \emph{NeurIPS} 34.
+    \item Vahdat, A., \& Kautz, J. (2020). \href{https://arxiv.org/abs/2007.03898}{NVAE: A Deep Hierarchical Variational Autoencoder}. \emph{NeurIPS} 33.
+    \item Vahdat, A., Kreis, K., \& Kautz, J. (2021). \href{https://arxiv.org/abs/2106.05931}{Score-based Generative Modeling in Latent Space}. \emph{NeurIPS} 34.
+    \item Xiao, Z., Kreis, K., \& Vahdat, A. (2022). \href{https://arxiv.org/abs/2112.07804}{Tackling the Generative Learning Trilemma with Denoising Diffusion GANs}. \emph{ICLR}.
+\end{itemize}
+
+\framebreak
+
+\textbf{Applications and Notable Models}
+\begin{itemize}
+    \item Ramesh, A., et al. (2022). \href{https://arxiv.org/abs/2204.06125}{Hierarchical Text-Conditional Image Generation with CLIP Latents (DALL·E 2)}
+    \item Saharia, C., et al. (2022). \href{https://arxiv.org/abs/2205.11487}{Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding (Imagen)}
+    \item Nichol, A., Dhariwal, P., et al. (2021). \href{https://arxiv.org/abs/2112.10741}{GLIDE: Towards Photorealistic Image Generation and Editing with Text-Guided Diffusion Models}
+    \item Preechakul, K., et al. (2022). \href{https://arxiv.org/abs/2111.15640}{Diffusion Autoencoders: Toward a Meaningful and Decodable Representation}
+    \item Saharia, C., et al. (2022). \href{https://arxiv.org/abs/2104.07636}{Image Super-Resolution via Iterative Refinement}
+    \item Zhou, L., Du, Y., \& Wu, J. (2021). \href{https://arxiv.org/abs/2104.03670}{3D Shape Generation and Completion through Point-Voxel Diffusion}
+    \item Rombach, R., et al. (2022). \href{https://arxiv.org/abs/2112.10752}{High-Resolution Image Synthesis with Latent Diffusion Models}
+\end{itemize}
+
+\framebreak
+
+\textbf{GANs and Related Reading}
+\begin{itemize}
+    \item Goodfellow, I., et al. (2014). \href{https://arxiv.org/abs/1406.2661}{Generative Adversarial Nets}
+    \item Creswell, A., et al. (2018). \href{https://arxiv.org/abs/1710.07035}{Generative Adversarial Networks: An Overview}
+\end{itemize}
+\end{frame}
+
+
+\end{document} 

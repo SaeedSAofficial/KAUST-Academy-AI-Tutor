@@ -1,0 +1,527 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/19_Self_Supervised_Learning.pdf
+% Flattened from LaTeX/Computer_Vision/19_Self_Supervised_Learning.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Self-Supervised Learning]{Self-Supervised Learning}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/ssl+contrastive/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://uvadlc-notebooks.readthedocs.io/en/latest/_images/simclr_contrastive_learning.png}{images/ssl+contrastive/cover.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\scriptsize Source: UvA Deep Learning Tutorials (P. Lippe), SimCLR tutorial; figure credit Chen et al.\ (SimCLR).}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/ssl/complete/motivation ----
+\section{Motivation}
+
+\begin{frame}{Motivation for Self-Supervised Learning}
+    \begin{enumerate}
+        \setlength{\itemsep}{-0.5em}
+        \item \textbf{Imagine you have tons of data, but very few labels.}\\
+        Annotating data is expensive and slow, but unlabeled data is everywhere!\\[0.5em]
+        \item<2-> \textbf{What if you could learn useful features from all that unlabeled data?}\\
+        Self-supervised learning lets us pre-train models to extract general, reusable representations, reducing the need for labeled data later.\\[0.5em]
+        \item<3-> \textbf{Think beyond images:}\\
+        These techniques work not just for vision, but also for language, audio, and time-series data, enabling unified approaches across domains.\\[0.5em]
+        \item<4-> \textbf{Inspired by how humans learn:}\\
+        We learn patterns from the world around us without explicit labels; self-supervised learning mimics this natural process.\\[0.5em]
+        \item<5-> \textbf{A journey of methods:}\\
+        The field has evolved from generative models (like VAEs and GANs), to contrastive and predictive coding, and now to hybrid approaches combining reconstruction and discrimination.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://framerusercontent.com/images/r0i6jmANAR5bsgzvqm0BJG9aas.png}{images/ssl/architecture.png}{height=0.82\textheight,width=1\textwidth,keepaspectratio}
+        \caption*{\scriptsize [Source: \url{https://framerusercontent.com/images/r0i6jmANAR5bsgzvqm0BJG9aas.png}]}
+    \end{figure}
+\end{frame}% ---- sections/ssl/complete/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{SSL: Learning Outcomes}
+    By the end of this session, you should be able to:
+    \begin{itemize}
+        \item \textbf{Explain} the data efficiency imperative and theoretical motivations behind self-supervised learning (SSL).
+        \item \textbf{Identify} key cognitive principles that inspire self-supervision in machine learning.
+        \item \textbf{Compare} reconstructive and contrastive pretext tasks used in SSL.
+        \item \textbf{Formulate} the InfoNCE loss and explain its role in contrastive learning.
+        \item \textbf{Describe} Instance Discrimination and \textbf{implement} the Momentum Contrast (MoCo) framework.
+    \end{itemize}
+\end{frame}% ---- sections/ssl/complete/introduction ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE SSL: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Introduction}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/ssl/slide_2_1_img.png}
+    \end{figure}
+    {\footnotesize Source: Goodfellow, Bengio \& Courville, \emph{Deep Learning}, MIT Press, 2016, Fig.~1.1.}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.45\textwidth}
+        \begin{figure}
+            \flushleft
+            \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/ssl/slide_3_1_img.png}
+        \end{figure}
+        {\footnotesize Source: Goodfellow, Bengio \& Courville, \emph{Deep Learning}, MIT Press, 2016, Fig.~1.4.}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+        \textbf{Deep Unsupervised Learning:}
+        \begin{itemize}
+            \item Learns data representations without using labels.
+            \item Is a subset of Deep Learning, which itself is a subset of Representation Learning, all within Machine Learning.
+        \end{itemize}
+    \end{column}
+    \end{columns} 
+    
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.38\textwidth}
+        \begin{figure}
+            \flushleft
+            \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/ssl/slide_3_1_img.png}
+        \end{figure}
+        {\footnotesize Source: Goodfellow, Bengio \& Courville, \emph{Deep Learning}, MIT Press, 2016, Fig.~1.4.}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+        \small
+        \textbf{Deep Unsupervised Learning:}
+        \begin{itemize}
+            \item Learns data representations without using labels.
+            \item Is a subset of Deep Learning, which itself is a subset of Representation Learning, all within Machine Learning.
+        \end{itemize}
+        \vspace{0.5em}
+        \textbf{Self-Supervised Learning (SSL):}
+        \begin{itemize}
+            \item A form of unsupervised learning that creates supervision from the data itself by designing \textit{pretext tasks}.
+            \item These tasks generate pseudo-labels, enabling the model to learn useful representations without manual annotation.
+            \item Often used interchangeably with unsupervised learning, but SSL specifically focuses on using the data's intrinsic structure.
+        \end{itemize}
+    \end{column}
+    \end{columns} 
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Why Self-Supervised Learning?}
+    \begin{itemize}
+        \item \textbf{High cost of dataset creation:} Each new task often requires building a new labeled dataset.
+        \begin{itemize}
+            \item Involves preparing labeling manuals, defining categories, hiring annotators, building GUIs, and managing storage pipelines.
+        \end{itemize}
+        \item \textbf{Expensive supervision:} High-quality labels can be costly or impractical to obtain (e.g., in medicine or legal domains).
+        \item \textbf{Use unlabeled data:} The internet provides vast amounts of unlabeled images, videos, and text.
+        \item \textbf{Cognitive motivation:} Animals and babies learn from their environment without explicit supervision, inspiring SSL approaches.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{columns}
+    \begin{column}{0.55\textwidth}
+        \begin{figure}
+            \flushleft
+            \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/ssl/slide_7_1_img.png}
+        \end{figure}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+        \textit{“Give a robot a label and you feed it for a second; teach a robot to label and you feed it for a lifetime.”} \\
+        \hspace*{\fill}--- Pierre Sermanet
+
+        \vspace{1em}
+
+        \small
+        This quote captures the core motivation behind self-supervised learning: machines that generate their own supervision from data reduce the reliance on costly manual labeling, and can keep learning at scale.
+    \end{column}
+    \end{columns} 
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is Self-Supervised Learning?}
+    SSL is a type of unsupervised learning where the data itself provides supervision. Typically, part of the data is hidden, and a neural network is trained to predict it from the rest; this defines the \textit{pretext task}. Well-chosen pretext tasks help models learn useful features without manual labels.
+
+    \begin{itemize}
+        \item \textbf{Pretext Task}: Examples include predicting masked patches, future representations (CPC), or distinguishing positive/negative pairs (contrastive).
+        \item \textbf{Downstream Task}: After pre-training, the encoder is fine-tuned for tasks like classification or detection.
+        \item \textbf{Key Trade-Offs}:
+        \begin{itemize}
+            \item \textbf{Reconstructive} (e.g., autoencoders): capture low-level details, may miss semantics.
+            \item \textbf{Predictive/Contrastive} (e.g., CPC, MoCo): focus on high-level information.
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/ssl/slide_10_1_img.png}
+    \end{figure}
+    {\footnotesize Source: Y. LeCun, ``Energy-Based Approaches to Representation Learning,'' Institute for Advanced Study, 16 Oct 2019, slide 13.}
+
+\end{frame}% ---- sections/ssl/complete/cognitive_principles ----
+\section{Cognitive Principles}
+\begin{frame}{}
+    \LARGE SSL: \textbf{Cognitive Principles}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{Cognitive Principles}
+\begin{itemize}
+    \item \textbf{Predictive Coding}: The brain optimizes to predict future sensory inputs.
+    \item \textbf{Error Correction}: Learning signals arise from reconstructive or contrastive errors.
+    \begin{itemize}
+        \item \textit{Reconstruction from Corrupted Inputs}:
+        \begin{itemize}
+            \item Denoising autoencoders
+            \item Inpainting
+            \item Colorization, split-brain autoencoders
+        \end{itemize}
+        \item \textit{Visual Common Sense Tasks}:
+        \begin{itemize}
+            \item Relative patch prediction
+            \item Jigsaw puzzles
+            \item Rotation prediction
+        \end{itemize}
+        \item \textit{Contrastive Learning}:
+        \begin{itemize}
+            \item word2vec
+            \item Contrastive Predictive Coding (CPC)
+            \item Instance discrimination
+            \item Recent state-of-the-art methods
+        \end{itemize}
+    \end{itemize}
+    \item \textbf{Multi-View Perception}: Integrating different sensory views enhances representations.
+\end{itemize}
+\end{frame}% ---- sections/ssl/complete/pretext_task_taxonomy ----
+\section{Pretext Task Taxonomy}
+\begin{frame}{}
+    \LARGE SSL: \textbf{Pretext Task Taxonomy}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pretext Task Taxonomy: Introduction}
+    \textbf{Pretext tasks} are broadly categorized by their supervision signal and learning objective: 
+    \begin{itemize}
+        \item \textbf{Reconstructive Methods}: Focus on reconstructing parts or properties of the input data.
+        \item \textbf{Predictive Methods}: Involve predicting withheld or transformed aspects of the data.
+    \end{itemize}
+    
+    Each category includes various techniques that have advanced SSL in computer vision.
+    
+    Understanding this taxonomy helps in:
+    \begin{itemize}
+        \item Selecting suitable pretext tasks for specific applications.
+        \item Gaining insight into how SSL methods learn transferable representations.
+    \end{itemize}
+\end{frame}
+% ---- sections/ssl/complete/reconstructive ----
+\section{Reconstructive Pretext Tasks}
+\begin{frame}[allowframebreaks]{Denoising Autoencoders}
+    \begin{itemize}
+        \item \textbf{Corrupt input:} Introduce random noise to the input data, such as masking or adding Gaussian noise. The autoencoder is then trained to reconstruct the original, clean input from the corrupted version.
+        \item \textbf{Robust feature learning:} By learning to recover the original data, the autoencoder is encouraged to extract meaningful and robust features that are less sensitive to noise and irrelevant variations.
+        \item \textbf{Incremental understanding:} This approach helps the model generalize better by preventing it from simply memorizing the input, thus improving its ability to handle unseen or noisy data.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/ssl/slide_12_1_img.png}
+    \end{figure}
+    {\footnotesize Figure source: neerajkrbansal1996, ``Denoising-autoencoder.png,'' Wikimedia Commons, 2018 (CC0 1.0).}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/ssl/slide_13_1_img.png}
+    \end{figure}
+    {\footnotesize Vincent, Larochelle, Bengio \& Manzagol (2008). Extracting and Composing Robust Features with Denoising Autoencoders. ICML 2008, Fig.~1.}
+
+    \framebreak
+
+    \begin{figure}
+        \flushleft
+        \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/ssl/slide_14_1_img.png}
+        \footnote{Vincent, Larochelle, Lajoie, Bengio \& Manzagol (2010). Stacked Denoising Autoencoders. \emph{JMLR} 11:3371-3408, Sec.~3.3--3.4.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Emphasizing corrupted dimensions}
+    \begin{figure}
+        \flushleft
+        \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/ssl/slide_15_1_img.png}
+    \end{figure}
+    {\footnotesize Vincent, Larochelle, Lajoie, Bengio \& Manzagol (2010). Stacked Denoising Autoencoders. \emph{JMLR} 11:3371-3408, Sec.~3.3--3.4.}
+
+    \begin{figure}
+        \flushleft
+        \includegraphics[width=\linewidth,height=\textheight,keepaspectratio]{images/ssl/slide_15_2_img.png}
+        \footnote{Vincent, Larochelle, Lajoie, Bengio \& Manzagol (2010). Stacked Denoising Autoencoders. \emph{JMLR} 11:3371-3408, Sec.~3.3--3.4.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Denoising Autoencoders}
+    \begin{figure}
+        \flushleft
+        \includegraphics[width=1\linewidth,height=\textheight,keepaspectratio]{images/ssl/slide_16_1_img.png}
+        \footnote{Vincent, Larochelle, Bengio \& Manzagol (2008). Extracting and Composing Robust Features with Denoising Autoencoders. ICML 2008, Fig.~3(a-c).}
+    \end{figure}
+\end{frame}% ---- sections/ssl/complete/contrastive_learning ----
+\section{Instance Discrimination \& Contrastive Learning}
+\begin{frame}{}
+    \LARGE SSL: \textbf{Instance Discrimination \& Contrastive Learning}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{Instance Discrimination \& Contrastive Learning }
+    \textbf{Pretext Task Evolution:}
+    \begin{itemize}
+        \item Earlier: handcrafted tasks (e.g., jigsaw, colorization).
+        \item Now: contrastive learning directly optimizes for invariance and discrimination.
+        \item Leads to better, more transferable features and narrows the gap with supervised learning.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Instance Discrimination:}
+    \begin{itemize}
+        \item Treats each image as its own class.
+        \item Positive pairs: augmented views of the same image.
+        \item Negative pairs: views from different images.
+        \item Promotes invariance to augmentations and discrimination between instances.
+    \end{itemize}
+
+    \vspace{0.5em}
+
+    \textbf{Contrastive Learning:}
+    \begin{itemize}
+        \item Self-supervised approach for learning representations, especially in vision.
+        \item Uses data structure instead of labels.
+        \item Learns by pulling together similar (positive) pairs and pushing apart dissimilar (negative) pairs using a contrastive loss (e.g., InfoNCE).
+    \end{itemize}
+\end{frame}% ---- sections/ssl/complete/instance_discrimination ----
+\subsection{Instance Discrimination}
+\begin{frame}[allowframebreaks]{Fundamentals of Instance Discrimination}
+    \textbf{Instance Discrimination} is a self-supervised learning approach where each individual sample in the dataset is treated as a distinct class.
+    \begin{itemize}
+        \item The core idea is to learn representations by distinguishing between different instances, rather than relying on human-annotated labels.
+        \item \textbf{Positive pairs} are generated by applying different augmentations (such as cropping, color jittering, or flipping) to the same image. These augmented views are considered to belong to the same class (i.e., the same instance).
+        \item \textbf{Negative pairs} are formed by pairing augmented views of different images. These are treated as belonging to different classes (i.e., different instances).
+    \end{itemize}
+
+    \framebreak
+    \begin{minipage}{0.92\linewidth}
+        \centering
+        \includegraphics[width=0.89\linewidth,height=0.74\textheight,keepaspectratio]{images/ssl/slide_63_img.png}
+
+        \raggedright
+        {\footnotesize Figure source: P. Abbeel, P. Chen, J. Ho, A. Srinivas, A. Li \& W. Yan, ``L7 Self-Supervised Learning,'' Deep Unsupervised Learning (CS294-158), UC Berkeley, Spring 2020.\\
+        Wu et al. (2018). Unsupervised Feature Learning via Non-Parametric Instance Discrimination. CVPR 2018.}
+    \end{minipage}
+
+    \framebreak
+    \begin{itemize}
+        \item The learning objective is to \textbf{maximize agreement} (similarity) between representations of positive pairs, while minimizing agreement between negative pairs.
+        \item This is typically achieved using a contrastive loss function, such as InfoNCE, which encourages the model to bring positive pairs closer in the embedding space and push negative pairs apart.
+        \item Instance discrimination forms the basis for many popular self-supervised learning methods, such as MoCo, SimCLR, and PIRL.
+        \item By maximizing agreement across views of the same instance, the model learns to extract meaningful and invariant features, which can be transferred to downstream tasks.
+    \end{itemize}
+\end{frame}% ---- sections/ssl/complete/moco ----
+\subsection{Momentum Contrast (MoCo)}
+\begin{frame}[allowframebreaks]{Momentum Contrast (MoCo)}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\linewidth,height=0.9\textheight,keepaspectratio]{images/ssl/slide_65_1_img.png}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{Momentum Contrast (MoCo)} is a self-supervised learning framework designed for visual representation learning. Its key components are:
+
+    \vspace{0.5em}
+
+    \textbf{Query \& Key Encoders}: Two neural networks, $f_q$ (query encoder) and $f_k$ (key encoder), are used. The key encoder $f_k$ is updated as an exponential moving average of the query encoder $f_q$:
+        \[
+            \theta_k \leftarrow m \theta_k + (1 - m) \theta_q
+        \]
+        where $\theta_k$ and $\theta_q$ are the parameters of $f_k$ and $f_q$, and $m$ is the momentum coefficient (e.g., $m=0.999$).
+    
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\linewidth,height=0.8\textheight,keepaspectratio]{images/ssl/slide_66_1_img.png}
+    \end{figure}
+    {\footnotesize Source: He, Fan, Wu, Xie \& Girshick, ``Momentum Contrast for Unsupervised Visual Representation Learning,'' CVPR 2020, Fig.~1.}
+
+    \framebreak
+
+    \textbf{Dictionary Queue}: MoCo maintains a large queue (dictionary) of encoded keys from previous batches. This enables the use of a large and consistent set of negative samples for contrastive learning, which is crucial for effective representation learning.
+    
+    \vspace{0.5em}
+    
+    \textbf{Contrastive Loss}: The InfoNCE loss is used to train the encoders. For a given query $q$ and its positive key $k^+$, along with a set of negative keys $\{k_0, k_1, ..., k_N\}$ from the dictionary, the loss is:
+        \[
+            \mathcal{L}_{q} = -\log \frac{\exp(q \cdot k^+ / \tau)}{\exp(q \cdot k^+ / \tau) + \sum_{i=0}^{N} \exp(q \cdot k_i / \tau)}
+        \]
+        where $\tau$ is a temperature hyperparameter.
+
+    \framebreak
+
+    \begin{columns}
+        \column{0.5\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=0.86\linewidth,height=0.72\textheight,keepaspectratio]{images/ssl/slide_67_1_img.png}
+            \end{figure}
+        \column{0.5\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=1\linewidth,height=0.8\textheight,keepaspectratio]{images/ssl/slide_67_2_img.png}
+            \end{figure}
+    \end{columns}
+    {\footnotesize Left figure: Laskin, Srinivas \& Abbeel, ``CURL: Contrastive Unsupervised Representations for Reinforcement Learning,'' ICML 2020, Fig.~1 (adapted).\\
+    Source: He, Fan, Wu, Xie \& Girshick, ``Momentum Contrast for Unsupervised Visual Representation Learning,'' CVPR 2020, Eqn.~(1).}
+    \framebreak
+
+    \textbf{Key Steps in MoCo Training:}
+    \begin{enumerate}
+        \item For each image, generate two augmentations: one for the query encoder ($f_q$), one for the key encoder ($f_k$).
+        \item Encode the query and key.
+        \item Compute the InfoNCE loss using the current positive key and the dictionary of negative keys.
+        \item Update $f_q$ via backpropagation; update $f_k$ via momentum.
+        \item Enqueue the new key and dequeue the oldest key to maintain the dictionary size.
+    \end{enumerate}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\linewidth,height=0.72\textheight,keepaspectratio]{images/ssl/slide_68_1_img.png}
+    \end{figure}
+    {\footnotesize Source: He, Fan, Wu, Xie \& Girshick, ``Momentum Contrast for Unsupervised Visual Representation Learning,'' CVPR 2020, Algorithm~1.}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\linewidth,height=0.84\textheight,keepaspectratio]{images/ssl/slide_69_1_img.png}
+    \end{figure}
+    {\footnotesize Source: He, Fan, Wu, Xie \& Girshick, ``Momentum Contrast for Unsupervised Visual Representation Learning,'' CVPR 2020, Fig.~2.}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\linewidth,height=0.72\textheight,keepaspectratio]{images/ssl/slide_70_1_img.png}
+    \end{figure}
+    {\footnotesize Source: He, Fan, Wu, Xie \& Girshick, ``Momentum Contrast for Unsupervised Visual Representation Learning,'' CVPR 2020, Fig.~3.}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\linewidth,height=0.72\textheight,keepaspectratio]{images/ssl/slide_71_1_img.png}
+    \end{figure}
+    {\footnotesize Source: He, Fan, Wu, Xie \& Girshick, ``Momentum Contrast for Unsupervised Visual Representation Learning,'' CVPR 2020, Table~1 (figure).}
+
+    \framebreak
+
+    \textbf{Key Advantages:}
+    \begin{itemize}
+        \item Enables large and consistent negative sets for contrastive learning.
+        \item Momentum update stabilizes the key encoder, improving training.
+        \item Scalable to large datasets and high-dimensional representations.
+    \end{itemize}
+\end{frame}% ---- sections/ssl/complete/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE SSL: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\begin{thebibliography}{9}
+
+\bibitem{vincent2008}
+Vincent, P., Larochelle, H., Bengio, Y., \& Manzagol, P.-A. (2008). \textit{Extracting and Composing Robust Features with Denoising Autoencoders}. ICML.
+
+\bibitem{pathak2016}
+Pathak, D., Krahenbuhl, P., Donahue, J., Darrell, T., \& Efros, A. A. (2016). \textit{Context Encoders: Feature Learning by Inpainting}. CVPR.
+
+\bibitem{noroozi2016}
+Noroozi, M., \& Favaro, P. (2016). \textit{Unsupervised Learning of Visual Representations by Solving Jigsaw Puzzles}. ECCV.
+
+\bibitem{gidaris2018}
+Gidaris, S., Singh, P., \& Komodakis, N. (2018). \textit{Unsupervised Representation Learning by Predicting Image Rotations}. ICLR.
+
+\bibitem{oord2018}
+van den Oord, A., Li, Y., \& Vinyals, O. (2018). \textit{Representation Learning with Contrastive Predictive Coding}. arXiv:1807.03748.
+
+\bibitem{mikolov2013}
+Mikolov, T., Chen, K., Corrado, G., \& Dean, J. (2013). \textit{Efficient Estimation of Word Representations in Vector Space}. arXiv:1301.3781.
+
+\bibitem{wu2018}
+Wu, Z., Xiong, Y., Yu, S. X., \& Lin, D. (2018). \textit{Unsupervised Feature Learning via Non-Parametric Instance Discrimination}. CVPR.
+
+\bibitem{he2020}
+He, K., Fan, H., Wu, Y., Xie, S., \& Girshick, R. (2020). \textit{Momentum Contrast for Unsupervised Visual Representation Learning}. CVPR.
+
+\bibitem{laskin2020curl}
+Laskin, M., Srinivas, A., \& Abbeel, P. (2020). \textit{CURL: Contrastive Unsupervised Representations for Reinforcement Learning}. ICML.
+
+\bibitem{vincent2010}
+Vincent, P., Larochelle, H., Lajoie, I., Bengio, Y., \& Manzagol, P.-A. (2010). \textit{Stacked Denoising Autoencoders: Learning Useful Representations in a Deep Network with a Local Denoising Criterion}. Journal of Machine Learning Research, 11, 3371-3408.
+
+\bibitem{goodfellow2016}
+Goodfellow, I., Bengio, Y., \& Courville, A. (2016). \textit{Deep Learning}. MIT Press.
+
+\bibitem{chen2020simclr}
+Chen, T., Kornblith, S., Norouzi, M., \& Hinton, G. (2020). \textit{A Simple Framework for Contrastive Learning of Visual Representations}. ICML.
+
+\bibitem{lecun2019ias}
+LeCun, Y. (2019). \textit{Energy-Based Approaches to Representation Learning}. Talk, Institute for Advanced Study, 16 October 2019.
+
+\end{thebibliography}
+\end{frame}
+\end{document}

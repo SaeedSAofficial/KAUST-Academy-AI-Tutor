@@ -1,0 +1,1854 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/10_Meta_RL_Open_problems.pdf
+% Flattened from LaTeX/Reinforcement_Learning/10_Meta_RL_Open_problems.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[RL Frontiers]{RL Frontiers: Meta-RL, Multi-task RL, Hierarchical RL, Open Problems}
+
+\usetikzlibrary{positioning,fit,shapes.geometric,arrows.meta,calc,backgrounds,decorations.pathreplacing,tikzmark}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}
+% ===================== Framing =====================
+% Recap of RL in the Real World, today's map, learning outcomes, course arc (defines palette)
+% ---- sections/meta-rl-open/framing ----
+\section{Frontiers: Beyond a Single MDP}
+
+% Shared colour palette for this lecture's hand-built diagrams.
+% (No theme colour macros exist in the preamble; we use plain xcolor names
+%  plus this small deck-local palette throughout the new TikZ. Names match
+%  the RL in the Real World deck for visual continuity across the two closing decks.)
+\definecolor{sysblue}{RGB}{189,215,238}   % model / policy boxes
+\definecolor{mlgreen}{RGB}{169,208,142}   % positive / shared structure
+\definecolor{boxgreen}{RGB}{197,224,180}
+\definecolor{boxblue}{RGB}{180,199,231}
+\definecolor{boxred}{RGB}{244,177,177}    % warning / conflict / fragile
+\definecolor{boxtan}{RGB}{248,203,173}    % task / human inputs
+\definecolor{accentred}{RGB}{192,0,0}     % punchline callouts
+
+% Source/citation footnote with no visible mark (suppresses the stray "0"
+% that \footnote[0] leaves behind). Counter is restored so numbering is unaffected.
+\newcommand{\srcnote}[1]{%
+  \begingroup
+  \renewcommand{\thefootnote}{}%
+  \footnote{#1}%
+  \addtocounter{footnote}{-1}%
+  \endgroup}
+
+% ---------------------------------------------------------------- Recap of RL in the Real World
+\begin{frame}{Where We Left Off: RL in the Real World}
+\begin{itemize}\itemsep0.5em
+    \item Last time we put RL in the \textbf{real world}: \textbf{RLHF} (learn the reward
+          when you can't write it down), \textbf{multi-agent RL}, and \textbf{robotics}.
+    \item It closed on a warning we pay off today:
+          \begin{itemize}
+              \item \textbf{multi-\emph{agent}} RL $=$ many agents sharing \emph{one}
+                    environment (non-stationarity);
+              \item \textbf{multi-\emph{task}} RL $=$ \emph{one} agent across \emph{many}
+                    tasks. \empr{These are not the same thing.}
+          \end{itemize}
+    \item It also flagged two live frontiers: \textbf{emergent complexity} from self-play,
+          and \textbf{verifiable rewards} (RLVR) for reasoning agents.
+\end{itemize}
+\vfill
+\begin{center}
+\itshape Every method so far optimised \emph{one} fixed MDP. Today: what happens when
+we let go of that assumption?
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Today's map
+\begin{frame}{Today: Four Ways RL Generalises Past One MDP}
+\footnotesize Here a \emph{task} means one MDP: its own dynamics and reward (a specific
+maze, a specific robot skill).\par\normalsize
+\vspace{0.5em}
+\begin{itemize}\itemsep0.5em
+    \item \textbf{Meta-RL} --- \emph{learning to learn}: adapt to a \emph{new} task from a
+          little experience (context \empr{inferred}).
+    \item \textbf{Multi-task RL} --- one policy over a \emph{fixed set} of tasks (context
+          \empr{given}); where negative transfer comes from.
+    \item \textbf{Hierarchical RL} --- reasoning over \emph{skills}, not primitive actions:
+          generalising across \emph{time-scales}.
+    \item \textbf{Open problems} --- what still breaks, and a reflective close on where the
+          field is going.
+\end{itemize}
+\vfill
+\begin{center}
+The thread: \empy{generalising beyond a single fixed problem} --- across tasks, to new
+tasks, and across time.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Learning outcomes
+\begin{frame}{Learning Outcomes}
+This is an \textbf{overview} lecture. By the end you should be able to:
+\begin{itemize}\itemsep0.3em
+    \item \textbf{define and place} meta-RL, multi-task RL, and hierarchical RL --- and say
+          precisely how they differ;
+    \item explain the core idea of meta-RL --- \empr{learning a \emph{learner}} $f_\theta$
+          --- and how RNNs and transformers (\emph{in-context RL}) implement it;
+    \item explain \textbf{why} each frontier is hard (exploration as a learned skill,
+          negative transfer, discovering abstractions);
+    \item name \textbf{representative methods} (RL$^2$ / Decision Transformer, PCGrad, the
+          options framework) and articulate the main \textbf{open problems}, linking back to
+          the rest of the course.
+\end{itemize}
+\vspace{0.4em}
+\begin{center}\footnotesize\itshape
+Goal: to \emph{recognise and situate} these frontiers, not to implement each from scratch.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Course arc
+\begin{frame}{The Whole Journey}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\footnotesize,
+    node distance=0pt,
+    stage/.style={draw, rounded corners, minimum height=1.05cm, align=center,
+                  inner xsep=5pt, text width=2.1cm},
+    ar/.style={-{Stealth[length=2mm]}, line width=1pt, black!55}]
+  \node[stage, fill=sysblue]  (d1) {foundations\\ value / DQN};
+  \node[stage, fill=sysblue, right=6mm of d1] (d3) {policy gradient\\ A2C / PPO};
+  \node[stage, fill=boxgreen, right=6mm of d3] (d5) {continuous\\ DDPG / SAC};
+  \node[stage, fill=boxgreen, right=6mm of d5] (d7) {exploration\\ \& reward / IRL};
+  \node[stage, fill=boxtan, right=6mm of d7] (d8) {model-based\\ \& offline};
+  \node[stage, fill=boxtan, right=6mm of d8] (d9) {real world\\ RLHF / robots};
+  \node[stage, fill=accentred, text=white, right=6mm of d9] (d10) {\textbf{frontiers}\\ today};
+  \draw[ar] (d1)--(d3); \draw[ar] (d3)--(d5); \draw[ar] (d5)--(d7);
+  \draw[ar] (d7)--(d8); \draw[ar] (d8)--(d9); \draw[ar] (d9)--(d10);
+\end{tikzpicture}}
+\vfill
+\begin{center}\footnotesize
+From \emph{how to optimise one MDP} $\rightarrow$ \emph{where the reward and
+data come from} $\rightarrow$ \emph{the real world} $\rightarrow$
+\emph{past a single MDP entirely} (today).
+\end{center}
+\end{frame}
+
+% ===================== Part 1: Meta-Reinforcement Learning =====================
+% Transfer learning: framing and challenges
+% ---- sections/meta-rl-open/transfer ----
+\section{Transfer and Meta-Learning}
+
+% ---------------------------------------------------------------- Slide 2 (divider)
+\begin{frame}{}
+    \LARGE Transfer Learning and \textbf{Meta-Learning}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 3
+\begin{frame}{What's the problem?}
+\vfill
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\centering
+this is easy (mostly)\\[0.4em]
+\includegraphics[width=0.5\linewidth]{images/meta-rl-open/figures/easy-atari.jpg}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+this is difficult\\[0.4em]
+\includegraphics[width=0.5\linewidth]{images/meta-rl-open/figures/hard-real.jpg}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}{\Large Why?}\end{center}
+\vfill
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 4
+\begin{frame}[shrink=10]{Can RL use the same prior knowledge as us?}
+\begin{center}
+\raisebox{-0.5\height}{\includegraphics[height=1.9cm]{images/meta-rl-open/figures/s4-adventurer.jpg}}\qquad
+\raisebox{-0.5\height}{\includegraphics[height=1.0cm]{images/meta-rl-open/figures/s4-arrow.jpg}}\qquad
+\raisebox{-0.5\height}{\includegraphics[height=2.1cm]{images/meta-rl-open/figures/s4-atari.jpg}}
+\end{center}
+\begin{itemize}
+    \item If we've solved prior tasks, we might acquire useful knowledge for solving a
+          new task
+    \item How is the knowledge stored?
+    \begin{itemize}
+        \item \textbf{Q-function:} tells us which actions or states are good
+        \item \textbf{Policy:} tells us which actions are potentially useful
+        \begin{itemize}\item some actions are never useful!\end{itemize}
+        \item \textbf{Models:} what are the laws of physics that govern the world?
+        \item \textbf{Learned features:} the patterns a network extracts from raw input
+              --- e.g.\ a DQN playing from pixels builds early-layer detectors for
+              the ball \& paddle; that ``vision'' can transfer to a new game even when the
+              policy cannot
+        \begin{itemize}\item Don't underestimate this!\end{itemize}
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 5
+\begin{frame}{How can we frame transfer learning problems?}
+\textbf{Transfer learning:} carry knowledge from prior (\emph{source}) tasks to a new
+(\emph{target}) task, so you don't start from scratch. Three ways to set it up:
+\vspace{0.4em}
+\begin{enumerate}
+    \item \textbf{Forward transfer:} learn policies that transfer effectively
+    \begin{enumerate}
+        \item[a)] Train on source task, then run on target task (or finetune)
+        \item[b)] Relies on the tasks being quite similar!
+    \end{enumerate}
+    \item \textbf{Multi-task transfer:} train on many tasks, transfer to a new task
+    \begin{enumerate}
+        \item[a)] Sharing representations and layers across tasks in multi-task learning
+        \item[b)] New task needs to be similar to the distribution of training tasks
+    \end{enumerate}
+    \item \textbf{Meta-learning:} learn to learn on many tasks
+    \begin{enumerate}
+        \item[a)] Accounts for the fact that we'll be adapting to a new task during
+                  training!
+    \end{enumerate}
+\end{enumerate}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 6
+\begin{frame}{What issues are we likely to face?}
+\begin{columns}[c]
+\begin{column}{0.66\textwidth}
+\begin{itemize}
+    \setlength{\itemsep}{1.0em}
+    \item \textbf{Domain shift:} representations learned in the source domain might not
+          work well in the target domain
+    \item \textbf{Difference in the MDP:} some things that are possible to do in the
+          source domain are not possible to do in the target domain
+    \item \textbf{Finetuning is hard:} adapting to the new task still needs
+          \emph{exploration}, but a well-pretrained policy is confident and nearly
+          \emph{deterministic} --- so it barely explores. The sharpness that made
+          pretraining good now works against us.
+\end{itemize}
+\end{column}
+\begin{column}{0.34\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/s6-photos.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% Meta-learning: what and why (supervised view)
+% ---- sections/meta-rl-open/meta-learning ----
+\section{Meta-Learning}
+
+% ---------------------------------------------------------------- Slide 8
+\begin{frame}{What is meta-learning?}
+\begin{columns}[c]
+\begin{column}{0.62\textwidth}
+\begin{itemize}\itemsep0.4em
+    \item \textbf{Meta-learning $=$ learning to learn:} use \emph{many} training tasks to
+          learn a \emph{learning procedure} that adapts to a \emph{new} task fast.
+    \item Having already solved 100 tasks isn't a burden --- it's the \empr{signal} we
+          learn from. (Closely related to multi-task learning.)
+    \item \textbf{What could ``the learner'' be?} Three recipes for the same goal:
+    \begin{itemize}
+        \item a \textbf{learned optimizer} --- replace hand-tuned SGD with a \emph{learned}
+              update rule (the figure);
+        \item a \textbf{sequence model (RNN)} that reads past experience and adapts with
+              \emph{no extra gradient steps} --- \empr{the route we follow today};
+        \item a \textbf{representation} that a few fine-tuning steps adapt to any task
+              (e.g.\ MAML).
+    \end{itemize}
+\end{itemize}
+\end{column}
+\begin{column}{0.38\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/meta-learn-bird.jpg}\\[0.3em]
+{\scriptsize A \emph{learned optimizer}: having seen many loss landscapes, it recognises
+``I've seen this before'' and navigates a new one better than plain gradient descent.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 9
+\begin{frame}{Why is meta-learning a good idea?}
+\begin{itemize}
+    \item Deep reinforcement learning, especially model-free, requires a huge number of
+          samples
+    \item If we can meta-learn a faster reinforcement learner, we can learn new tasks
+          efficiently!
+    \item What can a meta-learned learner do differently?
+    \begin{itemize}
+        \item Explore more intelligently
+        \item Avoid trying actions that are know to be useless
+        \item Acquire the right features more quickly
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 10 (step 1: the setup)
+\begin{frame}{Warm-up: ``learning to learn'' in supervised learning}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\footnotesize
+The cleanest place to see the idea --- \textbf{few-shot image classification}:
+\begin{itemize}\itemsep3pt
+   \item you are shown a handful of labelled images of classes you have \emph{never seen}
+         --- the \empr{support set} (a tiny training set $\mathcal{D}^{\text{tr}}$);
+   \item then you must label a \emph{new} image --- the \empr{query} $x$.
+\end{itemize}
+\vspace{0.4em}
+Ordinary learning trains \emph{once} on one big dataset. Here each \textbf{task} gives only
+a \emph{few} examples --- but there are \textbf{many} tasks to learn the \emph{trick} from.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+{\footnotesize one concrete task --- classes ``A'' vs ``B'':}\\[0.2em]
+\resizebox{0.82\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    cir/.style={circle, draw, fill=sysblue!55, minimum size=0.42cm, inner sep=0},
+    sq/.style={draw, fill=boxtan!85, minimum size=0.4cm, inner sep=0},
+    ar/.style={-{Stealth[length=1.3mm]}}]
+   \node[anchor=west, font=\scriptsize] at (-2.6,2.0) {\textbf{support set} $\mathcal{D}^{\text{tr}}$ (you are shown):};
+   \node[cir] (a1) at (-2.0,1.25) {}; \node[anchor=west] at (-1.65,1.25) {$\to$ ``A''};
+   \node[sq]  (a2) at (0.9,1.25) {};  \node[anchor=west] at (1.25,1.25) {$\to$ ``B''};
+   \node[cir] (a3) at (-2.0,0.55) {}; \node[anchor=west] at (-1.65,0.55) {$\to$ ``A''};
+   \node[sq]  (a4) at (0.9,0.55) {};  \node[anchor=west] at (1.25,0.55) {$\to$ ``B''};
+   \node[align=left, font=\scriptsize, anchor=west] (an) at (-2.6,-0.35)
+        {a \emph{labelled example} $(x,y)$: image $x$ $\to$ label $y$};
+   \node[anchor=west, font=\scriptsize] at (-2.6,-1.15) {\textbf{query} $x$ (new, unlabelled):};
+   \node[cir] (qx) at (-1.7,-1.85) {};
+   \draw[ar] (qx) -- (-0.5,-1.85);
+   \node[anchor=west, mlgreen!45!black] at (-0.45,-1.85) {predicts ``A'' \cmark};
+\end{tikzpicture}}
+\vspace{0.4em}
+
+{\footnotesize $\underbrace{f(\,\mathcal{D}^{\text{tr}},\; x\,)}_{\text{read support set, then classify }x} \rightarrow y$}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 11 (step 2: the mechanism)
+\begin{frame}{How? A sequence model reads the support set}
+\begin{columns}[c]
+\begin{column}{0.45\textwidth}
+\footnotesize
+One network, three steps:
+\begin{enumerate}\itemsep4pt
+   \item feed the labelled examples $(x_1,y_1),(x_2,y_2),\dots$ into an \textbf{RNN}, one at
+         a time;
+   \item its \textbf{hidden state} $h$ builds a \emph{summary} of the support set --- what
+         each class looks like;
+   \item feed the \textbf{query} $x$; conditioned on $h$, the RNN outputs the label $y$.
+\end{enumerate}
+\vspace{0.5em}
+\textbf{Why an RNN?} it can swallow \emph{any number} of examples and condition its answer
+on all of them --- \empr{no separate training run, no gradient steps at test time}.
+\end{column}
+\begin{column}{0.55\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[bx/.style={draw, minimum width=0.8cm, minimum height=0.6cm, fill=sysblue!25},
+    ar/.style={-{Stealth[length=1.5mm]}}]
+   \node[bx] (a) {}; \node[bx, right=6mm of a] (b) {}; \node[bx, right=6mm of b] (c) {};
+   \node[bx, right=11mm of c, fill=mlgreen!45] (d) {};
+   \draw[ar] (a)--(b); \draw[ar] (b)-- node[above,font=\scriptsize]{$h$} (c);
+   \draw[ar] (c)-- node[above,font=\scriptsize]{$h$} (d);
+   \node[below=1pt of a, font=\scriptsize] {$(x_1,y_1)$};
+   \node[below=1pt of b, font=\scriptsize] {$(x_2,y_2)$};
+   \node[below=1pt of c, font=\scriptsize] {$(x_3,y_3)$};
+   \node[below=1pt of d, font=\scriptsize] {query $x$};
+   \draw[ar] (d.north) -- ++(0,0.6) node[above, font=\scriptsize] {label $y$};
+   \draw[decorate, decoration={brace, amplitude=3pt, mirror}]
+        ([yshift=-0.55cm]a.south west) -- ([yshift=-0.55cm]c.south east)
+        node[midway, below=3pt, font=\scriptsize] {read the support set (steps 1--2)};
+\end{tikzpicture}}
+\vspace{0.6em}
+
+{\scriptsize the green cell (step 3) is where it actually predicts --- after ``reading''
+everything before it.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 12 (step 3: what's learned)
+\begin{frame}{What is actually learned? Two kinds of parameters}
+The network carries \textbf{two} kinds of parameters:
+\vspace{0.4em}
+\begin{itemize}\itemsep0.7em
+   \item \empr{meta-weights} $\theta$ --- the RNN's weights, \textbf{shared across all
+         tasks} and \emph{trained} so the RNN behaves like a good learning algorithm.
+         \emph{Slow}, learned once (over thousands of tasks).
+   \item \empr{hidden state} $h_i$ --- formed \textbf{per task} by reading that task's
+         support set. \emph{Fast}, no gradient, different every task.
+\end{itemize}
+\vfill
+\begin{center}
+{\large $\phi_i = [\,\underbrace{h_i}_{\text{fast, per-task}},\ \underbrace{\theta_p}_{\text{slow, shared}}\,]$}
+\end{center}
+\vfill
+\begin{center}\footnotesize
+\textbf{Training} $=$ show the RNN \emph{thousands} of tasks; tune $\theta$ so that, after
+reading each support set, it predicts the query well.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- The big idea: a learned learner
+\begin{frame}{The big idea: learn a \emph{learner}, not a solution}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+   box/.style={draw, rounded corners, minimum height=0.75cm, minimum width=1.6cm, align=center},
+   ar/.style={-{Stealth[length=1.6mm]}, line width=0.9pt}]
+  % ordinary
+  \node[box, fill=boxtan!50] (d) {data};
+  \node[box, fill=sysblue!45, right=24mm of d] (th) {solution $\theta$};
+  \draw[ar] (d) -- node[above,font=\scriptsize]{learn} (th);
+  \node[font=\scriptsize, left=2mm of d] {\textbf{ordinary}};
+  % meta
+  \node[box, fill=boxtan!50, below=1.6cm of d] (mt) {\emph{many} tasks};
+  \node[box, fill=mlgreen!55, right=24mm of mt] (f) {learner $f_\theta$};
+  \node[box, fill=sysblue!45, right=24mm of f] (sol) {solution};
+  \draw[ar] (mt) -- node[above,font=\scriptsize]{meta-learn} (f);
+  \draw[ar] (f) -- node[above,font=\scriptsize]{$+$ new task} (sol);
+  \node[font=\scriptsize, left=2mm of mt] {\textbf{meta}};
+\end{tikzpicture}}
+\end{column}
+\begin{column}{0.5\textwidth}
+\footnotesize
+Normally we learn a \textbf{solution}: data $\to$ weights that solve \emph{this} task ---
+then throw them away for the next one.
+\vspace{0.4em}
+
+\empr{Meta-learning learns a \emph{learner}} $f_\theta$: a function that turns a new task's
+experience \emph{into} a good solution. \textbf{That} is what we keep.
+\vspace{0.5em}
+
+Everything ahead just \emph{builds} $f_\theta$:
+\begin{itemize}\itemsep1pt
+   \item an RNN reading a support set (just now);
+   \item an RNN reading experience in an MDP (next);
+   \item a transformer reading a history (in-context RL, later).
+\end{itemize}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+We don't learn the answer --- we learn \empy{how to produce answers}.
+\end{center}
+\end{frame}
+
+% Meta-RL: recurrent policies, the meta-RL problem, architectures
+% ---- sections/meta-rl-open/meta-rl ----
+\section{Meta Reinforcement Learning}
+
+% ---------------------------------------------------------------- Slide 14 (divider)
+\begin{frame}{}
+    \LARGE Meta \textbf{Reinforcement Learning}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 15 (merged maze, native)
+\begin{frame}{Meta-RL Example: Maze Navigation}
+\footnotesize\emph{Same shape as few-shot (slides 14--16) --- only now the agent must first
+\textbf{earn} its own training set by exploring, then use it to solve.}\normalsize
+\vspace{0.2em}
+\begin{columns}[c]
+\begin{column}{0.55\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+   wall/.style={line width=1.4pt},
+   ex/.style={densely dashed, line width=1pt, boxred!85!black, -{Stealth[length=1.5mm]}},
+   so/.style={line width=1.7pt, mlgreen!55!black, -{Stealth[length=2mm]}},
+   sg/.style={font=\bfseries}]
+ % ---- maze 1: explore ----
+ \begin{scope}
+   \draw[gray!25] (0,0) grid (4,4);
+   \draw[wall] (0,0) rectangle (4,4);
+   \draw[wall] (1,0)--(1,3); \draw[wall] (2,1)--(2,4); \draw[wall] (3,0)--(3,3);
+   \node[sg] at (0.5,0.5) {S};
+   \node[sg, mlgreen!45!black] at (3.5,3.5) {G};
+   \draw[ex] (0.5,0.5)--(0.5,3.5)--(1.5,3.5)--(1.5,1.5);
+   \node[align=center] at (2,-0.75) {\textbf{explore}\\ collect $\mathcal{D}_{\text{tr}}\sim\pi^{\text{exp}}$};
+ \end{scope}
+ % ---- maze 2: solve ----
+ \begin{scope}[xshift=5.4cm]
+   \draw[gray!25] (0,0) grid (4,4);
+   \draw[wall] (0,0) rectangle (4,4);
+   \draw[wall] (1,0)--(1,3); \draw[wall] (2,1)--(2,4); \draw[wall] (3,0)--(3,3);
+   \node[sg] at (0.5,0.5) {S};
+   \node[sg, mlgreen!45!black] at (3.5,3.5) {G};
+   \draw[so] (0.5,0.5)--(0.5,3.5)--(1.5,3.5)--(1.5,0.5)--(2.5,0.5)--(2.5,3.5)--(3.5,3.5);
+   \node[align=center] at (2,-0.75) {\textbf{solve}\\ $\mathcal{D}_{\text{tr}}\rightarrow\pi^{\text{task}}$};
+ \end{scope}
+ \draw[-{Stealth[length=3mm]}, line width=1.2pt] (4.3,2) -- (5.1,2);
+\end{tikzpicture}}
+\end{column}
+\begin{column}{0.45\textwidth}
+\footnotesize
+\textbf{Meta-train:} learn an explorer $\pi^{\text{exp}}$ and a solver $\pi^{\text{task}}$
+over \emph{many} mazes.
+\vspace{0.3em}
+
+\centering
+\begin{tikzpicture}[mz/.style={draw, minimum size=0.7cm},
+   dot/.style={circle, fill, inner sep=0.7pt}]
+   \foreach \i in {0,1,2}{
+     \node[mz, fill=boxtan!40] (m\i) at (\i*0.95,0) {};
+     \node[dot] at ([shift={(-0.22,-0.22)}]m\i.center) {};
+     \node[dot, mlgreen!50!black] at ([shift={(0.22,0.22)}]m\i.center) {};
+   }
+   \node at (2.85,0) {$\cdots$};
+   \node[mz, fill=sysblue!35] (mt) at (4.1,0) {};
+   \node[dot] at ([shift={(-0.22,-0.22)}]mt.center) {};
+   \node[dot, mlgreen!50!black] at ([shift={(0.22,0.22)}]mt.center) {};
+   \node[font=\scriptsize] at (0.95,-0.65) {meta-train mazes};
+   \node[font=\scriptsize] at (4.1,-0.65) {meta-test};
+\end{tikzpicture}
+
+\raggedright\vspace{0.3em}
+\textbf{Meta-test:} a \emph{new} maze --- explore a little, then solve.
+\vspace{0.4em}
+
+\begin{tcolorbox}[colback=boxred!18, colframe=accentred, boxsep=2pt, left=3pt, right=3pt, top=2pt, bottom=2pt]
+\scriptsize\textbf{Key assumption:} train \& test mazes are drawn from the \emph{same
+distribution} --- otherwise there is no reason adaptation should generalize.
+\end{tcolorbox}
+\end{column}
+\end{columns}
+\srcnote{\tiny Maze meta-RL setup: Duan et al. '17.}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 16 (problem analogy, annotated)
+\begin{frame}{The meta-RL problem: an analogy}
+\begin{columns}[t]
+\begin{column}{0.5\textwidth}
+\centering ``Generic'' learning:
+\[ \theta^\star = \arg\min_\theta \mathcal{L}(\theta, \mathcal{D}^{\text{tr}})
+   = f_{\text{learn}}(\mathcal{D}^{\text{tr}}) \]
+\vspace{0.1em}
+
+\centering Reinforcement learning:
+\[ \theta^\star = \arg\max_\theta \mathbb{E}_{\pi_\theta}\!\left[R(\tau)\right]
+   = f_{\text{RL}}(\mathcal{M}) \]
+{\scriptsize \empr{RL is itself a function}: an MDP
+$\mathcal{M}=\{\mathcal{S},\mathcal{A},\mathcal{P},r\}$ goes \emph{in}, an optimal policy
+comes \emph{out}.}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering ``Generic'' meta-learning:
+\[ \theta^\star = \arg\min_\theta \sum_{i} \mathcal{L}\!\left(\phi_i, \mathcal{D}^{\text{ts}}_i\right),
+   \;\; \phi_i = f_\theta(\mathcal{D}^{\text{tr}}_i) \]
+\vspace{0.1em}
+
+\centering Meta-reinforcement learning:
+\[ \theta^\star = \arg\max_\theta \sum_i \mathbb{E}_{\pi_{\phi_i}}\!\left[R(\tau)\right],
+   \;\; \phi_i = f_\theta(\mathcal{M}_i) \]
+{\scriptsize \empr{learn the adapter} $f_\theta$: it turns an MDP $\mathcal{M}_i$ into a
+good policy, and we train it across \emph{many} MDPs.}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}
+{\footnotesize $f_\theta$ is the \empr{meta-learner}: it maps a \emph{task}
+$\mathcal{M}_i \mapsto$ \emph{policy parameters} $\phi_i$; we train $\theta$ so it does this
+well across many tasks.}\\[2pt]
+{\scriptsize (The parallel: the dataset $\mathcal{D}^{\text{tr}}$ becomes an MDP
+$\mathcal{M}$; ``adapt, then score'' is the same recipe --- the loss just becomes a return.)}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 17 (task distribution, annotated)
+\begin{frame}{The meta-RL problem: a distribution of tasks}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\[ \theta^\star = \arg\max_\theta \sum_i \mathbb{E}_{\pi_{\phi_i}}\!\left[R(\tau)\right],
+   \;\; \phi_i = f_\theta(\mathcal{M}_i) \]
+\footnotesize
+\textbf{assumption:} $\mathcal{M}_i \sim p(\mathcal{M})$ --- tasks are \empr{drawn from a
+distribution}; train and test tasks must \emph{share} it, or there is nothing to
+generalise from.
+\vspace{0.5em}
+
+\textbf{meta-test} (the real exam): drop the trained learner into a \emph{brand-new} task
+$\mathcal{M}_{\text{test}} \sim p(\mathcal{M})$; it must adapt,
+$\phi = f_\theta(\mathcal{M}_{\text{test}})$, from a little experience.
+\vspace{0.9em}
+
+\centering
+\begin{tikzpicture}[inner sep=1pt, ar/.style={-{Stealth[length=1.8mm]}}]
+    \node (set) {$\{\mathcal{M}_1, \dots, \mathcal{M}_n\}$};
+    \node[below left=0.55cm and -0.4cm of set, font=\scriptsize\itshape] (lbl) {meta-training MDPs};
+    \draw[ar] (lbl) -- (set.south west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+{\footnotesize here $p(\mathcal{M})$ $=$ a distribution over \emph{target running speeds}:}\\[0.5em]
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/examples-cheetah.jpg}\\[0.4em]
+{\scriptsize each task rewards a different velocity; a new task is just a new target speed.}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+That pins down the \textbf{problem}. Building the adapter $f_\theta$ now takes three steps:\;
+\empr{(1)} which task am I in? \;\; \empr{(2)} how to implement it? \;\; \empr{(3)} why does it explore?
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 18 (contextual, annotated)
+\begin{frame}{Building the meta-learner (1/3): which task am I in?}
+\begin{columns}[c]
+\begin{column}{0.36\textwidth}
+\centering
+$\displaystyle \theta^\star = \arg\max_\theta \sum_{i} \mathbb{E}_{\pi_{\phi_i}}\!\left[R(\tau)\right]$\\[0.4em]
+where $\phi_i = f_\theta(\mathcal{M}_i)$
+\end{column}
+\begin{column}{0.06\textwidth}
+{\Large\color{mlgreen!60!black}$\boldsymbol{\Rightarrow}$}
+\end{column}
+\begin{column}{0.58\textwidth}
+\centering
+feed the whole history as \empr{context}:\\[0.3em]
+$\pi_\theta\big(a_t \mid s_t,\ \underbrace{s_1,a_1,r_1,\dots,s_{t-1},a_{t-1},r_{t-1}}_{\text{history so far}\,=\,\text{context}}\big)$\\[0.4em]
+{\scriptsize \empr{how we use it:} the policy reads its \emph{own} past experience. With an
+\emph{empty} history it must \emph{explore}; with a \emph{rich} one it can \emph{exploit}
+--- same weights $\theta$, behaviour driven by the context.}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+\empy{meta-RL:} context is \emph{inferred} from experience.\quad
+\empy{multi-task RL:} context $\phi_i$ is \emph{given}.\quad
+(how to \emph{carry} a growing history? $\to$ an RNN, \textbf{next}.)
+\end{center}
+\vfill
+\begin{columns}[c]
+\begin{column}{0.33\textwidth}\centering
+\includegraphics[height=0.16\textheight]{images/meta-rl-open/figures/ctx-stack.jpg}\\
+{\scriptsize $\phi$: stack location}
+\end{column}
+\begin{column}{0.33\textwidth}\centering
+\includegraphics[height=0.16\textheight]{images/meta-rl-open/figures/ctx-walk.jpg}\\
+{\scriptsize $\phi$: walking direction}
+\end{column}
+\begin{column}{0.33\textwidth}\centering
+\includegraphics[height=0.16\textheight]{images/meta-rl-open/figures/ctx-puck.jpg}\\
+{\scriptsize $\phi$: where to hit puck}
+\end{column}
+\end{columns}
+\begin{center}{\scriptsize the photos show \emph{what varies across tasks} --- what the context $\phi$ must encode}\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 19 (recurrent, merged, native)
+\begin{frame}{Building the meta-learner (2/3): use a recurrent policy}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+   nd/.style={draw, rounded corners, minimum width=2.3cm, minimum height=0.7cm},
+   ar/.style={-{Stealth[length=2mm]}, line width=1pt}]
+   \node[nd, fill=sysblue!40] (ag) {agent $\pi_\theta$};
+   \node[nd, fill=mlgreen!40, below=1.0cm of ag] (env) {environment};
+   \draw[ar] (ag.west) to[bend right=55] node[left]{$a_t$} (env.west);
+   \draw[ar] (env.east) to[bend right=55] node[right]{$s_{t+1},\,r_t$} (ag.east);
+\end{tikzpicture}\\[0.4em]
+{\footnotesize\raggedright so\dots\ we just train an \textbf{RNN policy}? \empr{yes} --- the
+recurrent state \emph{is} the adapter, $\phi_i=[\,h_i,\ \theta_\pi\,]$.}
+\end{column}
+\begin{column}{0.58\textwidth}
+\footnotesize $f_\theta(\mathcal{M}_i)$ must do two jobs:
+\begin{enumerate}\itemsep2pt
+   \item \textbf{improve} the policy from experience $\{(s_1,a_1,s_2,r_1),\dots\}$;
+   \item \textbf{choose how to interact} --- so meta-RL must also \emph{choose how to
+         explore}.
+\end{enumerate}
+\vspace{0.2em}
+\centering
+\begin{tikzpicture}[bx/.style={draw, minimum width=0.6cm, minimum height=0.42cm, fill=sysblue!25},
+    ar/.style={-{Stealth[length=1.3mm]}}, th/.style={-{Stealth[length=2mm]}, line width=1.1pt}]
+    \node[bx] (b1) at (0,0) {}; \node[bx] (b2) at (1.75,0) {}; \node[bx] (b3) at (3.5,0) {};
+    \node[bx, fill=mlgreen!45] (b4) at (5.3,0) {};
+    \node[font=\scriptsize] (t) at (0.1,0.85) {$\theta^\star$};
+    \draw[th] (t) to[out=-80,in=90] (0.9,0.12);
+    \draw[th] (t) to[out=0,in=90]   (2.6,0.12);
+    \draw[th] (t) to[out=0,in=90]   (4.0,0.12);
+    \draw[ar] (b1)--(b2); \draw[ar] (b2)--(b3);
+    \draw[ar] (b3) -- node[above,font=\scriptsize]{$h_i$} (b4);
+    \node[below=1pt of b1, font=\tiny] {$(s_1,a_1,s_2,r_1)$};
+    \node[below=1pt of b2, font=\tiny] {$(s_2,a_2,s_3,r_2)$};
+    \node[below=1pt of b3, font=\tiny] {$(s_3,a_3,s_4,r_3)$};
+    \draw[ar] (b4.north)-- node[right,font=\scriptsize]{$a$} ++(0,0.4);
+    \draw[ar] ([yshift=-0.4cm]b4.south)-- node[right,font=\scriptsize]{$s$} (b4.south);
+    \node[below=0.45cm of b4, font=\scriptsize] {$\pi_{\phi_i}(a|s)$};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+\textbf{crucially, the RNN hidden state is \empr{not reset} between episodes:}
+\end{center}
+\centering
+\resizebox{0.64\linewidth}{!}{%
+\begin{tikzpicture}[bx/.style={draw, minimum width=0.7cm, minimum height=0.5cm, fill=sysblue!25},
+    ar/.style={-{Stealth[length=1.4mm]}}]
+   \node[bx] (c1) at (1.5,0) {}; \node[bx] (c2) at (3.0,0) {}; \node[bx] (c3) at (4.5,0) {};
+   \node[bx] (c4) at (6.8,0) {}; \node[bx] (c5) at (8.3,0) {}; \node[bx] (c6) at (9.8,0) {};
+   \draw[ar] (c1)--(c2); \draw[ar] (c2)--(c3);
+   \draw[ar] (c4)--(c5); \draw[ar] (c5)--(c6);
+   \foreach \c in {c1,c2,c3,c4,c5,c6}{
+     \draw[ar] ([yshift=-0.32cm]\c.south) -- (\c.south);
+     \draw[ar] (\c.north) -- ++(0,0.28);
+   }
+   \draw[densely dashed, gray] (5.65,-0.72) -- (5.65,1.05);
+   \node[font=\scriptsize] at (3.0,-0.95) {episode 1};
+   \node[font=\scriptsize] at (8.3,-0.95) {episode 2};
+   \draw[ar, accentred, line width=1.2pt] (c3) -- (c4);
+   \node[accentred, font=\scriptsize] at (5.65,0.72) {$h$ carried over};
+\end{tikzpicture}}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 20 (why explore, native)
+\begin{frame}{Building the meta-learner (3/3): why it explores}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\footnotesize
+The RNN is trained to maximise reward over the \textbf{whole meta-episode} --- many
+episodes back-to-back, hidden state never reset:
+\[ \theta^\star = \arg\max_\theta \mathbb{E}_{\pi_\theta}\!\Big[\,
+   \underbrace{\textstyle\sum_{t=0}^{T} r(s_t,a_t)}_{\text{summed across \emph{all} episodes}}\,\Big] \]
+So \empr{spending early steps exploring pays off}: what the agent learns now earns more
+reward later in the \emph{same} meta-episode. Exploration becomes \emph{optimal behaviour},
+not a bolt-on.
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+{\footnotesize one meta-episode $=$ several episodes:}\\[0.8em]
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    g/.style={-{Stealth[length=2.4mm]}, line width=2.5pt, mlgreen!60!black},
+    b/.style={-{Stealth[length=2.4mm]}, line width=2.5pt, sysblue!70!black},
+    yl/.style={-{Stealth[length=2.4mm]}, line width=2.5pt, boxtan!85!black},
+    br/.style={decorate, decoration={brace, amplitude=4pt, mirror}}]
+    \draw[g] (0.0,0.5)--(0.9,0.5);
+    \draw[g] (1.9,0.5)--(1.0,0.5);
+    \draw[b] (2.3,0.1)--(2.3,0.9);
+    \draw[b] (2.7,0.5)--(3.6,0.5);
+    \draw[yl] (4.0,0.1)--(4.0,0.9);
+    \draw[yl] (4.4,0.5)--(5.3,0.5);
+    \draw[br] (-0.05,-0.1)--(1.95,-0.1) node[midway,below=4pt]{episode};
+    \draw[br] (-0.05,-0.9)--(5.35,-0.9) node[midway,below=4pt]{meta-episode};
+\end{tikzpicture}}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+\empr{Contrast the exploration lecture:} there exploration was a bolt-on \emph{bonus} (count-based, RND);
+here the meta-learner \emph{learns} an exploration strategy end-to-end.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 23
+\begin{frame}{Black-Box Meta-RL: Algorithm}
+\textbf{Meta-Training}
+\begin{enumerate}
+    \item Sample task $\mathcal{T}_i$
+    \item Roll-out policy $\pi(a \mid s, \mathcal{D}^{\text{tr}}_i)$ for $N$ episodes
+          \hfill {\footnotesize(under dynamics $p_i(s'\!\mid s,a)$ and reward $r_i(s,a)$)}
+    \item Store sequence in replay buffer for task $\mathcal{T}_i$
+    \item Update policy to maximize discounted return for all tasks.
+    \item \textbf{Repeat} (go back to step 1).
+\end{enumerate}
+\vspace{0.5em}
+\textbf{Meta-Test Time}
+\begin{enumerate}
+    \item Sample new task $\mathcal{T}_j$
+    \item Roll-out policy $\pi(a \mid s, \mathcal{D}^{\text{tr}}_j)$ for up to $N$ episodes
+\end{enumerate}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 24
+\begin{frame}{Meta-RL Example}
+\centering
+{\footnotesize Experiment: Learning to visually navigate a maze --- train on 1000 small
+mazes, test on held-out small mazes and large mazes}
+\vfill
+\includegraphics[width=\linewidth,keepaspectratio]{images/meta-rl-open/figures/snail-maze.jpg}
+\vfill
+{\scriptsize From: Mishra, Rohaninejad, Chen, Abbeel. A Simple Neural Attentive
+Meta-Learner. ICLR 2018}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 24 (merged 25+26)
+\begin{frame}{Architectures for meta-RL}
+\begin{center}\footnotesize
+All implement the same $f_\theta(\mathcal{M}_i)$: read a history of experience
+$\rightarrow$ produce context $\phi_i$. They differ in \emph{how they read it}.
+\end{center}
+\vspace{0.4em}
+\begin{columns}[t]
+\begin{column}{0.32\textwidth}
+\begin{tcolorbox}[colback=sysblue!35, colframe=sysblue!80!black, title=\footnotesize\textbf{Recurrent} (RL$^2$)]
+\footnotesize
+Roll history through an \textbf{RNN}; hidden state $h_i$ \emph{is} the context.
+\vspace{0.3em}
+
+\empy{$+$} simple, general\\
+\empy{$-$} long-horizon memory is hard
+\end{tcolorbox}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{tcolorbox}[colback=boxgreen!45, colframe=boxgreen!70!black, title=\footnotesize\textbf{Attentive} (SNAIL)]
+\footnotesize
+\textbf{Temporal convolutions} $+$ \textbf{attention} over the whole history.
+\vspace{0.3em}
+
+\empy{$+$} pinpoints relevant past steps\\
+\empy{$-$} heavier, context-window bound
+\end{tcolorbox}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{tcolorbox}[colback=boxtan!50, colframe=boxtan!80!black, title=\footnotesize\textbf{Context encoder} (PEARL)]
+\footnotesize
+Encode experience into a \textbf{latent} $z$ (\emph{permutation-invariant}); condition
+the policy on $z$.
+\vspace{0.3em}
+
+\empy{$+$} off-policy, sample-efficient\\
+\empy{$-$} decouples explore vs.\ solve
+\end{tcolorbox}
+\end{column}
+\end{columns}
+\vfill
+{\tiny Duan et al. RL$^2$. 2016. \;\textbullet\; Wang et al. Learning to Reinforcement Learn. 2016.
+\;\textbullet\; Mishra et al. SNAIL (A Simple Neural Attentive Meta-Learner). ICLR 2018.
+\;\textbullet\; Rakelly et al. PEARL (Efficient Off-Policy Meta-RL via Probabilistic Context Variables). ICML 2019.}
+\end{frame}
+
+% Modern meta-RL: in-context RL via sequence models (Decision Transformer, AD)
+% ---- sections/meta-rl-open/in-context-rl ----
+% ============================================================================
+% In-context RL: the 2020s update to meta-RL (meta-RL via sequence models).
+% Kept under the "Meta Reinforcement Learning" section.
+% ============================================================================
+
+% ---------------------------------------------------------------- In-context framing
+\begin{frame}{Meta-RL, 2020s: just swap the RNN for a transformer}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item Recall the crucial point: the RNN hidden state is \textbf{not reset between
+          episodes} --- the policy reads its \emph{whole} interaction history.
+    \item That is exactly \empr{in-context learning}. Replace the RNN with a
+          \textbf{transformer} and the history becomes the \textbf{context window}.
+    \item At meta-test time: \textbf{no gradient updates.} The model adapts by
+          \emph{reading} more experience, like few-shot prompting in an LLM.
+    \item Same objective as before ($\phi_i = f_\theta(\mathcal{M}_i)$) --- only the
+          architecture of $f_\theta$ changed.
+\end{itemize}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    tok/.style={draw, rounded corners, minimum width=1.55cm, minimum height=0.5cm,
+                fill=boxtan!45},
+    ar/.style={-{Stealth[length=1.6mm]}}]
+  \node[tok] (t1) at (0,0) {$s_1,a_1,r_1$};
+  \node[tok, right=3mm of t1] (t2) {$s_2,a_2,r_2$};
+  \node[tok, right=3mm of t2] (t3) {$\;\cdots\;s_t$};
+  \node[draw, fill=sysblue!45, rounded corners, minimum width=5.6cm,
+        minimum height=0.7cm, below=6mm of t2] (tf) {\textbf{Transformer} (causal)};
+  \draw[ar] (t1.south) -- (tf.north -| t1);
+  \draw[ar] (t2.south) -- (tf.north);
+  \draw[ar] (t3.south) -- (tf.north -| t3);
+  \node[draw, fill=mlgreen!55, rounded corners, minimum width=1.4cm,
+        below=6mm of tf] (a) {$a_t$};
+  \draw[ar] (tf.south) -- (a.north);
+  \node[right=2mm of tf, text width=1.7cm, align=left]
+        {\itshape history \\ \itshape as context};
+\end{tikzpicture}}
+\vspace{0.6em}
+
+{\footnotesize\itshape the hidden state became a context window}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Decision Transformer
+\begin{frame}{Decision Transformer: RL as conditional sequence modelling}
+\begin{columns}[c]
+\begin{column}{0.55\textwidth}
+\begin{itemize}\footnotesize\itemsep0.45em
+    \item \textbf{Idea:} treat a trajectory like a \emph{sentence}. Its ``tokens'' are
+          $(\hat R_t,\, s_t,\, a_t)$ in time order; train a transformer to
+          \textbf{predict the next action} --- an ordinary next-token loss. No Bellman, no
+          policy gradient.
+    \item $\hat R_t$ $=$ \textbf{return-to-go}: how much reward you still want from here on.
+    \item \textbf{Use it:} at test time \emph{prompt} it with a big desired return $\hat R$
+          and the current state; it outputs the action that tends to reach that return.
+    \item Learns from a \textbf{fixed dataset} (offline RL) --- it just imitates,
+          \emph{conditioned on the outcome}.
+    \item \empy{Intuition:} like an LLM predicting the next \emph{word} --- here it predicts
+          the next \emph{action}, told ``how well I want to do''.
+\end{itemize}
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    r/.style={draw, minimum width=0.9cm, minimum height=0.5cm, fill=boxred!45},
+    s/.style={draw, minimum width=0.9cm, minimum height=0.5cm, fill=sysblue!45},
+    a/.style={draw, minimum width=0.9cm, minimum height=0.5cm, fill=mlgreen!55},
+    ar/.style={-{Stealth[length=1.5mm]}}]
+  \foreach \i/\x in {1/0,2/2.6}{
+    \node[r] (r\i) at (\x,0) {$\hat R_{\i}$};
+    \node[s] (s\i) at (\x+0.85,0) {$s_{\i}$};
+    \node[a] (a\i) at (\x+1.7,0) {$a_{\i}$};
+  }
+  \node[draw, fill=sysblue!30, rounded corners, minimum width=4.9cm,
+        minimum height=0.6cm, below=6mm of s1, xshift=1.3cm] (tf) {transformer};
+  \foreach \n in {r1,s1,a1,r2,s2}{ \draw[ar] (\n.south) -- (\n.south |- tf.north); }
+  \draw[ar, thick, accentred] (tf.south -| a1) ++(0,-0.0) -- ++(0,-0.5)
+        node[below, black]{predict $a_t$};
+\end{tikzpicture}}
+\vspace{0.8em}
+
+{\footnotesize\itshape condition on the return you want}
+\end{column}
+\end{columns}
+\srcnote{\tiny Chen et al. Decision Transformer: RL via Sequence Modeling. NeurIPS 2021.}
+\end{frame}
+
+% ---------------------------------------------------------------- Algorithm Distillation
+\begin{frame}{Algorithm Distillation: learning to learn, in-context}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\begin{itemize}\footnotesize\itemsep0.4em
+    \item Decision Transformer copies \emph{good behaviour}; Algorithm Distillation copies
+          the \textbf{act of getting better}.
+    \item \textbf{Recipe:} run an ordinary RL agent on many tasks and \emph{log its whole
+          training} --- clumsy early episodes through skilled late ones. Train a transformer
+          to predict \emph{``what did it do next?''} across that log.
+    \item So the transformer soaks up the \empr{improvement itself}, not any one policy.
+    \item \textbf{Payoff:} on a \emph{new} task, as its context fills with episodes it
+          \textbf{keeps getting better on its own} --- same curve, \empr{no weight updates}.
+    \item The cleanest ``\empy{learning to learn $=$ in-context learning}'' --- the same
+          few-shot mechanism students see in LLMs.
+\end{itemize}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+  \draw[-{Stealth[length=1.8mm]}] (0,0) -- (4.4,0) node[right]{episodes (context)};
+  \draw[-{Stealth[length=1.8mm]}] (0,0) -- (0,3.0) node[above, rotate=90, anchor=south east, xshift=-1.2cm]{return};
+  \draw[accentred, line width=1.4pt, smooth]
+        plot coordinates {(0.2,0.3) (1.0,0.8) (1.8,1.6) (2.6,2.2) (3.4,2.55) (4.2,2.7)};
+  \node[accentred] at (3.1,1.55) {\itshape in-context};
+  \node[align=center, font=\scriptsize] at (2.2,-0.7)
+        {\emph{no gradient steps} --- \\ the curve is produced by reading experience};
+\end{tikzpicture}}
+\end{column}
+\end{columns}
+\srcnote{\tiny Laskin et al. In-context RL with Algorithm Distillation. ICLR 2023.}
+\end{frame}
+
+% ===================== Part 2: Multi-Task RL =====================
+% ---- sections/meta-rl-open/multitask ----
+\section{Multi-Task Reinforcement Learning}
+
+% ---------------------------------------------------------------- Divider
+\begin{frame}{}
+    \LARGE Multi-Task \textbf{Reinforcement Learning}
+\end{frame}
+
+% ---------------------------------------------------------------- What & why (repurposed S36)
+\begin{frame}{What is multi-task RL?}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item One policy that solves a \textbf{fixed set} of tasks --- the task identity is
+          usually \empr{given} as part of the input.
+    \item Formally: fold the task into the state. Sample an MDP at the start, then act:
+          \[ \pi_\theta(a_t \mid s_t,\, \text{task}) \]
+    \item Contrast \textbf{meta-RL} (just now): there the context $\phi_i$ is
+          \empr{inferred} from experience, because the task is \emph{new}. Here it is
+          handed to you.
+    \item Why bother? \empy{shared structure} --- one network reuses skills and
+          representations across tasks.
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=1.6mm]}]
+    \node[align=center] (pick) at (0,0) {pick MDP randomly\\ in first state};
+    \node (ps) at (2.5,0) {$p(s_0)$};
+    \node[anchor=west] (r0) at (4.0,0.85)  {$s_0 \xrightarrow{\;\pi(a_0|s_0,\text{task})\;} s_1 \rightarrow$ \;task 0};
+    \node[anchor=west] (r1) at (4.0,0.0)   {$s_0 \xrightarrow{\;\pi(a_0|s_0,\text{task})\;} s_1 \rightarrow$ \;task 1};
+    \node[anchor=west] (r2) at (4.0,-0.85) {$s_0 \xrightarrow{\;\pi(a_0|s_0,\text{task})\;} s_1 \rightarrow$ \;task 2};
+    \draw[->] (ps) -- node[above,font=\tiny,sloped]{sample} (r0.west);
+    \draw[->] (ps) -- node[above,font=\tiny]{sample} (r1.west);
+    \draw[->] (ps) -- node[below,font=\tiny,sloped]{sample} (r2.west);
+\end{tikzpicture}}
+\vspace{0.6em}
+
+{\footnotesize\itshape one policy, many tasks, task-ID conditioned}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- multi-agent != multi-task (RL in the Real World payoff)
+\begin{frame}{Do not confuse: multi-\emph{agent} vs multi-\emph{task}}
+\begin{center}\footnotesize
+The single most confusable pair in the course --- and exactly the distinction we
+promised to settle last time.
+\end{center}
+\vspace{0.4em}
+\begin{columns}[t]
+\begin{column}{0.48\textwidth}
+\begin{tcolorbox}[colback=boxred!30, colframe=accentred, title=\textbf{Multi-agent RL} \;(last time)]
+\footnotesize
+\begin{itemize}\itemsep0.3em
+    \item \textbf{Many} agents, \textbf{one} environment.
+    \item They act at the same time; each one's learning makes the environment
+          \empr{non-stationary} for the others.
+    \item Core problem: a \emph{moving target}. Fixes: CTDE, self-play.
+\end{itemize}
+\end{tcolorbox}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{tcolorbox}[colback=mlgreen!25, colframe=mlgreen!60!black, title=\textbf{Multi-task RL} \;(today)]
+\footnotesize
+\begin{itemize}\itemsep0.3em
+    \item \textbf{One} agent, \textbf{many} tasks.
+    \item Tasks are separate MDPs; the agent solves each, reusing
+          \empr{shared structure}.
+    \item Core problem: tasks \emph{competing} over shared parameters (next slide).
+\end{itemize}
+\end{tcolorbox}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+Many agents / one world \; $\neq$ \; one agent / many worlds.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Architectures + negative transfer
+\begin{frame}{Architectures --- and the central pathology}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item Standard recipe: a \textbf{shared trunk} plus \textbf{per-task heads}, or a
+          goal-/task-conditioned policy $\pi(a\mid s,\text{task})$.
+    \item The hope: tasks \emph{help} each other (positive transfer).
+    \item The reality: \empr{negative transfer / gradient conflict} --- task gradients
+          point in \emph{opposing} directions and fight over the shared weights.
+    \item Net effect: joint training can be \emph{worse} than training each task alone.
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    hd/.style={draw, rounded corners, minimum width=1.2cm, minimum height=0.45cm},
+    ar/.style={-{Stealth[length=1.6mm]}}]
+  % shared trunk + heads
+  \node[draw, fill=sysblue!45, rounded corners, minimum width=2.4cm,
+        minimum height=0.7cm] (trunk) {shared trunk};
+  \node[hd, fill=boxgreen!55, above left=6mm and -0.2cm of trunk] (h1) {task 1};
+  \node[hd, fill=boxtan!55, above=6mm of trunk] (h2) {task 2};
+  \node[hd, fill=boxred!45, above right=6mm and -0.2cm of trunk] (h3) {task 3};
+  \draw[ar] (trunk) -- (h1); \draw[ar] (trunk) -- (h2); \draw[ar] (trunk) -- (h3);
+  % gradient conflict inset
+  \begin{scope}[shift={(0,-2.4cm)}]
+    \node at (0,0.9) {\textbf{gradient conflict}};
+    \coordinate (o) at (0,0);
+    \draw[ar, line width=1.4pt, mlgreen!60!black] (o) -- ++(1.3,0.5)
+          node[right, black]{$\nabla$ task A};
+    \draw[ar, line width=1.4pt, accentred] (o) -- ++(-1.3,0.5)
+          node[left, black]{$\nabla$ task B};
+    \draw[dashed] (-1.5,0) -- (1.5,0);
+  \end{scope}
+\end{tikzpicture}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Methods survey
+\begin{frame}{Methods: making tasks share nicely}
+\begin{itemize}\footnotesize\itemsep0.55em
+    \item \textbf{PCGrad (gradient surgery).} When two task gradients conflict, \emph{project}
+          one onto the normal plane of the other before summing --- remove only the
+          fighting component. \srcnote{\tiny Yu, Kumar, Gupta, Levine, Hausman, Finn.
+          Gradient Surgery for Multi-Task Learning. NeurIPS 2020.}
+    \item \textbf{Distral.} Learn a shared ``distilled'' policy and regularise each task's
+          policy \emph{toward} it --- share behaviour, not raw gradients.
+          \srcnote{\tiny Teh et al. Distral: Robust Multitask Reinforcement Learning. NeurIPS 2017.}
+    \item \textbf{Policy distillation} (the general tool): train specialists, then compress
+          them into one multi-task student.
+    \item \textbf{Benchmark: Meta-World} --- 50 robot-manipulation tasks, the canonical
+          test-bed for \emph{both} multi-task and meta-RL (it bridges back to the last
+          section). \srcnote{\tiny Yu, Quillen, He, Julian, Hausman, Finn, Levine.
+          Meta-World. CoRL 2019.}
+\end{itemize}
+\vfill
+\begin{center}\footnotesize\itshape
+One policy across many tasks is also the seed of the ``generalist agent'' trend --- which
+turns into a \emph{scaling} open problem later today.
+\end{center}
+\end{frame}
+
+% ===================== Part 3: Hierarchical RL =====================
+% ---- sections/meta-rl-open/hrl ----
+\section{Hierarchical Reinforcement Learning}
+
+% ---------------------------------------------------------------- Divider
+\begin{frame}{}
+    \LARGE Hierarchical \textbf{Reinforcement Learning}
+\end{frame}
+
+% ---------------------------------------------------------------- Why
+\begin{frame}{Why hierarchy? Flat RL and the long horizon}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item Flat RL chooses a \textbf{primitive action every step}. Over a long,
+          sparse-reward task that is a needle in an astronomically large haystack.
+    \item Think \textbf{Montezuma's Revenge} (hard exploration): thousands of steps before any
+          reward --- random exploration essentially never stumbles on it.
+    \item Humans don't plan at the muscle-twitch level. We reason over \empr{skills}
+          (``get the key'', ``open the door'').
+    \item \textbf{Temporal abstraction:} a high-level policy picks \emph{sub-goals /
+          skills}; a low-level policy executes them over many steps.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    prim/.style={draw, circle, minimum size=3.2mm, inner sep=0, fill=black!12},
+    ar/.style={-{Stealth[length=1.4mm]}}]
+  % primitive trajectory
+  \foreach \i in {0,...,11}{ \node[prim] (p\i) at (\i*0.5,0) {}; }
+  \foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,10}{ \draw[ar] (p\i)--(p\j); }
+  \node[left=2mm of p0, align=right] {primitive\\ actions};
+  % high-level chunks
+  \node[draw, rounded corners, fill=sysblue!45, minimum width=1.8cm, above=1.1cm of p1] (g1) {skill A};
+  \node[draw, rounded corners, fill=boxgreen!55, minimum width=1.8cm, above=1.1cm of p5] (g2) {skill B};
+  \node[draw, rounded corners, fill=boxtan!55, minimum width=1.8cm, above=1.1cm of p9] (g3) {skill C};
+  \draw[ar, thick] (g1)--(g2); \draw[ar, thick] (g2)--(g3);
+  \node[left=2mm of g1, align=right] {high-level\\ sub-goals};
+  \foreach \g/\p in {g1/p1, g2/p5, g3/p9}{ \draw[densely dotted] (\g.south) -- (\p.north); }
+\end{tikzpicture}}
+\vspace{0.5em}
+
+{\footnotesize\itshape a few decisions instead of hundreds}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Options framework
+\begin{frame}{The classic framework: options}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\footnotesize
+An \textbf{option} is a temporally-extended action --- a mini-policy with a start and a
+stop. Formally a triple:
+\vspace{0.3em}
+
+\begin{tcolorbox}[colback=sysblue!15, colframe=sysblue!70!black]
+\footnotesize
+\begin{itemize}\itemsep0.25em
+    \item \textbf{Initiation set} $\mathcal{I}$ --- where the option can be started;
+    \item \textbf{Intra-option policy} $\pi_o(a\mid s)$ --- how it acts while running;
+    \item \textbf{Termination} $\beta_o(s)\in[0,1]$ --- probability of stopping here.
+\end{itemize}
+\end{tcolorbox}
+\vspace{0.3em}
+
+\begin{itemize}\itemsep0.3em
+    \item The policy-over-options picks an option; it runs for \emph{several} steps; then
+          control returns to the top.
+    \item This turns the MDP into a \empr{semi-MDP} (actions take variable, extended time).
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, ar/.style={-{Stealth[length=1.6mm]}}]
+  \node[draw, rounded corners, fill=boxtan!55, minimum width=2.6cm] (hi) {policy over options};
+  \node[draw, rounded corners, fill=sysblue!45, below=1.1cm of hi, minimum width=2.6cm] (op) {option $o$: $\pi_o,\ \beta_o$};
+  \node[draw, rounded corners, fill=mlgreen!45, below=1.1cm of op, minimum width=2.6cm] (env) {environment};
+  \draw[ar] (hi.south) -- node[right, font=\tiny]{choose $o$} (op.north);
+  \draw[ar] (op.south) -- node[right, font=\tiny]{$a_t\sim\pi_o$ (many steps)} (env.north);
+  \draw[ar] (env.west) -- ++(-0.8,0) |- (op.west);
+  \node[left, font=\tiny, align=center] at ($(env.west)!0.5!(op.west) + (-0.8,0)$) {$s_{t+1},$\\ $r_t$};
+  \draw[ar] (op.east) -- ++(0.8,0) |- (hi.east);
+  \node[right, font=\tiny, align=center] at ($(op.east)!0.5!(hi.east) + (0.8,0)$) {on $\beta_o$:\\ return};
+\end{tikzpicture}}
+\end{column}
+\end{columns}
+\srcnote{\tiny Sutton, Precup, Singh. The options framework. \emph{Artificial Intelligence}, 1999.}
+\end{frame}
+
+% ---------------------------------------------------------------- Learning the hierarchy
+\begin{frame}{Learning the hierarchy, not hand-designing it}
+\begin{columns}[t]
+\begin{column}{0.48\textwidth}
+\begin{tcolorbox}[colback=mlgreen!20, colframe=mlgreen!60!black,
+      title=\textbf{HIRO} --- goals \emph{are} states]
+\footnotesize
+\begin{itemize}\itemsep0.3em
+    \item A \textbf{manager} outputs a \emph{goal state} $g$ every $k$ steps.
+    \item A \textbf{worker} is rewarded for \emph{getting closer to} $g$
+          (distance in state space).
+    \item Most intuitive form of hierarchy; off-policy, so sample-efficient enough for
+          real robots.
+\end{itemize}
+\end{tcolorbox}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{tcolorbox}[colback=sysblue!15, colframe=sysblue!70!black,
+      title=\textbf{Option-Critic} --- learn options end-to-end]
+\footnotesize
+\begin{itemize}\itemsep0.3em
+    \item Learn the intra-option policies \emph{and} their terminations \emph{and} the
+          policy-over-options --- all by policy gradient.
+    \item The payoff: \empr{no hand-designed options}; the hierarchy is discovered from
+          reward.
+    \item (FeUdal Networks: same manager/worker idea with goals in a \emph{learned latent}
+          space.)
+\end{itemize}
+\end{tcolorbox}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+Manager sets the \emph{goal}; worker earns reward for \emph{reaching} it.
+\end{center}
+\srcnote{\tiny Nachum et al. HIRO. NeurIPS 2018. \;\textbullet\; Bacon, Harb, Precup. Option-Critic. AAAI 2017.}
+\end{frame}
+
+% ---------------------------------------------------------------- Modern angle + still-open
+\begin{frame}{The 2020s angle: LLMs as the high-level planner}
+\begin{columns}[c]
+\begin{column}{0.55\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item Why teach hierarchy \emph{after} RLHF? Because the hottest instance is an
+          \textbf{LLM planning over learned skills}.
+    \item \textbf{SayCan:} the LLM proposes a plausible high-level step (``pick up the
+          sponge''); a learned \emph{value/affordance} function grounds it in what the
+          robot can \emph{actually do} right now.
+    \item \empr{Say} (language prior, what's useful) $\times$ \empr{Can} (RL value, what's
+          feasible) $\rightarrow$ the next skill to run.
+    \item This \emph{is} a hierarchy: language plan on top, RL skill-policies underneath.
+\end{itemize}
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\resizebox{0.62\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, ar/.style={-{Stealth[length=1.6mm]}}]
+  \node[draw, rounded corners, fill=boxtan!55, minimum width=3.0cm] (llm) {LLM: propose steps};
+  \node[draw, rounded corners, fill=boxred!40, below=6mm of llm, minimum width=3.0cm] (val) {RL value: is it feasible?};
+  \node[draw, rounded corners, fill=mlgreen!50, below=6mm of val, minimum width=3.0cm] (skill) {run skill policy};
+  \draw[ar] (llm) -- node[right,font=\tiny]{Say} (val);
+  \draw[ar] (val) -- node[right,font=\tiny]{Can} (skill);
+\end{tikzpicture}}
+\srcnote{\tiny Ahn et al. Do As I Can, Not As I Say: Grounding Language in Robotic
+Affordances (SayCan). CoRL 2022.}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+\empy{Still open:} \emph{automatically discovering good abstractions} remains unsolved ---
+most wins still lean on hand-designed or task-specific hierarchies.
+\end{center}
+\end{frame}
+
+% ===================== Part 4: Challenges and Open Problems =====================
+% Core challenges: stability, sample complexity, generalization, formulation
+% ---- sections/meta-rl-open/challenges ----
+\section{Challenges and Open Problems}
+
+% ---------------------------------------------------------------- Slide 27 (divider)
+\begin{frame}{}
+    \LARGE Challenges and \textbf{Open Problems} in RL
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 29
+\begin{frame}{What's the problem?}
+\textbf{Challenges with core algorithms:}
+\begin{itemize}
+    \item \textbf{Stability:} does your algorithm converge?
+    \item \textbf{Efficiency:} how long does it take to converge? (how many samples)
+    \item \textbf{Generalization:} after it converges, does it generalize?
+\end{itemize}
+\vspace{0.8em}
+\textbf{Challenges with assumptions:}
+\begin{itemize}
+    \item Is this even the right problem formulation?
+    \item What is the source of supervision?
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 30
+\begin{frame}[shrink=12]{Stability and hyperparameter tuning}
+\begin{columns}[c]
+\begin{column}{0.72\textwidth}
+\begin{itemize}
+    \item Devising stable RL algorithms is very hard
+    \item Q-learning / value function estimation
+    \begin{itemize}
+        \item Fitted Q / fitted value methods with deep network function estimators are
+              typically not contractions, hence no guarantee of convergence
+        \item Lots of parameters for stability: target network delay, replay buffer
+              size, clipping, sensitivity to learning rates, etc.
+    \end{itemize}
+    \item Policy gradient / likelihood ratio / REINFORCE
+    \begin{itemize}
+        \item Very high variance gradient estimator
+        \item Lots of samples, complex baselines, etc.
+        \item Parameters: batch size, learning rate, design of baseline
+    \end{itemize}
+    \item Model-based RL algorithms
+    \begin{itemize}
+        \item Model class and fitting method
+        \item Optimizing policy w.r.t.\ model non-trivial due to backpropagation through time
+        \item More subtle issue: policy tends to exploit the model
+    \end{itemize}
+\end{itemize}
+\end{column}
+\begin{column}{0.28\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/bellman-fig.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 31
+\begin{frame}{The challenge with sample complexity}
+\begin{columns}[c]
+\begin{column}{0.6\textwidth}
+\begin{itemize}
+    \item Need to wait for a long time for your homework to finish running
+    \item Real-world learning becomes difficult or impractical
+    \item Precludes the use of expensive, high-fidelity simulators
+    \item Limits applicability to real-world problems
+\end{itemize}
+\vspace{0.5em}
+{\footnotesize\itshape \empr{This thread ran through much of the course:} off-policy replay,
+model-based rollouts, and offline data are all responses to sample complexity.}
+\end{column}
+\begin{column}{0.4\textwidth}
+\centering
+\includegraphics[width=0.66\linewidth]{images/meta-rl-open/figures/atari-homework.jpg}\\[0.5em]
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/sample-complexity.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 32
+\begin{frame}{Scaling up deep RL \& generalization}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\includegraphics[width=0.95\linewidth]{images/meta-rl-open/figures/imagenet-collage.jpg}\\[0.8em]
+\includegraphics[width=0.52\linewidth]{images/meta-rl-open/figures/chess-board.jpg}
+\end{column}
+\begin{column}{0.58\textwidth}
+\begin{itemize}
+    \item Large-scale
+    \item Emphasizes diversity
+    \item Evaluated on generalization
+\end{itemize}
+\vspace{1.6em}
+\begin{itemize}
+    \item Small-scale
+    \item Emphasizes mastery
+    \item Evaluated on performance
+    \item Where is the generalization?
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 38
+\begin{frame}{Where does the supervision come from?}
+\begin{columns}[c]
+\begin{column}{0.55\textwidth}
+\begin{itemize}\itemsep0.4em
+    \item If you want to learn from many different tasks, you need to get those tasks ---
+          and their rewards --- from \emph{somewhere}.
+    \item \textbf{Learn the reward from demonstrations} --- inverse RL (\empr{recall
+          the reward problem}: one answer is to \emph{learn} the reward instead of writing it).
+    \item \textbf{Generate objectives automatically?}
+    \item \textbf{Verifiable rewards (RLVR):} when correctness is
+          automatically checkable --- math, code, reasoning (e.g.\ DeepSeek-R1) --- the
+          reward needs no human labels at all.
+\end{itemize}
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.7\textheight,keepaspectratio]{images/meta-rl-open/figures/supervision.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Slide 39
+\begin{frame}{Rethinking the Problem Formulation}
+\begin{itemize}
+    \item How should we define a control problem?
+    \begin{itemize}
+        \item What is the data?
+        \item What is the goal?
+        \item What is the supervision? \quad{\footnotesize(may not be the same as the goal\dots)}
+    \end{itemize}
+    \item Think about the assumptions that fit your problem setting!
+    \item Don't assume that the basic RL problem is set in stone
+\end{itemize}
+\end{frame}
+
+% Reflective close: engineering tool, real world, universal learning, the cake
+% ---- sections/meta-rl-open/reflective ----
+\section{The Bigger Picture}
+
+% ---------------------------------------------------------------- Some perspectives (transition)
+\begin{frame}{Some perspectives to close on\dots}
+\vfill
+\begin{itemize}
+    \setlength{\itemsep}{1.0em}
+    \item Reinforcement Learning as an \textbf{Engineering Tool}
+    \item Reinforcement Learning and the \textbf{Real World}
+    \item Reinforcement Learning as ``\textbf{Universal}'' Learning
+\end{itemize}
+\vfill
+\begin{center}\footnotesize\itshape
+Less about algorithms now --- more about what RL is \emph{for}.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Engineering tool (compressed 5->1)
+\begin{frame}{RL as an engineering tool}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item Seen from engineering, RL is barely new. Classical control already says:
+          \emph{characterize} the system, \emph{simulate} it, then \emph{control} it.
+    \item RL just swaps the last step: characterize, simulate, \textbf{run RL}.
+    \item Its real role is a \empr{powerful inversion engine} --- given a simulator and a
+          goal, it searches out the actions that achieve it.
+    \item \empy{Slogan:} \textbf{anything you can simulate, you can control.}
+    \item \empy{Main weakness:} you \emph{still need to simulate} --- and the real world
+          is hard to simulate.
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/simulate-control.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Moravec (keep S47)
+\begin{frame}{Moravec's paradox}
+\footnotesize Moravec's paradox seems like a statement about AI, but it is really a
+statement about the \emph{physical universe}.\normalsize
+\vspace{0.3em}
+\begin{columns}[c]
+\begin{column}{0.36\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/moravec-univ.jpg}
+\end{column}
+\begin{column}{0.64\textwidth}
+\footnotesize
+``We are all prodigious olympians in perceptual and motor areas, so good that we make
+the difficult look easy. Abstract thought, though, is a new trick, perhaps less than 100
+thousand years old. We have not yet mastered it. It is not all that intrinsically
+difficult; it just seems so when we do it.'' \hfill --- Hans Moravec
+\vspace{0.7em}
+
+``The main lesson of thirty-five years of AI research is that the hard problems are easy
+and the easy problems are hard. The mental abilities of a four-year-old that we take for
+granted --- recognizing a face, lifting a pencil, walking across a room, answering a
+question --- in fact solve some of the hardest engineering problems ever conceived.''
+\hfill --- Steven Pinker
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Island / survival (keep S48)
+\begin{frame}{What does this have to do with RL?}
+\begin{columns}[c]
+\begin{column}{0.34\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/island.jpg}
+\end{column}
+\begin{column}{0.66\textwidth}
+\centering How do we engineer a system that can deal with the unexpected?
+\vspace{0.6em}
+\begin{itemize}
+    \item Minimal external supervision about what to do
+    \item Unexpected situations that require adaptation
+    \item Must discover solutions autonomously
+    \item Must ``stay alive'' long enough to discover them!
+\end{itemize}
+\end{column}
+\end{columns}
+\vfill
+\begin{itemize}
+    \item Humans are extremely good at this
+    \item Current AI systems are extremely bad at this
+    \item RL in principle can do this, and nothing else can
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Easy vs hard universes (keep S49)
+\begin{frame}{So what's the problem?}
+\begin{center}\footnotesize
+RL in principle can do this, and nothing else can --- \emph{but we rarely study this kind
+of setting in RL research!}
+\end{center}
+\vfill
+\renewcommand{\arraystretch}{1.25}
+\centering\footnotesize
+\begin{tabular}{p{0.42\textwidth} p{0.42\textwidth}}
+\textbf{``easy'' universes} & \textbf{``hard'' universes}\\
+\hline
+success $=$ high reward (``optimal control'') & success $=$ ``survival'' (``good enough control'')\\
+closed world, rules are known & open world, everything must come from data\\
+lots of simulation & no simulation (because rules are unknown)\\
+Main question: can RL algorithms optimize really well & Main question: can RL generalize and adapt\\
+\end{tabular}
+\vfill
+{\footnotesize RL should be really good in the ``hard'' universes!}
+\end{frame}
+
+% ---------------------------------------------------------------- What's the point / emergent (keep S55)
+\begin{frame}{This all seems really hard, what's the point?}
+\begin{columns}[c]
+\begin{column}{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/crusoe.jpg}
+\end{column}
+\begin{column}{0.68\textwidth}
+\begin{center}Why is this interesting?\end{center}
+\vspace{0.3em}
+\begin{itemize}
+    \item It's exciting to see what solutions intelligent agents come up with
+    \item Most exciting if they come up with something we don't expect
+    \item This requires the world they inhabit to admit novel solutions
+    \item This means that world must be complicated enough!
+\end{itemize}
+\end{column}
+\end{columns}
+\vfill
+{\footnotesize To see interesting emergent behavior, we must train our systems in
+environments that actually require interesting emergent behavior!}
+\end{frame}
+
+% ---------------------------------------------------------------- Open-endedness (NEW - pays off the self-play thread)
+\begin{frame}{Open-endedness: no fixed task distribution at all}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item If complexity must \emph{come from the environment}, where does an endless
+          supply of it come from?
+    \item \textbf{Self-play} (from multi-agent RL) was one engine: agents generate their own
+          \empr{curriculum} automatically, each one's progress raising the bar for the
+          others.
+    \item \textbf{Open-endedness / POET:} \emph{co-evolve} the tasks \emph{and} the agents
+          --- never a fixed objective, always a new frontier just beyond reach.
+    \item The endpoint of today's thread: meta and multi-task still assumed
+          $\mathcal{M}_i \sim p(\mathcal{M})$; open-endedness gives up even that ---
+          \empy{no fixed task distribution at all.}
+\end{itemize}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, ar/.style={-{Stealth[length=1.6mm]}}]
+  \node[draw, rounded corners, fill=boxtan!55, minimum width=2.2cm] (tasks) {tasks};
+  \node[draw, rounded corners, fill=mlgreen!50, right=2.2cm of tasks, minimum width=2.2cm] (agents) {agents};
+  \draw[ar, thick] (tasks) to[bend left=30] node[above,font=\tiny]{harder tasks} (agents);
+  \draw[ar, thick] (agents) to[bend left=30] node[below,font=\tiny]{stronger agents} (tasks);
+  \node[below=0.9cm of $(tasks)!0.5!(agents)$, align=center, font=\scriptsize]
+        {co-evolution:\\ complexity never saturates};
+\end{tikzpicture}}
+\end{column}
+\end{columns}
+\srcnote{\tiny Wang, Lehman, Clune, Stanley. Paired Open-Ended Trailblazer (POET). 2019.}
+\end{frame}
+
+% ---------------------------------------------------------------- Wolpert postulate (keep S59)
+\begin{frame}{Stepping back: why do we need learning at all?}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\footnotesize
+Why do we need \textbf{machine learning} anyway?
+\vspace{0.4em}
+
+{\setlength{\fboxsep}{4pt}%
+\fcolorbox{red}{white}{\begin{minipage}{0.95\linewidth}
+\textbf{A postulate:} We need machine learning for one reason and one reason only ---
+that's to produce \textbf{\underline{adaptable and complex decisions}}.
+\end{minipage}}}
+\vspace{0.5em}
+
+\raisebox{-0.45\height}{\includegraphics[height=0.85cm]{images/meta-rl-open/figures/ml-robot.jpg}}\;\;
+Decision: how do I move my joints?\par\vspace{0.3em}
+\raisebox{-0.45\height}{\includegraphics[height=0.85cm]{images/meta-rl-open/figures/ml-car.jpg}}\;\;
+Decision: how do I steer the car?\par\vspace{0.3em}
+\raisebox{-0.45\height}{\includegraphics[height=0.85cm]{images/meta-rl-open/figures/ml-imagenet.jpg}}\;\;
+What is the decision? The image label? {\color{red}\textbf{Usually not!}}\par\vspace{0.3em}
+What happens with that label afterwards? \emph{These are {\color{red}\textbf{decisions}} ---
+they lead to {\color{red}\textbf{consequences}}}
+\end{column}
+\begin{column}{0.42\textwidth}
+\footnotesize
+\textbf{Aside:} why do we need \textbf{brains} anyway?
+
+\vspace{0.4em}
+\colorbox{blue!6}{%
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{minipage}{0.34\linewidth}\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/wolpert-photo.jpg}\\[0.2em]
+{\scriptsize\textbf{Daniel Wolpert}}\\
+{\tiny (knows quite a lot about brains)}
+\end{minipage}\hfill
+\begin{minipage}{0.32\linewidth}\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/brain-icon.jpg}
+\end{minipage}
+
+\vspace{0.5em}
+{\scriptsize\itshape ``We have a brain for one reason and one reason only --- that's to
+produce \textbf{adaptable and complex movements}. Movement is the only way we have
+affecting the world around us\dots I believe that to understand movement is to understand
+the whole brain.''}
+\end{minipage}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Universal learning: cheap data (compress S57-58)
+\begin{frame}{RL as ``universal'' learning: using cheap data}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item The lesson of large-scale ML: progress comes from \textbf{diverse data} and
+          \emph{reducing the supervision burden} per example.
+    \item RL's angle on this: it can learn from \empr{cheap, un-curated experience} ---
+          not just hand-labelled examples.
+    \item \textbf{Offline RL:} squeeze a good policy out of a \emph{fixed dataset}
+          of past interaction --- no new environment steps, no fresh labels.
+    \item That reframes RL as a general recipe for turning \emph{logged experience} into
+          \emph{decisions} --- the same engine, pointed at whatever data is cheap.
+\end{itemize}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\resizebox{0.95\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize, ar/.style={-{Stealth[length=1.8mm]}, line width=1pt}]
+  \node[draw, rounded corners, fill=boxtan!55, minimum width=2.6cm] (data) {cheap / logged data};
+  \node[draw, rounded corners, fill=sysblue!45, below=8mm of data, minimum width=2.6cm] (rl) {offline RL};
+  \node[draw, rounded corners, fill=mlgreen!55, below=8mm of rl, minimum width=2.6cm] (pol) {a policy (decisions)};
+  \draw[ar] (data)--(rl); \draw[ar] (rl)--(pol);
+\end{tikzpicture}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- Offline RL for LLMs (callback S64-66)
+\begin{frame}{A concrete case: offline RL for LLM dialogue}
+\begin{columns}[c]
+\begin{column}{0.6\textwidth}
+\begin{itemize}\footnotesize\itemsep0.5em
+    \item \empr{Recall:} offline RL learns from a fixed dataset with no environment
+          interaction (MOReL / MOPO / COMBO --- pessimism keeps it honest).
+    \item Point that engine at \textbf{multi-turn dialogue}: an LLM is a cheap
+          \emph{simulator of human conversation}.
+    \item Instead of \emph{imitating} human replies, RL optimises for a downstream
+          \textbf{outcome} (persuade, book, resolve) using the LLM's model of how people
+          respond.
+    \item RL $+$ LLM shines exactly when a task is \emph{easy to simulate} but
+          \emph{hard to do optimally}.
+\end{itemize}
+\end{column}
+\begin{column}{0.4\textwidth}
+\centering
+\includegraphics[width=\linewidth]{images/meta-rl-open/figures/dialogue-mb.png}
+\end{column}
+\end{columns}
+\srcnote{\tiny Hong, Levine, Dragan. Goal-Directed Dialogue via RL on Imagined Conversations. 2023.}
+\end{frame}
+
+% ---------------------------------------------------------------- Learning as intelligence (keep S68)
+\begin{frame}{Learning as the basis of intelligence}
+\begin{columns}[c]
+\begin{column}{0.62\textwidth}
+\begin{itemize}
+    \item Reinforcement learning $=$ can reason about decision making
+    \item Deep models $=$ allows RL algorithms to learn and represent complex
+          input-output mappings
+\end{itemize}
+\vspace{0.8em}
+\textbf{Deep models are what allow reinforcement learning algorithms to solve complex
+problems end to end!}
+\end{column}
+\begin{column}{0.38\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{images/meta-rl-open/figures/brain.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- The cake (keep S69 as-is)
+\begin{frame}{What is missing?}
+\centering
+\includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/meta-rl-open/figures/whats-missing.jpg}
+\end{frame}
+
+% ===================== Course wrap =====================
+% ---- sections/meta-rl-open/wrap ----
+\section{Course Wrap}
+
+% ---------------------------------------------------------------- The through-line
+\begin{frame}{Today, in one line}
+\begin{center}\large
+Everything today was about RL \empy{generalising beyond one fixed MDP}.
+\end{center}
+\vspace{0.8em}
+\begin{columns}[t]
+\begin{column}{0.32\textwidth}
+\begin{tcolorbox}[colback=sysblue!20, colframe=sysblue!70!black, title=\textbf{Meta-RL}]
+\footnotesize adapt to a \emph{new} task from a little experience --- context
+\empr{inferred} (RL$^2$, PEARL, in-context RL).
+\end{tcolorbox}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{tcolorbox}[colback=mlgreen!20, colframe=mlgreen!60!black, title=\textbf{Multi-task RL}]
+\footnotesize one policy over \emph{many} tasks --- context \empr{given}; beware negative
+transfer (PCGrad, Distral).
+\end{tcolorbox}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{tcolorbox}[colback=boxtan!30, colframe=boxtan!80!black, title=\textbf{Hierarchical RL}]
+\footnotesize reason over \emph{skills} across time-scales (options, HIRO, Option-Critic,
+SayCan).
+\end{tcolorbox}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}\footnotesize
+Across tasks \; $\rightarrow$ \; to new tasks \; $\rightarrow$ \; across time. \quad And a
+field still wide open: stability, sample cost, where supervision comes from, and how
+abstractions are discovered.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Send-off
+\begin{frame}{From one MDP to the frontier}
+\begin{itemize}\itemsep0.5em
+    \item You built the machinery (value, policy gradient, actor--critic, continuous
+          control), learned where \emph{reward and data} come from (exploration, IRL,
+          model-based, offline), took it to the \emph{real world} (RLHF, MARL, robotics),
+          and today looked \emph{past a single problem} entirely.
+    \item The recurring lesson: \empy{the algorithm is rarely the hard part} --- the
+          problem formulation, the reward, and the data usually are.
+\end{itemize}
+\vfill
+% TODO(owner): replace with your own personal send-off to the cohort.
+\begin{center}\itshape
+Thank you --- go build something that uses RL's \emph{chaos} to somehow reach \emph{order}.
+\end{center}
+\end{frame}
+
+% References
+% ---- sections/meta-rl-open/references ----
+\section{References}
+
+\begin{frame}[allowframebreaks]{References}
+\footnotesize
+\textbf{Meta-RL \& in-context RL.}
+\begin{itemize}\itemsep0.15em
+    \item Duan, Schulman, Chen, Bartlett, Sutskever, Abbeel. RL$^2$: Fast Reinforcement
+          Learning via Slow Reinforcement Learning. 2016. \quad Wang et al.\ Learning to
+          Reinforcement Learn. 2016.
+    \item Mishra, Rohaninejad, Chen, Abbeel. A Simple Neural Attentive Meta-Learner
+          (SNAIL). ICLR 2018.
+    \item Rakelly, Zhou, Finn, Levine, Quillen. Efficient Off-Policy Meta-RL via
+          Probabilistic Context Variables (PEARL). ICML 2019.
+    \item Chen et al.\ Decision Transformer: RL via Sequence Modeling. NeurIPS 2021.
+    \item Laskin et al.\ In-context Reinforcement Learning with Algorithm Distillation. ICLR 2023.
+\end{itemize}
+\textbf{Multi-task RL.}
+\begin{itemize}\itemsep0.15em
+    \item Teh et al.\ Distral: Robust Multitask Reinforcement Learning. NeurIPS 2017.
+    \item Yu, Kumar, Gupta, Levine, Hausman, Finn. Gradient Surgery for Multi-Task Learning
+          (PCGrad). NeurIPS 2020.
+    \item Yu et al.\ Meta-World: A Benchmark and Evaluation for Multi-Task and Meta RL. CoRL 2019.
+\end{itemize}
+\textbf{Hierarchical RL.}
+\begin{itemize}\itemsep0.15em
+    \item Sutton, Precup, Singh. Between MDPs and semi-MDPs: A framework for temporal
+          abstraction (options). \emph{Artificial Intelligence}, 1999.
+    \item Bacon, Harb, Precup. The Option-Critic Architecture. AAAI 2017. \quad
+          Vezhnevets et al.\ FeUdal Networks for Hierarchical RL. ICML 2017.
+    \item Nachum, Gu, Lee, Levine. Data-Efficient Hierarchical RL (HIRO). NeurIPS 2018.
+    \item Ahn et al.\ Do As I Can, Not As I Say: Grounding Language in Robotic Affordances
+          (SayCan). CoRL 2022.
+\end{itemize}
+
+\framebreak
+\textbf{Open problems \& reflection.}
+\begin{itemize}\itemsep0.15em
+    \item Christiano et al.\ Deep RL from Human Preferences. NeurIPS 2017.
+    \item Hong, Levine, Dragan. Zero-Shot Goal-Directed Dialogue via RL on Imagined
+          Conversations. 2023.
+    \item Wang, Lehman, Clune, Stanley. Paired Open-Ended Trailblazer (POET). 2019.
+\end{itemize}
+\vfill
+These slides have been adapted from
+\begin{itemize}
+    \item Chelsea Finn, \href{https://cs224r.stanford.edu/}{CS224R: Deep Reinforcement
+          Learning}, Stanford
+    \item Sergey Levine, \href{https://rail.eecs.berkeley.edu/deeprlcourse/}{CS285: Deep
+          Reinforcement Learning}, Berkeley
+\end{itemize}
+\end{frame}
+
+\end{document}

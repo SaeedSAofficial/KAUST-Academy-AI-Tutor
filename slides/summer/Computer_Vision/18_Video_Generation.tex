@@ -1,0 +1,578 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/18_Video_Generation.pdf
+% Flattened from LaTeX/Computer_Vision/18_Video_Generation.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, shadows}
+\usepackage{booktabs}
+\usepackage{tabularx}
+
+
+\title[Video Generation \& World Models]{Video Generation}
+
+\begin{document}
+
+\title[Video Generation \& World Models]{Video Generation}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/video-generation/toc ----
+\begin{frame}{Table of Contents}
+  \small
+  \begin{enumerate}\itemsep0.1em
+    \item Learning outcomes
+    \item Introduction: video generation today and the path from media synthesis to world simulators
+    \item World models: motivation, definition, and the classic V--M--C architecture (Ha \& Schmidhuber)
+    \item Generative vs.\ joint-embedding paradigms and how world models are used
+    \item Generative world models: \textbf{Sora} (history, DiT architecture, limitations)
+    \item Text-driven video editing: \textbf{Text2LIVE} (layered neural atlases, CLIP supervision)
+    \item Interactive generative video: \textbf{Genie-1} (tokenizer, latent actions, dynamics, robotics)
+    \item \textbf{Genie-2} and \textbf{Genie-3}: scale, capabilities, and limitations
+    \item Latent predictive models: \textbf{V-JEPA} and \textbf{V-JEPA\,2}
+    \item Lecture summary and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/video-generation/learning-outcomes ----
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+  By the end of this session, you should be able to:
+  \begin{itemize}\itemsep0.24em
+    \item[\textcolor{red}{$\blacktriangleright$}] State what a world model is, $s' \sim p(s' \mid s, a)$, and explain why prediction rather than search is what makes fast control possible.
+    \item[\textcolor{red}{$\blacktriangleright$}] Describe the classic Vision--Memory--Controller architecture and how each module is trained.
+    \item[\textcolor{red}{$\blacktriangleright$}] Contrast pixel-generative stacks with latent-predictive models, and say which one a given task calls for.
+    \item[\textcolor{red}{$\blacktriangleright$}] Explain how an interactive video model can obtain an action space from video that carries no action labels.
+    \item[\textcolor{red}{$\blacktriangleright$}] Identify the limitations that current systems share: rollout duration, closed action sets, and physical plausibility.
+  \end{itemize}
+\end{frame}
+% ---- sections/video-generation/introduction ----
+\begin{frame}[t]{Video Generation Today: Stunning Visuals}
+  \centering
+  \includegraphics[width=0.75\linewidth,keepaspectratio]{images/video-generation/sora_video.png}\\[0.8em]
+  {\scriptsize Image from OpenAI's Sora website.}
+\end{frame}
+
+
+\begin{frame}{Video Generation: From media synthesis to world simulators}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] A useful split today: systems that prioritize high-fidelity pixels and instruction following (e.g.\ large text-to-video diffusion) versus systems that prioritize compact latent dynamics for control (e.g.\ JEPA-style prediction).
+    \item[\textcolor{red}{$\blacktriangleright$}] Video remains expensive: long tensors and coherent motion are harder than sharp stills; evaluation must separate perceptual quality from physical plausibility.
+    \item[\textcolor{red}{$\blacktriangleright$}] The frontier is shifting from realistic-looking clips to models that approximate causal structure and action consequences, what curricula often bundle under \emph{world models}.
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{Four paradigms (curriculum-style taxonomy)}
+  \tiny
+  \setlength{\tabcolsep}{3pt}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\linewidth}{@{} >{\raggedright\arraybackslash}p{0.19\linewidth} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{0.28\linewidth} >{\raggedright\arraybackslash}X @{}}
+    \toprule
+    \textbf{Paradigm} & \textbf{Architectural idea} & \textbf{Representative systems} & \textbf{Primary objective} \\
+    \midrule
+    Structured 3D scenes & NeRF / Gaussian splatting; differentiable rendering & DreamFusion, GSGen, Marble (World Labs) & Multi-view--consistent 3D that routes through graphics pipelines \\
+    \midrule
+    Interactive generative video & Action-conditioned diffusion or autoregressive transformers & Genie, GameNGen, GAIA (Wayve) & Interactive ``game-like'' rollouts from actions \\
+    \midrule
+    Latent predictive & Joint embedding predictive architectures (JEPA); latent dynamics, with a decoder only if pixels are wanted & V-JEPA, PAN & Predict future \emph{representations}; V-JEPA never decodes pixels, PAN adds a video diffusion decoder \\
+    \midrule
+    Text-to-video simulators & Large DiT / diffusion stacks at scale & Sora, Veo, Gen-3 & Maximize fidelity + prompt alignment; emergence as ``simulator'' \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{0.35em}
+  {\scriptsize Pedagogical splits echo materials such as CMU 10-423/10-723 generative-AI world-model lectures and CVPR-style world-model tutorials; see references.}
+\end{frame}
+% ---- sections/video-generation/world-models ----
+\section{World Models}
+
+\begin{frame}[plain]
+  \centering
+  \vspace{2.2cm}
+  \Huge{\textbf{World Models}}\\[1.5em]
+  \normalsize
+  \textit{How generative AI can model, imagine, and predict entire environments and their dynamics.}
+\end{frame}
+
+
+\begin{frame}{World Models: Motivation}
+  \textbf{Intuition:} a baseball batter has milliseconds to decide how to swing, shorter than the time visual signals take to reach the brain. Action must be driven by a \textbf{predictive}, action-conditioned internal model rather than by slow deliberate search.
+  \centering
+  \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/world-models/mccloud_baseball.jpeg}\\[-0.1em]
+  {\scriptsize Scott McCloud excerpt (time--space in comics).}      
+\end{frame}
+
+\begin{frame}{World Models: Motivation}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/cmu10423_lecture26_world_models_slide04.png}\\[0.32em]
+  {\scriptsize CMU 10-423, Lecture 26.}
+\end{frame}
+
+\begin{frame}{World Models: Motivation}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/cmu10423_lecture26_world_models_slide05.png}\\[0.32em]
+  {\scriptsize CMU 10-423, Lecture 26.}
+\end{frame}
+
+\begin{frame}{World Models: Motivation}
+  \begin{itemize}\itemsep0.28em
+    \item[\textcolor{red}{$\blacktriangleright$}] Humans develop a mental model of the world based on what they are able to perceive with their limited senses. Our decisions and actions are based on this internal model.    
+    \item[\textcolor{red}{$\blacktriangleright$}] Train a generative world model in an unsupervised way to learn a compact spatio-temporal representation of the environment.
+    \item[\textcolor{red}{$\blacktriangleright$}] Use features from the world model to train a simple policy (agent) to solve the required task.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{World Models: Definition}
+      % TikZ block for shaded definition box
+      \begin{center}
+      \begin{tikzpicture}
+        \node[fill=cyan!25, rounded corners=3pt, inner sep=8pt, align=left, drop shadow] (box) {
+            \begin{minipage}{0.93\columnwidth}
+              \textbf{Definition:} \textit{A world model} takes a previous world state $s$ and an action $a$, and samples (or predicts) the next world state $s'$ through a distribution (or function):\\[0.6em]
+              \centering
+              $s' \sim p(s' \mid s, a)$
+            \end{minipage}
+        };
+      \end{tikzpicture}
+      \end{center}
+\end{frame}
+
+\begin{frame}{World Models: Definition}
+  \textbf{Question:} What does a world state hold?\\[0.4em]
+  \textbf{Answer:} It depends on what you're trying to model. Consider the contrast of:
+  \begin{itemize}\itemsep0.24em
+    \item [A)] All geopolitical entities, their leaders, and decisions they make
+    \item [B)] Physical interactions in a 3D world
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{World Models: Overview}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.84\textheight,keepaspectratio]{images/world-models/worldmodels_githubio_rollout_schematic.png}\\[0.15em]
+    {\scriptsize World model overview.\\
+    \textit{Source: Ha \& Schmidhuber (2018); }\href{https://arxiv.org/abs/1803.10122}{arXiv:1803.10122}.}
+\end{frame}
+
+\begin{frame}{Vision module: variational autoencoder (V)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+    \begin{itemize}\itemsep0.26em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Goal:} learn an abstract, compressed representation of each observed input frame.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{VAE:} first stage of a two-stage sequence model, similar in spirit to modern tokenizers but trained with the classic VAE objective.
+    \end{itemize}
+    \column{0.54\textwidth}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/worldmodels_githubio_vae.png}\\[0.15em]
+    {\scriptsize VAE diagram.\\
+    \textit{Source: Ha \& Schmidhuber (2018); }\href{https://arxiv.org/abs/1803.10122}{arXiv:1803.10122}.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Memory module: Predict the future}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\itemsep0.26em
+      \item[\textcolor{red}{$\blacktriangleright$}] Model $p(z_{t+1} \mid z_t, a_t, h_t)$ where $z_t$ is the latent state at time $t$, $a_t$ is the action at time $t$, and $h_t$ is the hidden state at time $t$.
+      \item[\textcolor{red}{$\blacktriangleright$}] adjust a temperature parameter $\tau$ to control model uncertainty
+    \end{itemize}
+    \column{0.56\textwidth}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.76\textheight,keepaspectratio]{images/world-models/mdn_rnn_new.png}\\[0.15em]
+    {\scriptsize MDN-RNN architecture.\\
+    \textit{Source: Ha \& Schmidhuber (2018); }\href{https://arxiv.org/abs/1803.10122}{arXiv:1803.10122}.}
+  \end{columns}
+\end{frame}
+
+
+\begin{frame}{Controller module: decision-making (C)}
+    \begin{itemize}\itemsep0.26em
+      \item[\textcolor{red}{$\blacktriangleright$}] The \textbf{Controller (C)} selects actions to maximize expected cumulative reward during agent rollout.
+      \item[\textcolor{red}{$\blacktriangleright$}] Designed to be as simple and small as possible; trained \textbf{separately} from V and M. Because C holds so few parameters it is \textbf{evolved with CMA-ES} (Covariance-Matrix Adaptation Evolution Strategy) on cumulative reward, not backpropagated end-to-end.
+      \item[\textcolor{red}{$\blacktriangleright$}] Most agent complexity is thus concentrated in the world model (V and M).
+      \item[\textcolor{red}{$\blacktriangleright$}] C is a \textbf{single-layer linear} model that maps the latent vector $z_t$ and RNN hidden state $h_t$ directly to the action $a_t$ at each time step:
+    \end{itemize}
+    \vspace{0.7em}
+    {\small
+    \[
+      a_t = W_c [z_t; h_t] + b_c
+    \]
+    }
+    \begin{itemize}\itemsep0.15em
+      \item[\textcolor{red}{$\blacktriangleright$}] Here, $W_c$ and $b_c$ are the weight matrix and bias; $[z_t; h_t]$ is the concatenated latent and memory state.
+      \item[\textcolor{red}{$\blacktriangleright$}] Output vector $a_t$ is the action taken by the agent.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{World model: Putting Everything Together}
+  \centering
+  \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/world-models/world_model_schematic_downloads.png}\\[0.28em]
+  {\scriptsize Agent-environment flow (observation $\rightarrow$ $z_t$, RNN state $h_t$, action $a_t$, next step).\\
+  \textit{Source: Ha \& Schmidhuber (2018); }\href{https://arxiv.org/abs/1803.10122}{arXiv:1803.10122}.}
+\end{frame}
+% ---- sections/video-generation/paradigms ----
+\begin{frame}[t]{World Model Architectures: Generative vs.\ Joint Embedding}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl05_lecun_world_model_figure.png}\\[0.08em]
+  {\scriptsize Image credit: \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{CS25}.}
+\end{frame}
+
+\begin{frame}{How Could We Use a World Model?}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/cmu10423_lecture26_world_models_slide10.png}\\[0.32em]
+  {\scriptsize CMU 10-423, Lecture 26.}
+\end{frame}
+
+\begin{frame}[t]{Generative World Models}
+  \centering
+  \includegraphics[width=0.76\linewidth,height=0.86\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl04_generative_world_models_sora_gaia.png}\\[0.04em]
+  {\scriptsize Image credit: \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{CS25}.}
+\end{frame}
+% ---- sections/video-generation/sora ----
+\begin{frame}{Generative World Models: Sora}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \begin{itemize}\footnotesize
+      \item Generates high-quality, minute-long videos with strong visual coherence across many kinds of physical and digital scenes.
+      \item Rapidly turns text prompts into compelling videos, accelerating creative work, education, and accessibility.
+      \item Enables new applications in marketing, game development, and more through scalable video generation.
+    \end{itemize}
+    \column{0.50\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{images/video-generation/sora_arxiv2402177_p01_fig1_title.png}\\[-0.12em]
+    {\scriptsize Liu et al.\ (2024); \href{https://arxiv.org/abs/2402.17177}{arXiv:2402.17177}}
+  \end{columns}
+\end{frame}
+
+% ----- OpenAI Sora (Liu et al. survey, arXiv:2402.17177) -----
+\begin{frame}{A Brief History: From Texture Synthesis to Sora}
+  \centering
+  \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/video-generation/genai_vision_history.png}\\[0.12em]
+  {\scriptsize Liu et al.\ (2024), \href{https://arxiv.org/abs/2402.17177}{arXiv:2402.17177}, Fig.~3.}
+  \footnotesize
+  \begin{itemize}\footnotesize
+    \item \textbf{Before deep learning:} Image generation relies on hand-crafted features.
+    \item \textbf{The deep learning revolution:} GANs and VAEs brought greater realism to images; diffusion models later became the backbone of modern visual generation.
+    \item \textbf{Transformers and modality fusion:} Transformers, adapted from NLP (BERT, GPT) to vision tasks (e.g.\ ViT), enable new capabilities; multimodal models (e.g. CLIP) align vision and language for T2I and T2V generation.
+    \item \textbf{Sora and beyond:} Models like Sora represent the frontier, generating high-quality, minute-long videos from text prompts.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{Sora Core: Diffusion Transformer Architecture}
+  \centering
+  \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{images/video-generation/sora_arxiv2402177_p06_fig4_framework.png}\\[0.10em]
+  {\scriptsize Liu et al.\ (2024), \href{https://arxiv.org/abs/2402.17177}{arXiv:2402.17177}, Fig.~4.}\\[0.10em]
+  \begin{itemize}\footnotesize
+    \item A \textbf{diffusion transformer (DiT)} replaces the U-Net denoiser of earlier diffusion models with a transformer over latent patches (Peebles \& Xie, ICCV 2023), which is what makes the stack scale.
+    \item Time-space compressor: compresses input video into compact latent space representation.
+    \item The transformer processes tokenized spacetime latents and predicts denoised versions.
+    \item CLIP-like conditioning: incorporates user instructions and visual prompts, guiding generation with learned theme and style.
+    \item Denoising and decoding: after multiple denoising steps, final latent video decoded back into pixel space to yield generated video.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Sora: Limitations}
+  \begin{itemize}\itemsep0.26em
+    \item \textbf{Physical realism:} unstable causal detail (e.g.\ objects not updating consistently after contact); implausible rigid-body motion; occasional absurd multi-object interactions.
+    \item \textbf{Spatial/temporal control:} confusion over placement and left/right; drift in camera motion and event order; stray characters or animals that break the intended shot.
+    \item \textbf{Interaction \& prompting:} fine-grained local edits remain difficult; complex natural-language constraints may be misread.
+    \item \textbf{Access:} closed red-team access at survey time (Feb 2024); Sora launched publicly in Dec 2024, with Sora 2 in 2025.
+  \end{itemize}
+\end{frame}
+% ---- sections/video-generation/text2live ----
+\section{Text-Driven Video Editing: Text2LIVE}
+\begin{frame}[allowframebreaks]{Text2LIVE}
+    \textbf{Text2LIVE} (Bar-Tal et al., ECCV 2022) edits \emph{existing} images and videos from a text prompt: instead of generating a video from scratch, it changes the appearance of objects or adds semi-transparent effects while keeping the rest of the footage intact.
+
+    \begin{itemize}
+        \item \textbf{Layered editing:} the edit is generated on a separate RGBA layer that is composited over the original frames, so the source content is preserved.
+        \item \textbf{Neural atlases:} the video is decomposed into 2D atlases (foreground/background); editing the atlas propagates the change consistently across all frames.
+        \item \textbf{CLIP supervision, zero-shot:} the edit layer is optimized so the result matches the text prompt under CLIP similarity; no paired training data; instead a generator is trained per input (internal learning) at test time.
+        \item \textbf{Contrast with generation:} complements the text-to-video simulators seen earlier; here language steers \emph{modification} of real footage rather than synthesis from noise.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.8\textheight,keepaspectratio]{images/video-generation/text2live_layered_editing_examples.jpg}
+    \end{figure}
+    {\footnotesize{[Text2LIVE: Text-Driven Layered Image and Video Editing, Bar-Tal, Ofri-Amar, Fridman, Kasten \& Dekel, ECCV 2022]}}
+\end{frame}
+% ---- sections/video-generation/genie-1 ----
+\begin{frame}[t]{Genie-1: interactive video generation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+    \centering
+      \includegraphics[width=0.85\linewidth,height=0.85\textheight,keepaspectratio]{images/video-generation/genie1_prompt_to_play_actions.png}\\[0.18em]
+      {\scriptsize Source: CMU Lecture 26 \href{https://www.cs.cmu.edu/~mgormley/courses/10423/slides/lecture26-world-models.pdf}{World Models}}
+    \column{0.47\textwidth}\footnotesize
+      \textbf{Genie-1} is an interactive video\\generation model.\\[0.28em]
+      \textbf{At test time:}
+      \begin{itemize}\itemsep0.16em
+        \item Takes a prompt (image) as input
+        \item At each time step, accepts\\ an action given by the user
+        \item Given the current frame \& action, generates the next frame
+      \end{itemize}
+      This simulates the style of interaction\\one would have with a video game.
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{2D Platformer Games (Setting)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+        \textbf{Q:} What is a 2D Platformer game?\\[0.5em]
+        \textbf{A:} A 2D platformer is a video game where the player moves a character through a flat, two-dimensional world, usually by running, jumping, and avoiding obstacles or enemies. The gameplay often focuses on timing, movement precision, and reaching goals such as exits, items, or new areas.\\[0.8em]
+        \textbf{Canonical Example:}\\
+        Super Mario World for SNES
+    \column{0.46\textwidth}
+        \centering
+        \includegraphics[width=0.98\linewidth,height=0.54\textheight,keepaspectratio]{images/video-generation/genie1_space_panic_first_2d_platformer.png}\\[-0.1em]
+        {\scriptsize Space Panic: The first 2D platformer.\\
+        Source: CMU 10-423, Lecture 26 (World Models); screenshot of \emph{Space Panic} (Universal, 1980).}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Genie-1: training data}
+  \centering\vspace{0.06em}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{images/video-generation/genie1_training_data_components.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-1: video tokenizer}
+  \centering\vspace{0.06em}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{images/video-generation/genie1_video_tokenizer.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-1: latent action model}
+  \centering\vspace{0.06em}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{images/video-generation/genie1_latent_action_model.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-1: dynamics model (MaskGIT)}
+  \centering\vspace{0.06em}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{images/video-generation/genie1_dynamics_model_maskgit.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-1 at test time}
+  \centering\vspace{0.06em}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{images/video-generation/genie1_inference_test_time.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-1 Qualitative Results}
+  \begin{itemize}
+    \item Images created with a text-to-image model can serve as a prompt.
+    \item Then Genie-1 enables a user to interact directly with the environment.
+    \item The latent actions are mapped to actual keys (a, s, d, f, etc.) so that the user can explore what they do.
+  \end{itemize}
+  \vfill
+  \includegraphics[width=0.85\linewidth,height=0.85\textheight,keepaspectratio]{images/video-generation/genie1_qualitative_results.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-1 Application to Robotics}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\itemsep0.38em
+        \item \textbf{Robotics dataset:}
+        \begin{itemize}\itemsep0.2em
+          \item 130k robotics demonstrations
+          \item a simulation dataset (size unspecified)
+          \item 209k episodes of real robot data
+        \end{itemize}
+        \item No actions included, just videos
+      \end{itemize}
+    \column{0.52\textwidth}
+      \begin{itemize}\itemsep0.38em
+        \item Training Genie on the robotics datasets learns a new model that can simulate ``game'' style play with a robotic arm as shown below
+      \end{itemize}
+  \end{columns}
+  \vspace{0.6em}
+
+  \begin{center}
+    \includegraphics[width=0.76\linewidth,height=0.47\textheight,keepaspectratio]{images/video-generation/genie1_robotics_application.png}\\[0.28em]
+    {\scriptsize Source: CMU Lecture 26, World Models.}
+  \end{center}
+\end{frame}
+
+\begin{frame}[t]{Genie-1: Are the Latent Actions Transferable?}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\itemsep0.45em
+        \item CoinRun is a procedurally generated platformer.
+        \item \textbf{Models:}
+        \begin{enumerate}
+          \item \textbf{Behavior Cloning:} train a policy given a dataset of each frame paired with the expert action (skyline)
+          \item \textbf{Random Agent:} always take a random action (baseline)
+          \item \textbf{LAM-based Policy:} train a policy given a dataset of each frame paired with the Genie latent action; separately learn a mapping from latent actions to expert actions from a few examples
+        \end{enumerate}
+      \end{itemize}
+    \column{0.46\textwidth}
+      \includegraphics[width=\linewidth]{images/video-generation/genie1_coinrun_generated_levels.png}\\[0.15em]
+      {\scriptsize Figure: Four generated CoinRun levels with the coin at the right.\\
+      Source: CMU 10-423, Lecture 26 (World Models); CoinRun environment from Cobbe et al.,
+      \href{https://arxiv.org/abs/1812.02341}{arXiv:1812.02341}.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Genie-1: Are the Latent Actions Transferable? (Result)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\itemsep0.42em
+        \item \textbf{Yes.} The LAM-based policy reaches the same score as the expert-action skyline (plotted as \emph{Oracle}) given as few as \textbf{200} action-labelled samples to fit the latent-to-real mapping, in both the easy and hard settings.
+        \item Both stay far above the random agent.
+        \item Metric: mean percentage of levels solved out of 100 samples, averaged over 5 seeds.
+        \item So latent actions learned from unlabelled Internet video carry over to an environment the model never trained on, which is what makes them useful for control.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \includegraphics[width=0.9\linewidth,height=0.72\textheight,keepaspectratio]{images/video-generation/genie1_latent_action_transfer_plot.png}\\[0.28em]
+      {\scriptsize Source: CMU Lecture 26, World Models; result per Bruce et al.\ (\href{https://arxiv.org/abs/2402.15391}{arXiv:2402.15391}), Fig.~15 (Easy).}
+  \end{columns}
+\end{frame}
+% ---- sections/video-generation/genie-2-3 ----
+\begin{frame}[t]{Genie-2}
+  \centering\vspace{0.06em}
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{images/video-generation/genie2_diffusion_world_model.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-2}
+  \begin{itemize}
+    \item The technical description of Genie-2 is rather vague.
+    \item This could indicate that the primary change is \textbf{scale}:
+    \begin{itemize}
+      \item \textbf{more parameters}
+      \item \textbf{more training data}
+    \end{itemize}
+  \end{itemize}
+  \vfill
+  \includegraphics[width=0.85\linewidth,height=0.85\textheight,keepaspectratio]{images/video-generation/genie2_gameplay_examples.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-3}
+\centering
+\includegraphics[width=0.85\linewidth,height=0.95\textheight,keepaspectratio]{images/video-generation/genie3_comparison_table.png}\\[0.28em]
+{\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-3}
+  \centering
+  \includegraphics[width=0.85\linewidth,height=0.85\textheight,keepaspectratio]{images/video-generation/genie3_wingsuit_demo.png}\\[0.28em]
+  {\scriptsize Source: CMU Lecture 26, World Models.}
+\end{frame}
+
+\begin{frame}[t]{Genie-3: Limitations}
+  \begin{itemize}\itemsep0.37em
+    \item Interaction window is limited to a short duration (a few minutes).
+    \item Actions are (likely) latent and from a fixed set; defining new actions is not possible.
+    \item Prompting for changes in the world is possible and represents an open set; this creates an asymmetry between the closed action set and the open world change set.
+    \item Limited to one character (at least that seems to be the case).
+    \item Fundamentally just a video model: no game-engine-interpretable world representation (e.g., point cloud, mesh, Gaussian splatting) is provided.
+    \item Extremely high computational demands.
+  \end{itemize}
+\end{frame}
+% ---- sections/video-generation/vjepa ----
+\begin{frame}[t]{V-JEPA: predicting representations instead of pixels}
+  \begin{itemize}\itemsep0.26em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{JEPA} = \emph{Joint Embedding Predictive Architecture}. Mask part of a video in space and time, then predict the \textbf{representation} of the masked region from the visible context.
+    \item[\textcolor{red}{$\blacktriangleright$}] The loss lives in representation space, so there is no decoder and no pixel reconstruction. V-JEPA is trained \textbf{solely} on feature prediction: no pretrained image encoder, no text, no negative pairs, no reconstruction term.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Why bother:} pixels contain detail that is genuinely unpredictable (exact texture, noise). A reconstruction loss spends capacity on it; a representation-space loss can ignore it.
+    \item[\textcolor{red}{$\blacktriangleright$}] Trained on 2M public videos, largest model ViT-H/16. Frozen-backbone evaluation: 81.9\% Kinetics-400, 72.2\% Something-Something-v2, 77.9\% ImageNet-1K.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The catch:} nothing here is action-conditioned, so V-JEPA predicts \emph{what comes next}, not \emph{what happens if I act}. That is what V-JEPA\,2 adds.
+  \end{itemize}
+  {\scriptsize Bardes et al., \href{https://arxiv.org/abs/2404.08471}{arXiv:2404.08471}.}
+\end{frame}
+
+\begin{frame}[t]{V-JEPA: video {JEPA}}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl07_vjepa_bardes_2024.png}\\[0.08em]
+  {\scriptsize Bardes et al., \href{https://arxiv.org/abs/2404.08471}{arXiv:2404.08471}. Image credit: \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{CS25}.}
+\end{frame}
+
+\begin{frame}[t]{V-JEPA\,2: from prediction to planning}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{V-JEPA\,2-AC} is the action-conditioned variant: the predictor is additionally given the action, so it models the consequence of acting rather than just the continuation of a clip.
+    \item[\textcolor{red}{$\blacktriangleright$}] It is post-trained on under \textbf{62 hours} of unlabelled robot video from the Droid dataset, which is small next to the 2M-video pretraining corpus.
+    \item[\textcolor{red}{$\blacktriangleright$}] Given an image of the goal, the model is used for \textbf{planning}: search over candidate actions, roll them forward in latent space, and pick the one whose predicted representation lands nearest the goal.
+    \item[\textcolor{red}{$\blacktriangleright$}] Deployed \textbf{zero-shot} on Franka arms for reaching, grasping and pick-and-place in environments not seen during training, with no task-specific reward or demonstration.
+    \item[\textcolor{red}{$\blacktriangleright$}] This is the payoff of the latent route: planning needs a state you can compare against a goal, and it never needed the pixels.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Assran et al., \emph{V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning};
+  \href{https://arxiv.org/abs/2506.09985}{arXiv:2506.09985}.}
+\end{frame}
+
+\begin{frame}[t]{V-JEPA\,2: action-conditioned latent prediction}
+  \centering
+  \includegraphics[width=\linewidth,height=0.74\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl08_vjepa2_action_world_model.png}\\[0.04em]
+  {\scriptsize Assran et al., \href{https://arxiv.org/abs/2506.09985}{arXiv:2506.09985}. Image credit: \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{CS25}.}
+\end{frame}
+% ---- sections/video-generation/summary ----
+\begin{frame}{Lecture summary}
+  \small
+  \begin{itemize}\itemsep0.22em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Motivation:} video is the natural domain for dynamics and ``world'' hypotheses; we contrast \textbf{pixel generative} stacks with \textbf{latent predictive} models.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{World Models:} Can be used to generate interactive videos, 3D scenes and latent world representations.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The Simulation Gap:} Despite stunning visuals (e.g., pouring liquid), current models lack symbolic or true physics-based understanding (e.g., accurate fluid dynamics).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Takeaway:} The two families answer different questions. Ask a pixel model for a convincing clip; ask a latent model for a state you can plan against. Which one you need is set by the task, not by sample quality.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Looking ahead:} The open problems are duration and controllability: rollouts stay coherent for minutes rather than hours, and action sets remain closed while the space of requested world changes is open.
+  \end{itemize}
+\end{frame}
+% ---- sections/video-generation/references ----
+\begin{frame}[allowframebreaks]{References}
+  \setlength{\leftmargini}{1.1em}
+  \setlength{\itemsep}{0.09em}
+  \begin{enumerate}
+    \setlength{\itemsep}{0.07em}
+    \item From Video Generation to World Model ({CVPR} 2025 tutorial). \href{https://world-model-tutorial.github.io/}{world-model-tutorial.github.io}
+    \item Survey: Is {Sora} a World Simulator? ({arXiv}:2405.03520). \href{https://arxiv.org/abs/2405.03520}{link}
+    \item Gormley \& Nayebi ({CMU} 10-423 / 10-723, \emph{Generative AI}): Interactive World Models, Lecture 26 slides. \href{https://www.cs.cmu.edu/~mgormley/courses/10423/slides/lecture26-world-models.pdf}{PDF}
+    \item Ha: World Models interactive write-up / demos. \href{https://worldmodels.github.io/}{worldmodels.github.io}
+    \item Bardes et al.\ ({V-JEPA}). \href{https://arxiv.org/abs/2404.08471}{arXiv:2404.08471}
+    \item Assran et al.\ ({V-JEPA}\,2). \href{https://arxiv.org/abs/2506.09985}{arXiv:2506.09985}
+    \item {Meta AI}: Introducing {V-JEPA} 2. \href{https://ai.meta.com/research/vjepa/}{link}
+    \item Bruce et al.\ ({Genie}). \href{https://arxiv.org/abs/2402.15391}{arXiv:2402.15391}
+    \item {Sora} review paper ({arXiv}:2402.17177). \href{https://arxiv.org/abs/2402.17177}{link}
+    \item Bar-Tal, Ofri-Amar, Fridman, Kasten \& Dekel ({Text2LIVE}), {ECCV} 2022. \href{https://arxiv.org/abs/2204.02491}{arXiv:2204.02491}
+    \item Peebles \& Xie: Scalable Diffusion Models with Transformers ({DiT}), {ICCV} 2023. \href{https://arxiv.org/abs/2212.09748}{arXiv:2212.09748}
+    \item Bar-Tal et al.\ ({Lumiere}). \href{https://arxiv.org/abs/2401.12945}{arXiv:2401.12945}; project \href{https://lumiere-video.github.io/}{site}
+    \item Learning World Models for Interactive Video Generation ({arXiv}:2505.21996). \href{https://arxiv.org/abs/2505.21996}{link}
+    \item {GameNGen} project. \href{https://gamengen.github.io/}{site}; \href{https://arxiv.org/abs/2408.14837}{arXiv:2408.14837}
+    \item Hafner et al.: Dream to Control ({Dreamer}; {arXiv}:1912.01603). \href{https://arxiv.org/abs/1912.01603}{link}
+    \item Hafner et al.: {DreamerV3} ({arXiv}:2301.04104). \href{https://arxiv.org/abs/2301.04104}{link}
+    \item Ha \& Schmidhuber: World Models ({arXiv}:1803.10122). \href{https://arxiv.org/abs/1803.10122}{link}
+    \item Cobbe, Klimov, Hesse, Kim \& Schulman: Quantifying Generalization in Reinforcement Learning ({CoinRun}). \href{https://arxiv.org/abs/1812.02341}{arXiv:1812.02341}
+    \item Stanford {CS25} deck used on slides ({Google} Drive). \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{link}
+  \end{enumerate}
+\end{frame}
+
+\end{document}

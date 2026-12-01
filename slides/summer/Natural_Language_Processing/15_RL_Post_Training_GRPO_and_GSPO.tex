@@ -1,0 +1,526 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/15_RL_Post_Training_GRPO_and_GSPO.pdf
+% Flattened from LaTeX/Natural_Language_Processing/15_RL_Post_Training_GRPO_and_GSPO.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt, aspectratio=169]{beamer}
+
+
+\title[RL Post-Training: GRPO \& GSPO]{RL Post-Training for Reasoning}
+\subtitle{GRPO, GSPO, and the DeepSeek-R1 Pipeline}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/lrm-grpo/toc_grpo ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Motivation: why reasoning needs reinforcement learning
+    \item RL for reasoning skill refinement (verifiable rewards, process vs outcome reward models)
+    \item RL foundations for post-training: policies, PPO, and DPO (recap)
+    \item GRPO: group-relative policy optimization
+    \item GSPO: sequence-level optimization for long outputs and MoE models
+    \item DeepSeek-R1: training pipeline, rewards, emergent behavior, and key findings
+    \item Summary and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/lrm-grpo/motivation_grpo ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \begin{itemize}\itemsep0.4em
+        \item Prompting techniques and instruction tuning can elicit reasoning, but by themselves they plateau.
+        \item The strongest reasoning models (o1/o3, DeepSeek-R1, QwQ) are made by reinforcement learning post-training: the model is rewarded for producing verifiably correct reasoning, not just plausible text.
+        \item Classic RLHF machinery (reward models + PPO) struggles at this scale: critics double memory, reward models get hacked, and long reasoning traces amplify per-token noise.
+        \item GRPO (critic-free, group-relative advantages, verifiable rewards) and GSPO (sequence-level optimization for long outputs and MoE models) address these problems; DeepSeek-R1 puts them together in a full training pipeline.
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/rl_reasoning_intro ----
+\section{Reinforcement Learning for Reasoning Skill Refinement}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Reinforcement Learning for Reasoning Skill Refinement
+\end{frame}
+
+\begin{frame}{Reinforcement Learning with Verifiable Rewards}
+    \begin{itemize}\itemsep0.3em
+        \item Reasoning tasks have a property alignment tasks lack: correctness can be \emph{checked}. A final answer matches the key, unit tests pass, a proof term type-checks.
+        \item \textbf{RL with verifiable rewards (RLVR)} puts that checker where the learned reward model used to be: the reward is a program, not a network.
+        \item One step: sample a group of complete traces for a prompt, run the checker on each, then shift probability mass toward the traces that passed.
+        \item Upside: no reward model to train or hold in memory, nothing to hack short of the checker itself, and a reward that stays correct however far the policy drifts from the SFT model.
+        \item Downside: one bit per trace, and nothing until it finishes, so credit for a fifty-step derivation rests on the last line. The method also reaches only as far as checkers do, leaving open-ended writing and judgement calls to preference-based training.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{RLVR with Very Few Training Examples}
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/lrm+moe/paper-rl-for-reasoning-llm.png}
+            \caption*{Source: \href{https://arxiv.org/abs/2504.20571}{Wang et al. (2025)}}
+        \end{figure}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\textwidth,height=0.84\textheight,keepaspectratio]{images/lrm+moe/rlvr-dataset-result.png}
+            \caption*{Source: \href{https://arxiv.org/abs/2504.20571}{Wang et al. (2025)}, Fig.~1.}
+        \end{figure}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/lrm+moe/rlvr-result.png}
+            \caption*{Model's response to training example $\pi_1$ and a selected MATH500 problem. Green/Red are used for marking Correct/Wrong answers. Source: \href{https://arxiv.org/abs/2504.20571}{Wang et al. (2025)}, Fig.~3.}
+        \end{figure}
+    \framebreak
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/lrm+moe/rlvr-viability.png}
+            \caption*{1(few)-shot RLVR is viable for different models and RL algorithms. Source: \href{https://arxiv.org/abs/2504.20571}{Wang et al. (2025)}, Tab.~4.}
+        \end{figure}
+\end{frame}
+
+\begin{frame}{Outcome Rewards vs Process Rewards}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Outcome reward models (ORMs)} score only the final result: is the answer correct, do the tests pass?
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Process reward models (PRMs)} score every intermediate step of the reasoning trace. Training them requires step-level labels (Lightman et al., 2023, ``Let's Verify Step by Step'', with the PRM800K dataset of human step annotations).
+    \item[\textcolor{red}{$\blacktriangleright$}] PRMs give denser feedback and catch correct answers reached by invalid reasoning; ORMs are cheaper, and in verifiable domains need no trained model at all, since a rule or checker suffices.
+    \item[\textcolor{red}{$\blacktriangleright$}] PRMs carry their own risks: step labels are expensive, step correctness is hard to define outside mathematics, and step-level supervision can penalize unconventional but valid reasoning paths.
+    \item[\textcolor{red}{$\blacktriangleright$}] DeepSeek-R1 chose rule-based outcome rewards after finding that process rewards constrained exploration and invited reward hacking.
+  \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/rl_post_training ----
+\section{Reinforcement Learning and Post-Training}
+
+\begin{frame}{What Is a Policy?}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] A \textbf{policy} $\pi$ specifies how an agent (or model) chooses actions.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Deterministic:} $\pi(s) = a$.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Stochastic:} $\pi(a \mid s) = \Pr(a_t = a \mid s_t = s)$.
+    \item[\textcolor{red}{$\blacktriangleright$}] For LLMs: $s$ is the prompt/context, $a$ is the next token; the policy is $\pi_\theta(\text{token} \mid \text{context})$.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Goal:} find $\pi^\star$ that maximizes expected cumulative reward (or, in RLHF, human-aligned reward).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Policy Gradients: Learn the Policy Directly}
+  \begin{itemize}\itemsep0.35em
+    \item[\textcolor{red}{$\blacktriangleright$}] Value-based methods (Q-learning) can be hard in huge state spaces.
+    \item[\textcolor{red}{$\blacktriangleright$}] Often easier to parameterize a policy class $\Pi = \{\pi_\theta \mid \theta \in \mathbb{R}^m\}$.
+    \item[\textcolor{red}{$\blacktriangleright$}] Maximize expected return $\mathcal{J}(\theta) = \mathbb{E}\big[\sum_{t \geq 0} \gamma^t r_t \mid \pi_\theta\big]$.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Policy gradient:} update $\theta$ along $\nabla_\theta \mathcal{J}(\theta)$ (gradient ascent on parameters).
+    \item[\textcolor{red}{$\blacktriangleright$}] PPO and GRPO are policy-gradient-style updates on language-model weights.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Proximal Policy Optimization (Recap)}
+    \begin{itemize}\itemsep0.32em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Problem:} large policy updates can collapse performance.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Idea:} take the biggest safe improvement step on the current batch of data.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Clipped objective} (widely used variant): with the probability ratio $\rho_t(\theta) = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_{\mathrm{old}}}(a_t \mid s_t)}$,
+        \[
+          \mathcal{L}^{\mathrm{CLIP}} = \mathbb{E}_t\Big[\min\big(\rho_t(\theta)\hat{A}_t,\; \mathrm{clip}(\rho_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t\big)\Big]
+        \]
+      \item[\textcolor{red}{$\blacktriangleright$}] $\epsilon$ is small (e.g., $0.2$), which limits how far the new policy can drift per update.
+    \end{itemize}
+  \end{frame}
+
+\begin{frame}{PPO Pros and Cons (Recap)}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Stable:} clipped updates keep optimization well behaved.
+    \item[\textcolor{red}{$\blacktriangleright$}] Encourages exploration of phrasings at each rollout.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Expensive:} many rollouts, critic + RM + reference in memory.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Sensitive:} reward-model mistakes and distribution shift degrade it.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Direct Preference Optimization (Recap)}
+  \begin{itemize}\itemsep0.35em
+    \item[\textcolor{red}{$\blacktriangleright$}] Bypasses explicit RM training and RL rollouts (Rafailov et al., 2023).
+    \item[\textcolor{red}{$\blacktriangleright$}] Optimizes the policy directly from preference pairs $(y^+, y^-)$.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{DPO loss} (simplified form):
+      \[
+        L_{\mathrm{DPO}} = -\log \sigma\Big(\beta \log \tfrac{\pi_\theta(y^+)}{\pi_0(y^+)} - \beta \log \tfrac{\pi_\theta(y^-)}{\pi_0(y^-)}\Big)
+      \]
+    \item[\textcolor{red}{$\blacktriangleright$}] $\pi_0$ = frozen reference (SFT) policy; $\beta$ = temperature.
+    \item[\textcolor{red}{$\blacktriangleright$}] Often simpler and more stable than PPO for alignment, but still preference-based rather than driven by verifiable math or code rewards.
+  \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/grpo_gspo ----
+\section{GRPO: Group Relative Policy Optimization}
+
+\begin{frame}{GRPO Overview}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{GRPO}: Group Relative Policy Optimization, a PPO-style clipped update with the critic removed.
+        \item PPO needs a learned value network to say how good a response was \emph{expected} to be. GRPO gets that baseline for free: sample several responses to the same prompt and score each against the group's mean reward.
+        \item So one fewer network to train and hold in memory, and a baseline that cannot lag behind the policy because it is recomputed from scratch at every step.
+        \item Introduced in DeepSeekMath (Shao et al., 2024), then used for the RL stages of DeepSeek-V2, DeepSeek-V3, and DeepSeek-R1.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GRPO Objective}
+    \begin{itemize}
+        \item GRPO avoids the need for a separate critic model by estimating the baseline from group scores.
+        \item For each question $q$, sample a group of outputs $\{o_1, o_2, \ldots, o_G\}$ from the old policy $\pi_{\theta_{\text{old}}}$.
+        \item The policy model $\pi_\theta$ is optimized by maximizing:
+        \begin{equation}
+        \begin{split}
+            J_{\text{GRPO}}(\theta) =\; & \mathbb{E}_{q \sim P(Q),\, \{o_i\}_{i=1}^G \sim \pi_{\theta_{\text{old}}}(O|q)} \Bigg[
+            \frac{1}{G} \sum_{i=1}^G \frac{1}{|o_i|} \sum_{t=1}^{|o_i|} \Bigg\{
+                \min \Bigg(
+                    w_{i,t}(\theta)\, \hat{A}_{i,t}, \\
+                & \qquad\qquad
+                    \text{clip}\big(w_{i,t}(\theta),\, 1-\epsilon,\, 1+\epsilon\big) \hat{A}_{i,t}
+                \Bigg)
+                - \beta D_{\text{KL}}(\pi_\theta || \pi_{\text{ref}})
+            \Bigg\}
+            \Bigg]
+        \end{split}
+        \end{equation}
+        \item The importance ratio is formed \textbf{one token at a time}:
+        \begin{equation}
+            w_{i,t}(\theta) = \frac{\pi_\theta(o_{i,t} \mid q, o_{i,<t})}{\pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})}
+        \end{equation}
+    \framebreak
+        \item KL divergence term:
+        \begin{equation}
+            D_{\text{KL}}(\pi_\theta || \pi_{\text{ref}}) =
+            \frac{\pi_{\text{ref}}(o_{i,t} \mid q, o_{i,<t})}{\pi_\theta(o_{i,t} \mid q, o_{i,<t})} -
+            \log \frac{\pi_{\text{ref}}(o_{i,t} \mid q, o_{i,<t})}{\pi_\theta(o_{i,t} \mid q, o_{i,<t})} - 1
+        \end{equation}
+        \item Under outcome supervision the checker fires once per response, so every token of $o_i$ inherits the same advantage, computed from the group rewards $\{r_1, r_2, \ldots, r_G\}$:
+        \begin{equation}
+            \hat{A}_{i,t} = \frac{r_i - \text{mean}(\{r_1, r_2, \ldots, r_G\})}{\text{std}(\{r_1, r_2, \ldots, r_G\})}
+        \end{equation}
+        \item $\epsilon$ and $\beta$ are hyper-parameters.
+        \item The reward is granted once, for the whole response, while the ratio and the clip act on individual tokens. That mismatch is what GSPO attacks.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Why GRPO Is Popular for Open Reasoning Models}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fewer models in memory:} policy + reference (no critic, no RM when rules suffice).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Often faster to train} than PPO-style RLHF on comparable hardware.
+    \item[\textcolor{red}{$\blacktriangleright$}] Powers DeepSeekMath, DeepSeek-R1-Zero, and many open reproductions.
+    \item[\textcolor{red}{$\blacktriangleright$}] Cheap is relative: efficient kernels move an 8B long-context run from many GPUs to one node, while 4-bit QLoRA at roughly 1\,GB per billion parameters puts a 1.5B run in about 5\,GB.
+  \end{itemize}
+  \vspace{0.25em}
+  \small
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{Llama 3.1 8B, 20K context, 8 rollouts/prompt} & \textbf{Standard + FA2} & \textbf{Optimized} \\
+    \midrule
+    Training memory & 414\,GB & 42\,GB \\
+    GRPO memory & 78.3\,GB & 9.8\,GB \\
+    Inference + KV cache & 18.5\,GB & 2.5\,GB \\
+    \midrule
+    \textbf{Total VRAM} & \textbf{510.8\,GB} & \textbf{54.3\,GB} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.15em}
+
+  {\scriptsize Source: Unsloth, \emph{Reinforcement Learning Guide}.}
+\end{frame}
+
+\begin{frame}{GRPO vs.\ PPO (Takeaways)}
+  \small
+  \setlength{\tabcolsep}{5pt}%
+  \begin{tabular}{@{}p{0.22\textwidth}p{0.36\textwidth}p{0.36\textwidth}@{}}
+    \toprule
+    & \textbf{PPO (RLHF)} & \textbf{GRPO (RLVR)} \\
+    \midrule
+    Baseline & Critic / value net & Mean reward in a group \\
+    Reward & Learned RM & Rules / verifiers \\
+    Models in memory & Policy, ref., RM, critic & Policy, ref. (typical) \\
+    Best for & Chat alignment & Math, code, logic \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.5em}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] GRPO does not replace DPO; DPO still wins when only preference pairs are available and there is no verifier.
+  \end{itemize}
+\end{frame}
+
+\section{GSPO: Group Sequence Policy Optimization}
+
+\begin{frame}{Motivation: Why GRPO Breaks at Scale}
+    \begin{itemize}\itemsep0.3em
+      \item[\textcolor{red}{$\blacktriangleright$}] Long RL runs on huge models need stable updates. Unstable RL ends in model collapse that reverting to an earlier checkpoint and retuning $\epsilon$ does not recover.
+      \item[\textcolor{red}{$\blacktriangleright$}] The diagnosis (Zheng et al., 2025): importance sampling corrects a distribution mismatch only when you average over many samples from the behaviour policy. GRPO applies $w_{i,t}(\theta)$ at each token position using the \emph{single} token that was sampled there, so it corrects nothing and injects variance instead.
+      \item[\textcolor{red}{$\blacktriangleright$}] That variance accumulates with response length and is amplified by per-token clipping, so the problem gets worse exactly as reasoning traces get longer.
+      \item[\textcolor{red}{$\blacktriangleright$}] MoE models are worse again: on a 48-layer Qwen3-30B-A3B model, about 10\% of the experts activated for the same rollout differ after one gradient update, so token-level ratios swing hard. GRPO needs a workaround, Routing Replay, which caches the old policy's routing and replays it, to converge at all.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{GSPO: Group Sequence Policy Optimization}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] Rewards are usually sequence-level (correct answer, tests passed), so optimization should match that granularity.
+    \item[\textcolor{red}{$\blacktriangleright$}] Same group-relative advantages as GRPO: compare $G$ completions on the same prompt.
+    \item[\textcolor{red}{$\blacktriangleright$}] Design goals (\href{https://qwen.ai/blog?id=gspo}{Qwen blog}):
+    \begin{itemize}\itemsep0.2em
+      \item Stable, especially for MoE RL;
+      \item Efficient, with better compute-to-gain than GRPO;
+      \item Infrastructure-friendly, more robust to numeric precision issues in distributed RL.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GSPO: The Sequence-Level Objective}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] One importance ratio per response, clipped once:
+      \begin{equation}
+        J_{\mathrm{GSPO}}(\theta) = \mathbb{E}_{x \sim \mathcal{D},\, \{y_i\}_{i=1}^G \sim \pi_{\theta_{\mathrm{old}}}(\cdot|x)}
+        \left[ \frac{1}{G} \sum_{i=1}^{G} \min\big(s_i(\theta)\hat{A}_i,\; \mathrm{clip}(s_i(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_i\big) \right]
+      \end{equation}
+    \item[\textcolor{red}{$\blacktriangleright$}] The ratio is the \textbf{length-normalized sequence likelihood ratio}:
+      \begin{equation}
+        s_i(\theta) = \left( \frac{\pi_\theta(y_i \mid x)}{\pi_{\theta_{\mathrm{old}}}(y_i \mid x)} \right)^{1/|y_i|}
+        = \exp\!\left( \frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \log \frac{\pi_\theta(y_{i,t} \mid x, y_{i,<t})}{\pi_{\theta_{\mathrm{old}}}(y_{i,t} \mid x, y_{i,<t})} \right)
+      \end{equation}
+    \framebreak
+    \item[\textcolor{red}{$\blacktriangleright$}] $\hat{A}_i$ is the same group-relative advantage as GRPO. Every token of $y_i$ now carries the same gradient weight $s_i(\theta)$ rather than its own $w_{i,t}(\theta)$, which is where the variance goes.
+    \item[\textcolor{red}{$\blacktriangleright$}] The $1/|y_i|$ exponent matters: without it the ratio swings with response length, and each length would need its own $\epsilon$.
+    \item[\textcolor{red}{$\blacktriangleright$}] Because $s_i$ and $w_{i,t}$ live on different numerical scales, $\epsilon$ does too. On Qwen3-30B-A3B the paper clips GSPO at $3\times10^{-4}$ and $4\times10^{-4}$ (left, right) against $0.2$ and $0.27$ for GRPO.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{GSPO: Algorithm Architecture (Training Loop)}
+  \small
+  \begin{enumerate}\itemsep0.35em
+    \item \textbf{Sample} a batch of prompts $x \sim \mathcal{D}$.
+    \item For each $x$, draw a \textbf{group} $\{y_i\}_{i=1}^G$ from the old policy $\pi_{\theta_{\mathrm{old}}}$.
+    \item \textbf{Reward} each full response (verifier / rule checker) $\Rightarrow$ group-relative advantage $\hat{A}_i$ (same formula as GRPO).
+    \item Build the sequence-level importance weight $s_i(\theta)$ from $\pi_\theta(y_i|x)$ vs.\ $\pi_{\theta_{\mathrm{old}}}(y_i|x)$.
+    \item \textbf{Clip and optimize once per sequence} (not token-by-token); optional KL to $\pi_{\mathrm{ref}}$ as in PPO/GRPO stacks.
+    \item \textbf{Variant:} GSPO-token reintroduces per-token advantages when they are needed (e.g.\ multi-turn RL), while keeping $s_i(\theta)$ as the clipping signal.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{GRPO vs.\ GSPO}
+  \small
+  \begin{tabular}{@{}p{0.26\textwidth}p{0.34\textwidth}p{0.34\textwidth}@{}}
+    \toprule
+    & \textbf{GRPO} & \textbf{GSPO} \\
+    \midrule
+    Importance ratio & Per-token $w_{i,t}(\theta)$ & Sequence-level $s_i(\theta)$ \\
+    Clipping & Token-by-token & Once per sequence \\
+    Advantage & Group-relative & Group-relative (same) \\
+    Reward alignment & Mismatch on long CoT & Matches sequence rewards \\
+    MoE RL & Needs Routing Replay & Stable in Qwen3-scale runs \\
+    Typical use & DeepSeek-R1, dense RL & Qwen3, large MoE RL \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.45em}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] GSPO clips two orders of magnitude more tokens than GRPO and still trains more efficiently, which says the discarded token-level gradients were mostly noise.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{After GSPO: Softer Gates, Other Aggregations}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] GSPO's clip is still hard: a response contributes either its full gradient or none of it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{SAPO} (Soft Adaptive Policy Optimization, Gao et al., 2025) replaces the clip with a smooth, temperature-controlled gate, so an off-policy token is attenuated rather than the whole sequence discarded.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{H\"olderPO} (Chen et al., 2026) reads GRPO and GSPO as two points in one family: aggregate the token ratios with the H\"older mean of order $p$, where $p=1$ (arithmetic) recovers GRPO and $p \to 0$ (geometric) recovers GSPO. Annealing $p$ downward over training trades early signal amplification for late variance control.
+    \item[\textcolor{red}{$\blacktriangleright$}] The shared lesson: what settles these algorithms is where the reward is granted and how much variance the estimator can absorb, not the shape of the loss.
+  \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/deepseek_r1 ----
+\section{DeepSeek-R1}
+
+\begin{frame}{DeepSeek-R1: Why It Made the News}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_nvidia_market_reaction.png}
+    \caption*{Source: Stanford CS224N, Lecture 12 (Choi, 2026); assembled from screenshots of CNBC (chart, data: FactSet) and The Times of India.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{DeepSeek-R1: Training Pipeline Overview}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_pipeline_overview_highlighted.png}
+    \caption*{The highlighted branch is R1-Zero: pure RL on the base model. Figure: DeepSeek-AI (2025), \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}, Fig.~2; red highlight added in Stanford CS224N, Lecture 12 (Choi, 2026).}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{DeepSeek-R1-Zero: The ``Aha Moment''}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_zero_aha_moment_example.png}
+    \caption*{Source: DeepSeek-AI (2025), \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}, Table~2; via Stanford CS224N, Lecture 12 (Choi, 2026).}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Reward for R1-zero: keeping it simple}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_zero_reward_design.png}
+    \caption*{Source: Stanford CS224N, Lecture 12 (Choi, 2026).}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Emergent reasoning capabilities}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_zero_emergent_capabilities.png}
+    \caption*{Source: Stanford CS224N, Lecture 12 (Choi, 2026).}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Emergent undesirable characteristics of R1-Zero}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_zero_undesirable_characteristics.png}
+    \caption*{Source: Stanford CS224N, Lecture 12 (Choi, 2026).}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{DeepSeek-R1: The Full Four-Stage Pipeline}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/lrm-grpo/deepseek_r1_full_training_pipeline.png}
+    \caption*{Source: DeepSeek-AI (2025), \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}, Fig.~2; via Stanford CS224N, Lecture 12 (Choi, 2026).}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Key findings: DeepSeek-R1}
+  \begin{itemize}
+    \item<1-> \textcolor{KAred}{\textbf{Finding 1: RL alone can induce reasoning}}
+    \begin{itemize}
+      \item \textbf{Prior assumption}: chain-of-thought reasoning required supervised examples.
+      \item \textbf{Finding}: R1-Zero demonstrates that outcome-based RL, with no process supervision, can induce sophisticated reasoning capabilities.
+      \item \textbf{Caveat 1}: the final R1 is still going through the SFT$\rightarrow$RL pipeline in the end
+      \item \textbf{Caveat 2}: doesn't apply to small (less capable) models
+    \end{itemize}
+  \end{itemize}
+  \vfill
+  {\scriptsize Findings 1--7 follow Stanford CS224N, Lecture 12 (Choi, 2026).}
+\end{frame}
+
+\begin{frame}{Key findings: DeepSeek-R1}
+  \begin{itemize}
+    \item<1-> \textcolor{KAred}{\textbf{Finding 2: Outcome rewards can enable discovery}}
+    \begin{itemize}
+      \item \textbf{Prior assumption}: sophisticated process rewards are necessary for O1 reasoning.
+      \item \textbf{Finding}: Process reward models can inadvertently constrain exploration by penalizing unconventional yet effective reasoning paths. The lesson: sometimes less supervision yields more capability.
+      \item \textbf{Caveat}: RLVR is not applicable for all reasoning problems.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Key findings: DeepSeek-R1}
+  \begin{itemize}
+    \item<1-> \textcolor{KAred}{\textbf{Finding 3: RL + SFT synergy}}
+    \begin{itemize}
+      \item Neither pure RL (R1-Zero) nor pure SFT produces the best results.
+      \item The multi-stage pipeline shows that RL and SFT play complementary roles: RL discovers capability, SFT provides reliability.
+      \item Cold-start data prevents early RL instability; rejection sampling converts RL discoveries into reusable training data.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Key findings: DeepSeek-R1}
+  \begin{itemize}
+    \item<1-> \textcolor{KAred}{\textbf{Finding 4: Distillation outperforms direct RL on small models}}
+    \begin{itemize}
+      \item If you have a limited compute budget, you are better off distilling from a large reasoning model than applying RL to a small model directly.
+      \item Through distillation, reasoning capabilities transfer to models as small as 1.5B parameters, making strong reasoning accessible at any scale.
+    \end{itemize}
+    \item<2-> \textcolor{KAred}{\textbf{Finding 5: Open-weight reasoning models are viable}}
+    \begin{itemize}
+      \item R1 models are released under an MIT license.
+      \item The distilled 7B and 14B models outperform many much larger closed-source models on reasoning benchmarks.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Key findings}
+  \begin{itemize}
+    \item<1-> \textcolor{KAred}{\textbf{Finding 6: Structured search algorithms for inference scaling?}}\\
+      \vspace{0.3em}
+      \begin{itemize}
+        \item \textbf{Prior assumption}: Inference-time search algorithm such as Monte-Carlo Tree Search might be necessary.
+        \item \textbf{Findings}: Reasoning can be entirely autoregressive; no special search algorithm necessary.
+        \item \textbf{Caveat}: Later models for hard math benchmarks do incorporate structure, though not in the traditional MCTS sense.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Key findings: DeepSeek-R1}
+  \begin{itemize}
+    \item<1-> \textcolor{KAred}{\textbf{Finding 7: Test-time compute is a learnable resource}}
+    \begin{itemize}
+      \item \textbf{Findings}: R1's models learn to allocate more thinking tokens to harder problems. Test-time compute scaling is therefore more than an inference trick like beam search or majority voting; the model itself learns when and how much to think.
+      \item \textbf{Caveat}: true to some degree; later studies reveal challenges to address.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/summary ----
+\section{Summary}
+\begin{frame}{Summary}
+    \begin{itemize}\itemsep0.45em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reasoning models} spend test-time compute on chains of thought; post-training (especially RLVR) is what makes this reliable.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{GRPO} removes the critic, uses group-relative advantages, and pairs naturally with verifiable rewards; it is the backbone of DeepSeek-R1-Zero.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{DeepSeek-R1} combines cold-start SFT, reasoning RL, synthetic SFT, and alignment RL; distillation transfers gains to smaller models.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{GSPO} stabilizes long-sequence and MoE RL by moving the importance ratio and the clip to the sequence level; SAPO then softens the clip into a smooth gate, and H\"olderPO generalizes both into one family of token aggregations.
+      \item[\textcolor{red}{$\blacktriangleright$}] Plateaus, looping, and calibration issues remain open problems; scaling laws and failure modes differ from pretraining.
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/references ----
+\section{References}
+\begin{frame}[allowframebreaks]{References \& Further Reading}
+  \small
+  \textbf{GSPO and successors}
+  \begin{itemize}\itemsep0.3em
+    \item Zheng, C., Liu, S., Li, M., et al.\ (Qwen Team, Alibaba) (2025).
+      \emph{Group Sequence Policy Optimization}.
+      \href{https://arxiv.org/abs/2507.18071}{arXiv:2507.18071} /
+      \href{https://arxiv.org/pdf/2507.18071}{PDF}.
+    \item Qwen Team (2025).
+      \emph{GSPO: Towards Scalable Reinforcement Learning for Language Models} (blog).
+      \href{https://qwen.ai/blog?id=gspo}{qwen.ai/blog?id=gspo}.
+    \item Gao, C., Zheng, C., Chen, X.-H., et al.\ (Qwen Team, Alibaba) (2025). \emph{Soft Adaptive Policy Optimization} (SAPO). \href{https://arxiv.org/abs/2511.20347}{arXiv:2511.20347}.
+    \item Chen, Y., Liang, D., Chen, Y., et al. (2026). \emph{H\"older Policy Optimisation}. \href{https://arxiv.org/abs/2605.12058}{arXiv:2605.12058}.
+  \end{itemize}
+  \vspace{0.4em}
+  \textbf{GRPO, reasoning models, and RL}
+  \begin{itemize}\itemsep0.3em
+    \item DeepSeek-AI (2025). \emph{DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning}. \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}.
+    \item Shao, Z., et al. (2024). \emph{DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models} (GRPO). \href{https://arxiv.org/abs/2402.03300}{arXiv:2402.03300}.
+    \item Schulman, J., Wolski, F., Dhariwal, P., Radford, A., \& Klimov, O. (2017). \emph{Proximal Policy Optimization Algorithms}. \href{https://arxiv.org/abs/1707.06347}{arXiv:1707.06347}.
+    \item Rafailov, R., Sharma, A., Mitchell, E., et al. (2023). \emph{Direct Preference Optimization: Your Language Model is Secretly a Reward Model}. \href{https://arxiv.org/abs/2305.18290}{arXiv:2305.18290}.
+    \item Lightman, H., Kosaraju, V., Burda, Y., et al. (2023). \emph{Let's Verify Step by Step} (PRM800K). \href{https://arxiv.org/abs/2305.20050}{arXiv:2305.20050}.
+    \item Wang, Y., Yang, Q., Zeng, Z., et al. (2025). \emph{Reinforcement Learning for Reasoning in Large Language Models with One Training Example}. \href{https://arxiv.org/abs/2504.20571}{arXiv:2504.20571}.
+    \item Nimmaturi, D., et al. (2025). \emph{Predictive Scaling Laws for Efficient GRPO Training of Large Reasoning Models}. \href{https://arxiv.org/abs/2507.18014}{arXiv:2507.18014}.
+    \item OpenAI (2024). \emph{Learning to Reason with LLMs}. \href{https://openai.com/index/learning-to-reason-with-llms/}{openai.com}.
+    \item Choi, Y. (2026). \emph{CS224N Lecture 12: Reasoning (Part 1)}. \href{https://web.stanford.edu/class/cs224n/slides_w26/cs224n-2026-lecture12-reasoning-part1.pdf}{Stanford CS224N}.
+    \item CMU L3 Lab (2025). \emph{Advanced NLP: Post-training \& Meta-Generation}. \href{https://cmu-l3.github.io/anlp-spring2025/}{cmu-l3.github.io/anlp-spring2025}.
+    \item Lambert, N. \emph{RLVR, scaling laws, reward saturation}. \href{https://natolambert.com/slides}{natolambert.com/slides}.
+    \item Unsloth (2025). \emph{Reinforcement Learning Guide} (VRAM / QLoRA + RL). \href{https://unsloth.ai/docs/get-started/reinforcement-learning-rl-guide}{unsloth.ai}.
+    \item Liu, Z., et al. (2025). \emph{Understanding R1-Zero-Like Training: A Critical Perspective} (Dr.\ GRPO, length bias). \href{https://arxiv.org/abs/2503.20783}{arXiv:2503.20783}.
+    \item Wei, J., et al. (2022). \emph{Chain-of-Thought Prompting Elicits Reasoning in LLMs}. \href{https://arxiv.org/abs/2201.11903}{arXiv:2201.11903}.
+    \item Wang, X., et al. (2022). \emph{Self-Consistency Improves Chain of Thought Reasoning}. \href{https://arxiv.org/abs/2203.11171}{arXiv:2203.11171}.
+  \end{itemize}
+\end{frame}
+
+\end{document}

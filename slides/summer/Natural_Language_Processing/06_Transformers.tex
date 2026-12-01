@@ -1,0 +1,1146 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/06_Transformers.pdf
+% Flattened from LaTeX/Natural_Language_Processing/06_Transformers.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Introduction to Transformers]{Introduction to Transformers}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/introduction-to-transformers/toc ----
+\begin{frame}[plain]
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_attention_overview_qkv_architecture.png}
+\end{frame}
+
+
+\begin{frame}{Table of Contents}
+  \small
+  \begin{enumerate}[{\color{red}1.}]
+    \setlength{\itemsep}{0.15em}
+    \item {\color{red}Motivation}
+    \item {\color{red}Learning Outcomes}
+    \item {\color{red}Introduction to Transformers}
+    \item {\color{red}Self-Attention Mechanism}
+    \item {\color{red}Multi-Head Attention}
+    \item {\color{red}Positional Encoding}
+    \item {\color{red}Transformer Block}
+    \item {\color{red}Encoder-Decoder Architecture}
+    \item {\color{red}Causal Masking}
+    \item {\color{red}Pre-LayerNorm vs.\ Post-LayerNorm Architectures}
+    \item {\color{red}Layer Normalization vs RMSNorm}
+    \item {\color{red}Transformer Variants}
+    \item {\color{red}Limitations of Transformers}
+    \item {\color{red}Summary}
+  \end{enumerate}
+\end{frame}
+% ---- sections/introduction-to-transformers/motivation ----
+\begin{frame}{Motivation}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Traditional RNNs/LSTMs suffer from:}
+    \begin{itemize}
+      \item Sequential computation $\rightarrow$ slow training
+      \item Vanishing gradients $\rightarrow$ poor long-range dependencies
+    \end{itemize}
+    \vspace{0.8em}
+    \item[$\blacktriangleright$] \textbf{Need for a model that:}
+    \begin{itemize}
+      \item Handles global context
+      \item Is parallelizable
+      \item Supports scalability
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  \textbf{After this session, you should be able to:}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Understand the self-attention mechanism
+    \item[$\blacktriangleright$] Learn how multi-head attention works and why it helps
+    \item[$\blacktriangleright$] Grasp the role of positional encoding
+    \item[$\blacktriangleright$] Deconstruct transformer blocks and variants
+    \item[$\blacktriangleright$] Compare Pre-LayerNorm vs.\ Post-LayerNorm
+    \item[$\blacktriangleright$] Evaluate LayerNorm vs.\ RMSNorm
+    \item[$\blacktriangleright$] Explore causal masking in decoder-only transformers
+    \item[$\blacktriangleright$] Understand tradeoffs and future directions
+  \end{itemize}
+\end{frame}
+% ---- sections/introduction-to-transformers/introduction-to-transformers ----
+\begin{frame}{Introduction to Transformers}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{What is a Transformer?}
+    \begin{itemize}
+      \item Introduced by Vaswani et al.\ (2017) -- ``Attention is All You Need''
+    \end{itemize}
+    \vspace{0.6em}
+    \item[$\blacktriangleright$] \textbf{Key features:}
+    \begin{itemize}
+      \item No recurrence, all attention
+      \item Encoder-decoder structure
+      \item Enables parallel processing
+      \item Scales well with data and compute
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transformer Architecture: Components Overview}
+  \begin{columns}
+    \begin{column}{0.53\textwidth}
+      \begin{itemize}
+        \item[$\blacktriangleright$] Tokenization
+        \item[$\blacktriangleright$] Input Embeddings
+        \item[$\blacktriangleright$] Position Encodings
+        \item[$\blacktriangleright$] Query, Key, \& Value
+        \item[$\blacktriangleright$] Attention
+        \item[$\blacktriangleright$] Self Attention
+        \item[$\blacktriangleright$] Multi-Head Attention
+        \item[$\blacktriangleright$] Feed Forward
+        \item[$\blacktriangleright$] Add \& Norm
+        \item[$\blacktriangleright$] Encoders
+        \item[$\blacktriangleright$] Masked Attention
+        \item[$\blacktriangleright$] Encoder Decoder Attention
+        \item[$\blacktriangleright$] Linear
+        \item[$\blacktriangleright$] Softmax
+        \item[$\blacktriangleright$] Decoders
+        \item[$\blacktriangleright$] Encoder-Decoder Models
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \centering
+      \includegraphics[width=0.9\linewidth,height=0.78\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_vaswani_encoder_decoder_diagram.png}
+
+      {\scriptsize Source: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Machine Translation}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_translation_inputs_targets_example.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 7.}
+\end{frame}
+
+\begin{frame}{Inputs}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_processing_inputs_example.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 8.}
+\end{frame}
+% ---- sections/introduction-to-transformers/self-attention-mechanism ----
+\begin{frame}{Self-Attention Mechanism}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Computes contextual representation of a word using all other words
+    \item[$\blacktriangleright$] \textbf{Inputs:} Query (Q), Key (K), Value (V)
+    \item[$\blacktriangleright$] \textbf{Output:} Weighted sum of values
+  \end{itemize}
+
+  \vspace{0.5em}
+  \textbf{Attention formula:}
+  \begin{align*}
+    \text{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
+  \end{align*}
+
+  \vspace{0.5em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Enables each word to attend to all others
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Self-Attention Intuition: The ``Bank'' Analogy}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Query:} What we're looking for (e.g., the meaning of ``bank'' in context)
+    \item[$\blacktriangleright$] \textbf{Keys:} Tags or features associated with each word/sentence (e.g., ``river'', ``money'')
+    \item[$\blacktriangleright$] \textbf{Values:} Information linked to each key (e.g., context-specific meaning)
+    \item[$\blacktriangleright$] Uses dot-product similarity between Query and Keys to assign attention weights
+    \item[$\blacktriangleright$] Weighted sum of Values produces the contextual representation
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=0.9\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_attention_formula_with_encoder_diagram.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 33.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_example_sentence_tokens.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 61.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_coreference_resolution_it_question.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 62.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_self_attention_the_to_all_words.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 63.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_self_attention_animal_to_all_words.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 64.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_self_attention_it_to_all_words.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 65.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_self_attention_qkv_same_inputs.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 66.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+      \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_weight_matrices_wq_wk_wv_and_embeddings.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 67.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_qkv_projections_from_embeddings.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 68.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_softmax_qk_transpose_scaled.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 69.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_softmax_qk_complexity_annotation.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 70.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_softmax_qk_times_v_projection.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 71.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_softmax_qk_transpose_encoder_highlighted.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 72.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_coreference_resolution_solved_checkmark.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 73.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_nlp_tasks_questions_coreference_solved.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 74.}
+\end{frame}
+
+\begin{frame}{Self Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_weight_matrices_wq_wk_wv_embeddings_encoder.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 75.}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/multi-head-attention ----
+\begin{frame}{Multi-Head Attention}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Multi-head attention allows the model to jointly attend to information from different representation subspaces at different positions.
+    \item[$\blacktriangleright$] It consists of multiple attention heads, each with its own set of parameters.
+    \item[$\blacktriangleright$] The outputs of all heads are concatenated and linearly transformed.
+  \end{itemize}
+
+  \vspace{0.7em}
+
+  \textbf{Formula:}
+  \[
+    \mathrm{MultiHead}(Q, K, V) = \mathrm{Concat}(\text{head}_1, \ldots, \text{head}_h) W^O
+  \]
+  where each head is defined as:
+  \[
+    \text{head}_i = \mathrm{Attention}(Q W_i^Q, K W_i^K, V W_i^V)
+  \]
+
+  \vspace{0.5em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] $W_i^Q$, $W_i^K$, and $W_i^V$ are learned projection matrices for each head.
+    \item[$\blacktriangleright$] $W^O$ is the output projection matrix that combines the outputs of all heads.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Multi-Head Attention} 
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_nlp_tasks_all_solved_checkmarks.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 80.}
+\end{frame}
+
+\begin{frame}{Multi-Head Attention} 
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_multihead_stacked_weight_matrices_dh.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 76.}
+\end{frame}
+
+\begin{frame}{Multi-Head Attention} 
+  \centering
+  \includegraphics[width=0.9\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_multihead_qkv_projections_per_head.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 77.}
+\end{frame}
+
+\begin{frame}{Multi-Head Attention} 
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_multihead_softmax_attention_per_head.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 78.}
+\end{frame}
+
+\begin{frame}{Multi-Head Attention} 
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_multihead_concat_z_heads.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 79.}
+\end{frame}
+
+\begin{frame}{Multi-Head Attention} 
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_nlp_tasks_all_solved_final.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 80.}
+\end{frame}
+
+\begin{frame}{Benefits of Multi-Head Attention}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Enables the model to jointly attend to information from different representation subspaces at different positions.
+    \item[$\blacktriangleright$] Captures various linguistic and syntactic patterns by using multiple attention heads.
+    \item[$\blacktriangleright$] Improves the model's ability to represent complex relationships in the data.
+    \item[$\blacktriangleright$] Provides richer and more diverse feature representations.
+    \item[$\blacktriangleright$] Costs no more than single-head attention: each head uses $d_k = d_v = d_{\text{model}}/h$, so the $h$ heads together take the same width as one full-size head.
+  \end{itemize}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/positional-encoding ----
+\begin{frame}{Positional Encoding}
+
+  \begin{itemize}
+    \item[$\blacktriangleright$] Transformers lack sequence order awareness.
+    \item[$\blacktriangleright$] \textbf{Positional encodings} are added to input embeddings to provide information about token positions.
+    \item[$\blacktriangleright$] \textbf{Sinusoidal encoding:}
+  \end{itemize}
+  
+  \vspace{0.8em}
+  
+  \begin{align*}
+    PE(pos, 2i) &= \sin\left(\frac{pos}{10000^{\frac{2i}{d_{\text{model}}}}}\right) \\
+    PE(pos, 2i+1) &= \cos\left(\frac{pos}{10000^{\frac{2i}{d_{\text{model}}}}}\right)
+  \end{align*}
+
+\end{frame}
+
+\begin{frame}{Positional Encodings}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_highlight_tokens_sequence.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 13.}
+\end{frame}
+
+\begin{frame}{Positional Encodings}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_word_order_matters_scrambled_tokens.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 14.}
+\end{frame}
+
+\begin{frame}{Position Encodings}
+  \begin{columns}
+    \begin{column}{0.6\textwidth}
+      \textbf{Requirements for Positional Encodings???}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.5\paperwidth,height=0.5\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_block_diagram.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19, Spring 2024.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Position Encodings}
+  \begin{columns}
+    \begin{column}{0.6\textwidth}
+      \textbf{Requirements for Positional Encodings}
+      \begin{itemize}
+        \item Some representation of time? (like \texttt{seq2seq}?)
+        \item Should be unique for each position -- not cyclic
+      \end{itemize} 
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.5\paperwidth,height=0.5\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_block_diagram.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19, Spring 2024.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Position Encodings}
+  \begin{columns}
+    \begin{column}{0.6\textwidth}
+      \textbf{Requirements for Positional Encodings}
+      \begin{itemize}
+        \item Some representation of time? (like \texttt{seq2seq}?)
+        \item Should be unique for each position -- not cyclic
+      \end{itemize}
+      \vspace{0.6em}
+      \textbf{Possible Candidates:}
+      \begin{align*}
+        P_{t+1} &= P_t + \Delta c \\
+        P_{t+1} &= e^{t \Delta c} \\
+        P_{t+1} &= P_t e^{\Delta c}
+      \end{align*}
+ 
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.5\paperwidth,height=0.5\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_block_diagram.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19, Spring 2024.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Positional Encodings}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_positional_encoding_requirements_candidate_functions.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 18.}
+\end{frame}
+
+\begin{frame}{Positional Encodings}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_positional_encoding_candidates_rejected.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 19.}
+\end{frame}
+
+\begin{frame}{Position Encodings}
+  \begin{columns}
+    \begin{column}{0.6\textwidth}
+      \textbf{Requirements for Positional Encodings}
+      \begin{itemize}
+        \item Some representation of time? (like \texttt{seq2seq}?)
+        \item Should be unique for each position -- not cyclic
+        \item \textbf{Bounded}
+      \end{itemize}
+
+      \textbf{Possible Candidates}
+      \[
+        P(t + t') = M^{t'} \times P(t)
+      \]
+
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.5\paperwidth,height=0.5\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_block_diagram.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19, Spring 2024.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Position Encodings}
+  \begin{columns}
+    \begin{column}{0.6\textwidth}
+      \textbf{Requirements for Positional Encodings}
+      \begin{itemize}
+        \item Some representation of time? (like \texttt{seq2seq}?)
+        \item Should be unique for each position -- not cyclic
+        \item \textbf{Bounded}
+      \end{itemize}
+
+      \textbf{Possible Candidates}
+      \[
+        P(t + t') = M^{t'} \times P(t)
+      \]
+
+      \vspace{0.8em}
+      {\color{blue}\textbf{M?}}
+      \begin{enumerate}
+        \item Should be a unitary matrix
+        \item Magnitudes of eigenvalues should be 1 $\,\rightarrow\,$ norm preserving
+        \item The matrix can be learnt
+        \item Produces unique rotated embeddings each time
+      \end{enumerate}
+ 
+
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.5\paperwidth,height=0.5\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_block_diagram.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19, Spring 2024.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Positional Encodings}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_positional_encoding_sine_cosine_candidates.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 23.}
+\end{frame}
+
+
+\begin{frame}{Position Encoding}
+  \begin{columns}
+    \begin{column}{0.6\textwidth}
+      For each position, an embedded input is moved the same distance but at a different angle. \textbf{Inputs that are close to each other in the sequence have similar perturbations, but inputs that are far apart are perturbed in different directions.}
+
+      \[
+        PE_{(pos,\,2i)} = \sin\left( pos / 10000^{2i/d_{\text{model}}} \right)
+      \]
+      \[
+        PE_{(pos,\,2i+1)} = \cos\left( pos / 10000^{2i/d_{\text{model}}} \right)
+      \]
+
+      \vspace{0.5em}
+      \begin{description}
+        \item[pos] idx of the token in input sentence
+        \item[i] $i^\text{th}$ dimension out of $d_\text{model}$
+        \item[$d_\text{model}$] embedding dimension of each token
+      \end{description}
+      Different calculations for odd and even embedding indices.
+
+      {\footnotesize Each dimension is periodic; the full vector is not.}
+
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.5\paperwidth,height=0.5\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_input_embedding_block_diagram.png}
+
+      {\scriptsize Source: CMU 11-785, Lecture 19, Spring 2024.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Position Encoding}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_positional_encoding_matrix_dimension_curves.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 25.}
+\end{frame}
+
+\begin{frame}{Position Encoding}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_final_input_embeddings_tokenizer_pipeline.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 26.}
+\end{frame}
+
+\begin{frame}{Alternatives to Positional Encoding}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Learnable position embeddings:}
+    \begin{itemize}
+      \item Position embeddings are parameters learned during training.
+      \item Allow the model to adapt position representations to the task.
+    \end{itemize}
+    \vspace{0.5em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Rotary Position Embeddings (RoPE):}
+    \begin{itemize}
+      \item Encodes positions by rotating query and key vectors in multi-head attention.
+      \item Enables better extrapolation to longer sequences.
+    \end{itemize}
+    \vspace{0.5em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{ALiBi (Attention with Linear Biases):}
+    \begin{itemize}
+      \item Adds linear biases to attention scores based on distance between tokens.
+      \item Encourages attention to nearby tokens without explicit position embeddings.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/transformer-block ----
+\begin{frame}{Transformer Block}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Multi-head Attention}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Add \& Norm}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Feed-forward Layer}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Add \& Norm}
+  \end{itemize}
+  \vspace{1em}
+  \textcolor{blue}{\textbf{Note}}\\
+  Residual connections and layer normalization are crucial for effective training.
+\end{frame}
+
+\begin{frame}{Inside the Transformer Block}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] The feed-forward sublayer is applied to each position separately, with the same weights at every position:
+  \end{itemize}
+  \[
+    \mathrm{FFN}(x) = \max(0,\, x W_1 + b_1) W_2 + b_2
+  \]
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] It widens the representation to $d_{\text{ff}}$ and projects it back, mixing features within a token, whereas attention mixes information across tokens.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Original base model:} 6 encoder blocks and 6 decoder blocks, $d_{\text{model}} = 512$, $h = 8$ heads with $d_k = d_v = 64$, and $d_{\text{ff}} = 2048$.
+    \item[\textcolor{red}{$\blacktriangleright$}] At those sizes the feed-forward sublayer holds $2 d_{\text{model}} d_{\text{ff}} \approx 2.1$M weights against $4 d_{\text{model}}^2 \approx 1.0$M for the attention projections: two thirds of the block.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Transformer Block}
+  \centering
+  \includegraphics[width=\paperwidth,height=0.71\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_decoder_full_architecture.png}
+
+  {\scriptsize Source: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/encoder-decoder-architecture ----
+\begin{frame}{Encoder-Decoder Architecture}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Encoder:} Stack of self-attention and feed-forward (FF) layers.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Decoder:} Adds masked self-attention and encoder-decoder attention on top of FF layers.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Applications:} Widely used in tasks like translation, summarization, and more.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Encoder}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_block_where_is_the_context.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 28.}
+\end{frame}
+
+\begin{frame}{Encoder}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_block_black_box_of_sorts.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 29.}
+\end{frame}
+
+\begin{frame}{Encoder}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_block_learn_to_add_context.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 30.}
+\end{frame}
+
+\begin{frame}{Encoder}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_block_contextually_rich_embeddings.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 31.}
+\end{frame}
+
+\begin{frame}{Encoder}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_block_contextually_rich_embeddings_highlighted.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 32.}
+\end{frame}
+
+\begin{frame}{Encoder-Only Transformers}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Example:} BERT
+    \item[\textcolor{red}{$\blacktriangleright$}] Only the encoder stack is used.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Applications:} Classification, question answering, embeddings.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Encoders}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_single_block_highlight.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 84.}
+\end{frame}
+
+\begin{frame}{Encoders}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_stack_output_to_next_input.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 85.}
+\end{frame}
+
+\begin{frame}{Encoder-Decoder Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_decoder_attention_add_norm_input.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 101.}
+\end{frame}
+
+\begin{frame}{Encoder-Decoder Attention}
+  \centering
+    \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_decoder_attention_decoder_highlight.png}
+
+    {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 102.}
+\end{frame}
+
+\begin{frame}{Encoder-Decoder Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_self_vs_decoder_masked_self_attention.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 103.}
+\end{frame}
+
+\begin{frame}{Encoder-Decoder Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_cross_attention_encoder_keys_values_decoder_queries.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 105.}
+\end{frame}
+
+\begin{frame}{Encoder-Decoder Attention}
+  \centering
+  \includegraphics[width=\linewidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_decoder_feed_forward_nonlinearity_residuals.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 106.}
+\end{frame}
+
+\begin{frame}{Decoder-Only Transformers}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Example:} GPT, LLaMA
+    \item[\textcolor{red}{$\blacktriangleright$}] Uses only the decoder block.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Masked self-attention (causal):} Each token can only attend to previous tokens.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Applications:} Language modeling, text generation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Decoder}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_decoder_block_highlighted.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 107.}
+\end{frame}
+
+\begin{frame}{Decoder}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_decoder_stack_output_matrix.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 108.}
+\end{frame}
+
+\begin{frame}{Linear}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_linear_projection_tied_embedding_weights.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 109.}
+\end{frame}
+
+\begin{frame}{Softmax}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_output_probabilities_softmax_matrix.png}
+
+  {\scriptsize Source: CMU 11-785, Lecture 19 ``Transformers,'' Spring 2024, slide 110.}
+\end{frame}
+
+\begin{frame}{Transformers}
+  \centering
+  \includegraphics[width=\linewidth,height=0.73\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_full_encoder_decoder_architecture.png}
+
+  {\scriptsize Source: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Transformers}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_representation_vs_generation_labeled.png}
+
+  {\scriptsize Architecture diagram: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Transformers}
+  \centering
+  \includegraphics[width=0.9\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_decoder_input_output_definitions.png}
+
+  {\scriptsize Architecture diagram: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Transformers}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_all_timesteps_vs_decoder_previous_timesteps.png}
+
+  {\scriptsize Architecture diagram: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Transformers}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_no_autoregression_vs_decoder_autoregressive.png}
+
+  {\scriptsize Architecture diagram: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Transformers}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_encoder_decoder_adaptation_summary.png}
+
+  {\scriptsize Architecture diagram: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/causal-masking ----
+\begin{frame}{Causal Masking}
+  \begin{itemize}
+    \item<1-> \textbf{Purpose:} Prevents the model from attending to future tokens in the sequence.
+    \item<2-> \textbf{Implementation:} Uses a triangular mask in the self-attention mechanism.
+    \item<3-> \textbf{Effect:} Ensures that predictions for a token only depend on previous tokens, maintaining the autoregressive property.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Causal Masking}
+  \centering
+  \includegraphics[width=\paperwidth,height=0.66\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_attention_masks_fully_visible_causal_prefix.png}
+
+  {\scriptsize Source: Raffel et al., ``Exploring the Limits of Transfer Learning with a Unified
+  Text-to-Text Transformer'' (T5), JMLR 2020, Fig.~3.}
+\end{frame}
+
+\begin{frame}{Causal Masking}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.8\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_attention_mask_matrices_causal_vs_cross_segment.png}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/pre-layer-norm-vs-post-layer-norm-architectures ----
+\begin{frame}{Pre-LayerNorm vs.\ Post-LayerNorm}
+  \small
+  \begin{table}[ht]
+    \centering
+    \begin{tabular}{lcc}
+      \toprule
+      \textbf{Feature} & \textbf{Pre-LN} & \textbf{Post-LN} \\
+      \midrule
+      Stability & \checkmark\,More stable & \ding{55}\,Less stable \\
+      Gradient flow & \checkmark\,Better & \ding{55}\,Can explode/vanish \\
+      LR warm-up & \checkmark\,Can be dropped & \ding{55}\,Needed at the start \\
+      Used in & GPT-3, T5 & Original Transformer \\
+      \bottomrule
+    \end{tabular}
+    \caption*{\footnotesize\textbf{Table 1:} Comparison of Pre-LayerNorm and Post-LayerNorm Architectures}
+  \end{table}
+
+  \vspace{1em}
+
+  \textbf{Pre-LN:} LayerNorm applied \textbf{before} sublayers
+
+  \textbf{Post-LN:} LayerNorm applied \textbf{after} sublayers
+
+  \vspace{0.5em}
+  {\footnotesize With Post-LN the expected gradients near the output layer are large at initialization, which is why a learning-rate warm-up stage is needed; moving the norm inside the residual branch removes that problem (Xiong et al., 2020).}
+\end{frame}
+
+\begin{frame}{Pre-LayerNorm vs.\ Post-LayerNorm}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_post_ln_vs_pre_ln_block_diagram.png}
+
+  {\scriptsize Source: after Xiong et al., ``On Layer Normalization in the Transformer Architecture,'' ICML 2020, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Pre-LayerNorm vs.\ Post-LayerNorm}
+  \centering
+  \includegraphics[width=0.85\paperwidth,height=0.73\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_post_ln_vs_pre_ln_gradient_explanation.png}
+
+  {\scriptsize Source: architecture diagrams from Vaswani et al., ``Attention Is All You Need,''
+  NeurIPS 2017, Fig.~1; Pre-LN block at right from Xiong et al., ICML 2020, Fig.~1(b).}
+\end{frame}
+
+\begin{frame}{Pre-LayerNorm vs.\ Post-LayerNorm}
+  \centering
+  \includegraphics[width=0.78\paperwidth,height=0.48\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_post_ln_vs_pre_ln_gradient_norm_plots.png}
+
+  {\footnotesize Post-LN keeps large gradient norms in the deeper layers but attenuates them early on;
+  Pre-LN does the reverse, leaving the deepest layers undertrained.}
+
+  {\scriptsize Source: Li, Yin \& Liu, ``Mix-LN,'' ICLR 2025, Figs.~3 and 4.}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/layer-normalization-vs-rms-norm ----
+\begin{frame}{Layer Normalization vs RMSNorm}
+  \small
+  \textbf{LayerNorm:} Normalizes across the feature dimension by subtracting the mean and dividing by the standard deviation.
+
+  \vspace{0.5em}
+  \textbf{RMSNorm:} Does not subtract the mean; it only re-scales the features by their root mean square (RMS).
+
+  \vspace{1em}
+  \begin{itemize}
+      \item[$\blacktriangleright$] Simpler: one statistic per token instead of two, and no learned bias
+      \item[$\blacktriangleright$] Faster: 7--64\% less running time depending on the model (Zhang \& Sennrich, 2019)
+      \item[$\blacktriangleright$] Accuracy is comparable: on WMT14 English-German a Transformer scores 26.8 BLEU with RMSNorm against 26.6 with LayerNorm, at a 7--9\% speedup
+      \item[$\blacktriangleright$] Adopted by LLaMA and the decoder-only models that followed it
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What Each Normalization Averages Over}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.52\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_layer_batch_group_instance_normalization_comparison.png}
+
+  {\footnotesize Shaded cells share one mean and variance. RMSNorm pools the same elements as
+  LayerNorm and only drops the mean.}
+
+  {\scriptsize Source: after Wu \& He, ``Group Normalization,'' ECCV 2018, Fig.~2.}
+\end{frame}
+
+\begin{frame}{Layer Normalization vs RMSNorm}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.48\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_layer_norm_vs_rms_norm_bleu_curve.png}
+
+  {\footnotesize This is a robustness test: the centre of the weight initialization is shifted to
+  0.2, under which LayerNorm becomes unstable. With the standard initialization the two are within
+  0.2 BLEU.}
+
+  {\scriptsize Source: Zhang \& Sennrich, ``Root Mean Square Layer Normalization,'' NeurIPS 2019, Fig.~4.}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/transformer-variants ----
+\begin{frame}{Transformer Variants}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Encoder-only:} BERT, RoBERTa
+    \item[$\blacktriangleright$] \textbf{Decoder-only:} GPT, LLaMA, Falcon
+    \item[$\blacktriangleright$] \textbf{Encoder-Decoder:} T5, BART, mT5
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Modifications:}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Long-range:} Longformer, BigBird
+    \item[$\blacktriangleright$] \textbf{Efficient:} Linformer, Performer
+    \item[$\blacktriangleright$] \textbf{Sparse:} Sparse Transformer, Reformer
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder}
+  \begin{columns}
+    \begin{column}{0.58\textwidth}
+      \textbf{Key Ingredients of BERT:}
+      \begin{itemize}
+        \item \textbf{Pre-training Corpora:}
+          \begin{itemize}
+            \item English Wikipedia (\textasciitilde2.5B words)
+            \item BooksCorpus (\textasciitilde800M words)
+          \end{itemize}
+        \item \textbf{Pre-training Tasks:}
+          \begin{itemize}
+            \item \textbf{MLM} (Masked Language Modeling): Predict randomly masked words in context
+            \item \textbf{NSP} (Next Sentence Prediction): Predict if two sentences naturally follow each other
+          \end{itemize}
+        \item \textbf{Model Sizes:}
+          \begin{itemize}
+            \item \textbf{BERT-Base:} 110M parameters
+            \item \textbf{BERT-Large:} 340M parameters
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \centering
+      \includegraphics[width=0.98\textwidth,height=0.68\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_variant_encoder_only_highlighted.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder}
+  \begin{columns}
+    \begin{column}{0.57\textwidth}
+      \vspace{-0.2em}
+      \textbf{What is our takeaway from BERT?}
+      \begin{itemize}
+        \item \textbf{Pre-training tasks can be invented flexibly\ldots}
+          \begin{itemize}
+            \item Effective representations can be derived from a flexible regime of pre-training tasks.
+          \end{itemize}
+        \item \textbf{Different NLP tasks seem to be highly transferable with each other\ldots}
+          \begin{itemize}
+            \item As long as we have effective representations, that forms a general model which can serve as the backbone for many specialized models.
+          \end{itemize}
+        \item[] \textcolor{red}{\textbf{And scaling works!!!}}
+          \begin{itemize}
+            \item[] {\color{red} 340M was considered large in 2018}
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \centering
+      \vspace{-0.5em}
+      \includegraphics[width=\textwidth,height=0.64\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_variant_encoder_only_alt_highlighted.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{GPT -- \textcolor{yellow}{\textbf{Generative}} Pretrained Transformer}
+  \begin{columns}
+    \begin{column}{0.60\textwidth}
+      \textbf{GPT Pre-Training Corpus:}
+      \begin{itemize}
+        \item BooksCorpus only (over 7,000 unpublished books), no Wikipedia
+      \end{itemize}
+      \vspace{1.0em}
+      \textbf{GPT Pre-Training Tasks:}
+      \begin{itemize}
+        \item Predict the next token, given the previous tokens
+        \item More learning signals than MLM
+      \end{itemize}
+      \vspace{1.0em}
+      \textbf{GPT Pre-Training Results:}
+      \begin{itemize}
+        \item GPT -- 117M Params (12 blocks, 768 dims, 12 heads)
+        \item GLUE score of 72.8, up from a previous best of 68.9
+        \item Best results on 9 of the 12 tasks studied
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \centering
+      \vspace{0.5em}
+      \includegraphics[width=0.98\textwidth,height=0.66\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_variant_decoder_only_highlighted.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{GPT -- \textcolor{yellow}{\textbf{Generative}} Pretrained Transformer}
+  \begin{columns}
+    \begin{column}{0.62\textwidth}
+      \textbf{What is our takeaway from GPT?}
+      \begin{itemize}
+        \item \textbf{The Effectiveness of Self-Supervised Learning}
+          \begin{itemize}
+            \item Specifically, the model seems to be able to learn from generating the language \emph{itself}, rather than from any specific task we might cook up.
+          \end{itemize}
+        \item \textbf{Language Model as a Knowledge Base}
+          \begin{itemize}
+            \item Specifically, a generatively pretrained model seems to have a decent zero-shot performance on a range of NLP tasks.
+          \end{itemize}
+        \item[] \textcolor{red}{\textbf{And scaling works!!!}}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.35\textwidth}
+      \centering
+      \vspace{0.5em}
+      \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_variant_decoder_only_alt_highlighted.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The LLM Era -- Paradigm Shift in Machine Learning}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/introduction-to-transformers/transformer_variants_bert_gpt_t5_timeline.png}
+
+  {\scriptsize Architecture diagram: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/limitations-of-transformers ----
+\begin{frame}{Limitations of Transformers}
+  \begin{itemize}
+    \item[$\blacktriangleright$] High compute and memory requirements
+    \item[$\blacktriangleright$] Poor extrapolation capabilities
+    \item[$\blacktriangleright$] Limitations due to hard-coded positional encoding
+    \item[$\blacktriangleright$] Quadratic attention cost ($O(n^2)$)
+    \item[$\blacktriangleright$] Lack of reasoning and grounding
+  \end{itemize}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/summary ----
+\begin{frame}{Summary}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Transformers replaced recurrence with attention, which is what made sequence models parallelizable.
+    \item[$\blacktriangleright$] Self-attention allows contextual understanding.
+    \item[$\blacktriangleright$] Multi-head and positional encodings add flexibility.
+    \item[$\blacktriangleright$] Variants serve different tasks (BERT, GPT, T5).
+    \item[$\blacktriangleright$] Ongoing research improves efficiency, grounding, and capabilities.
+  \end{itemize}
+\end{frame}
+
+% ---- sections/introduction-to-transformers/references ----
+\begin{frame}{References}
+  \begin{flushleft}
+    These slides have been adapted from:
+    \begin{itemize}
+      \item[$\blacktriangleright$] Younes Mourri \& Lukasz Kaiser,
+        \href{https://www.deeplearning.ai/courses/natural-language-processing-specialization/}{Natural Language Processing Specialization. DeepLearning.AI}
+      \item[$\blacktriangleright$] Bhiksha Raj \& Rita Singh,
+        \href{https://deeplearning.cs.cmu.edu/}{11-785 Introduction to Deep Learning, CMU}
+    \end{itemize}
+  \end{flushleft}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{enumerate}
+    \item Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, L., \& Polosukhin, I. (2017). Attention is All You Need. \textit{In NeurIPS}.
+    \item Devlin, J., Chang, M. W., Lee, K., \& Toutanova, K. (2019). BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding. \textit{In NAACL}.
+    \item Radford, A., Narasimhan, K., Salimans, T., \& Sutskever, I. (2018). Improving Language Understanding by Generative Pre-Training (GPT). OpenAI.
+    \item Radford, A., Wu, J., Child, R., Luan, D., Amodei, D., \& Sutskever, I. (2019). Language Models are Unsupervised Multitask Learners (GPT-2). OpenAI.
+    \item Raffel, C., Shazeer, N., Roberts, A., Lee, K., Narang, S., Matena, M., Zhou, Y., Li, W., \& Liu, P. J. (2020). Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer (T5). \textit{JMLR}.
+    \item Wu, Y., \& He, K. (2018). Group Normalization. \textit{In ECCV}. arXiv:1803.08494.
+    \item Zhang, B., \& Sennrich, R. (2019). Root Mean Square Layer Normalization. \textit{In NeurIPS}. arXiv:1910.07467.
+    \item Xiong, R., Yang, Y., He, D., Zheng, K., Zheng, S., Xing, C., Zhang, H., Lan, Y., Wang, L., \& Liu, T. Y. (2020). On Layer Normalization in the Transformer Architecture. \textit{In ICML}. arXiv:2002.04745.
+    \item Li, P., Yin, L., \& Liu, S. (2025). Mix-LN: Unleashing the Power of Deeper Layers by Combining Pre-LN and Post-LN. \textit{In ICLR}. arXiv:2412.13795.
+    \item Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., \& Liu, Y. (2021). RoFormer: Enhanced Transformer with Rotary Position Embedding (RoPE). arXiv:2104.09864.
+    \item Press, O., Smith, N. A., \& Lewis, M. (2022). Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation (ALiBi). \textit{In ICLR}. arXiv:2108.12409.
+    \item Dao, T., Fu, D., Ermon, S., Rudra, A., \& Ré, C. (2022). FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness. In \textit{NeurIPS}.
+    \item Beltagy, I., Peters, M. E., \& Cohan, A. (2020). Longformer: The Long-Document Transformer. arXiv preprint arXiv:2004.05150.
+    \item Tay, Y., Dehghani, M., Bahri, D., \& Metzler, D. (2020). Efficient Transformers: A Survey. arXiv preprint arXiv:2009.06732.
+  \end{enumerate}
+\end{frame}
+
+\end{document}

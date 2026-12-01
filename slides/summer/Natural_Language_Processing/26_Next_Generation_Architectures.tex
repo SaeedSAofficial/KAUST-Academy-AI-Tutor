@@ -1,0 +1,1311 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/26_Next_Generation_Architectures.pdf
+% Flattened from LaTeX/Natural_Language_Processing/26_Next_Generation_Architectures.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Next-Generation Foundation Model Architectures
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\title[Next-Generation Architectures]{Next-Generation Foundation Model Architectures}
+\subtitle{Linear Attention, SSMs, Hybrids, MoE, Efficient Attention, and Scaling Laws}
+
+\begin{document}
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/next-gen-architectures/motivation ----
+\section{Motivation}
+
+\begin{frame}{The Transformer Was Not Replaced. It Was Re-plumbed.}
+    \begin{itemize}\itemsep0.6em
+        \item The block from 2017 is still recognisable in every frontier model of 2026.
+        \item What changed is \textbf{where the cost goes}. Three pressures drive almost every design in this lecture:
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{Memory per token.} Attention keeps every past token in a cache that grows with context.
+            \item \textbf{Compute per token.} Most parameters sit in feed-forward layers that every token pays for.
+            \item \textbf{Context length.} One million tokens is now a product feature, not a research demo.
+        \end{itemize}
+        \item The answers are \alert{hybrids}, \alert{sparsity} and \alert{compression}, not a new architecture.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{Frontier MoE models went from about 28\% of parameters active per token (Mixtral, 2024) to about 3 to 5\% in 2026.}
+    \src{Raschka, ``The Big LLM Architecture Comparison'' (2025, updated 2026). Jiang et al., ``Mixtral of Experts,'' \href{https://arxiv.org/abs/2401.04088}{arXiv:2401.04088}. Kimi K3 and DeepSeek-V4 model configurations (2026).}
+\end{frame}
+
+\begin{frame}{Today's Map: One Block, Six Questions}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+        blk/.style={draw, rounded corners=2pt, minimum width=3.6cm, minimum height=0.75cm, align=center},
+        note/.style={align=left, text width=4.2cm, font=\footnotesize},
+        arr/.style={-{Stealth}, thick, KAUSTblue}]
+        % the block
+        \node[blk, fill=gray!12] (in) at (0,0) {Tokens and positions};
+        \node[blk, fill=KAUSTcyan!20] (mix) at (0,1.25) {\textbf{Sequence mixer} (attention)};
+        \node[blk, fill=darkorange!20] (ffn) at (0,2.5) {\textbf{Feed-forward} (FFN)};
+        \node[blk, fill=gray!12] (out) at (0,3.75) {Next-token prediction};
+        \draw[-{Stealth}, thick] (in) -- (mix);
+        \draw[-{Stealth}, thick] (mix) -- (ffn);
+        \draw[-{Stealth}, thick] (ffn) -- (out);
+        \draw[dashed, gray] (-2.1,0.72) rectangle (2.1,3.05);
+        \node[font=\scriptsize, gray] at (2.45,2.95) {$\times N$};
+        % left notes
+        \node[note, anchor=east] (n1) at (-2.6,1.6) {\textbf{1. Can we replace attention?}\\Gated recurrences, SSMs, hybrids};
+        \node[note, anchor=east] (n3) at (-2.6,0.35) {\textbf{3. Can we keep attention but pay less?}\\Faster kernels, sparse attention};
+        \node[note, anchor=east] (n4) at (-2.6,-0.75) {\textbf{4. How far can context stretch?}\\Positions, sinks, staged training};
+        % right notes
+        \node[note, anchor=west] (n2) at (2.6,2.5) {\textbf{2. Must every token use every weight?}\\Mixture-of-Experts};
+        \node[note, anchor=west] (n5) at (2.6,1.1) {\textbf{5. How big, and trained how long?}\\Scaling laws and their limits};
+        \node[note, anchor=west] (n6) at (2.6,-0.2) {\textbf{6. What if the input is not text?}\\Multimodal architectures};
+        \draw[arr] (n1.east) -- (mix.west);
+        \draw[arr] (n3.east) -- (mix.south west);
+        \draw[arr] (n4.east) -- (in.west);
+        \draw[arr] (n2.west) -- (ffn.east);
+        \draw[arr] (n5.west) -- (2.1,1.9);
+        \draw[arr] (n6.west) -- (in.east);
+    \end{tikzpicture}\end{adjustbox}
+\end{frame}
+% ---- sections/next-gen-architectures/learning_outcomes ----
+\section{Learning Outcomes}
+
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \begin{itemize}\itemsep0.25em
+        \item \textbf{Relate} decay gates, the delta rule and SSMs, and say why hybrids keep attention.
+        \item \textbf{Compare} Mamba-3, RWKV, xLSTM and Hyena on recall and throughput.
+        \item \textbf{Analyse} MoE routing, load balancing and serving cost at frontier scale.
+        \item \textbf{Explain} how FlashAttention-3 and 4, windows and compressed sparse attention save cost.
+        \item \textbf{Explain} how RoPE scaling, engineered sinks and staged training extend context.
+        \item \textbf{Apply} scaling laws to a training budget, and state where they stop holding.
+        \item \textbf{Describe} the current design choices in natively multimodal models.
+    \end{itemize}
+    \vspace{0.4em}
+    {\scriptsize \textbf{Prerequisite knowledge:} linear attention, the delta rule and Gated DeltaNet; S4, Mamba and Mamba-2; MoE routing, load balancing and expert parallelism; FlashAttention; block-sparse attention (NSA, DSA); attention sinks; segment recurrence and memory-augmented Transformers; RoPE; effective-context benchmarks; Ring Attention; Kaplan and Chinchilla scaling laws; test-time compute; data curation; multimodal fusion patterns.\par}
+\end{frame}
+% Part 1: replacing the sequence mixer
+% ---- sections/next-gen-architectures/linear_attention ----
+\section{Beyond Attention: Recurrent Mixers}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Beyond Attention}
+
+    \vspace{1em}
+    \normalsize Does the sequence mixer have to be attention at all?
+\end{frame}
+
+\subsection{Gated Linear Recurrences}
+
+\begin{frame}{Attention's Two Bills}
+    \begin{itemize}\itemsep0.5em
+        \item Softmax attention is paid for twice: once in \textbf{training compute}, once in \textbf{inference memory}.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{center}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        & \textbf{Training} & \textbf{State at inference} \\
+        \midrule
+        Classic RNN (LSTM) & sequential & fixed, $O(1)$ \\
+        Softmax attention & parallel, $O(L^2)$ & KV cache, $O(L)$ \\
+        \rowcolor{KAUSTcyan!12} What we want & parallel, $O(L)$ & fixed, $O(1)$ \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.3em}
+    \begin{itemize}\itemsep0.5em
+        \item Albert Gu's picture: a Transformer is a \emph{database} that stores every token. A recurrent model is a \emph{brain} that keeps a compressed state.
+        \item The database gives exact recall. The brain gives constant cost. \textbf{This section is about getting both.}
+    \end{itemize}
+    \src{Table after Nayebi and Gormley, CMU 10-423 Lecture 21 (2026). Gu, ``On the Tradeoffs of State Space Models and Transformers'' (2025), \url{https://goombalab.github.io/blog/2025/tradeoffs/}.}
+\end{frame}
+
+\begin{frame}{Decay Gates on a Matrix State}
+    \begin{itemize}\itemsep0.3em
+        \item Linear attention keeps a matrix state $S_t\in\mathbb{R}^{d\times d}$ per head, written with key $k_t$ and value $v_t$, read by query $q_t$ into the output $o_t$. Gated variants decay the old state by $G_t$ first:
+    \end{itemize}
+    \[
+        S_t \;=\; \textcolor{KAred}{G_t}\; S_{t-1} \;+\; v_t k_t^\top, \qquad o_t \;=\; S_t\, q_t
+    \]
+    {\centering\footnotesize
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Model} & \textbf{Decay $G_t$} & \textbf{Depends on the input?} \\
+        \midrule
+        Linear attention & none, $G_t=I$: the memory never forgets & n/a \\
+        RetNet (2023) & one fixed scalar $\gamma$ per head & no \\
+        Mamba-2 (2024) & scalar $\gamma_t$ & yes \\
+        Gated Linear Attention (2023) & per-channel $\mathrm{Diag}(\alpha_t)$ & yes \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}\par}
+    \vspace{0.2em}
+    \begin{itemize}\itemsep0.2em
+        \item Data-dependent gates close most of the language-modelling gap. At 1.3B parameters GLA reaches perplexity 17.22 against 16.85 for a tuned Transformer.
+        \item Fixed decay did not survive. In a 2025 study, RetNet gives near-zero recall inside hybrids.
+        \item \textbf{What a gate cannot do:} fix one wrong association. The delta rule's erase term $(I-\beta_t k_t k_t^\top)$ can ($\beta_t$: write strength).
+    \end{itemize}
+    \src{Yang et al., ``Gated Linear Attention Transformers,'' \href{https://arxiv.org/abs/2312.06635}{arXiv:2312.06635}, Table 2. ``A Systematic Analysis of Hybrid Linear Attention,'' \href{https://arxiv.org/abs/2507.06457}{arXiv:2507.06457}.}
+\end{frame}
+
+\begin{frame}{Making It Fast: Chunkwise Training}
+    \begin{itemize}\itemsep0.3em
+        \item A recurrence that is cheap on paper can still be slow on a GPU. Step-by-step updates use no matrix multiplies, so the tensor cores sit idle.
+    \end{itemize}
+    \vspace{0.2em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Form} & \textbf{Sequential steps} & \textbf{Cost} & \textbf{Used for} \\
+        \midrule
+        Recurrent & $L$ & $O(Ld^2)$ & decoding \\
+        Fully parallel & 1 & $O(L^2 d)$ & short sequences \\
+        \rowcolor{KAUSTcyan!12} Chunkwise, chunk $C$ & $L/C$ & $O(LCd + Ld^2)$ & training \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.2em}
+    \begin{itemize}\itemsep0.4em
+        \item Inside a chunk: ordinary masked attention. Across chunks: pass the state. In practice $C$ is 64 to 256.
+        \item More FLOPs than the recurrence, yet faster in wall-clock time. \textbf{Hardware use beats FLOP count.}
+        \item The delta rule needs one more trick: its chain of erase matrices is kept in a compact form (the WY representation).
+    \end{itemize}
+    \src{Yang et al., \href{https://arxiv.org/abs/2312.06635}{arXiv:2312.06635} and \href{https://arxiv.org/abs/2406.06484}{arXiv:2406.06484}. Library: \url{https://github.com/fla-org/flash-linear-attention}.}
+\end{frame}
+% ---- sections/next-gen-architectures/state_space_models ----
+\subsection{One Family of Matrix-State Mixers}
+
+\begin{frame}{One Family, One Table}
+    Linear attention, gated recurrences, state-space models and the delta rule are all rules for updating a matrix state, read out as $o_t=S_tq_t$.
+    \vspace{0.3em}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Model} & \textbf{State update} & \textbf{What it adds} \\
+        \midrule
+        Linear attention & $S_t=S_{t-1}+v_tk_t^\top$ & nothing: write only \\
+        RetNet & $S_t=\gamma\, S_{t-1}+v_tk_t^\top$ & fixed decay \\
+        Mamba-2 & $S_t=\gamma_t\, S_{t-1}+v_tk_t^\top$ & input-dependent decay \\
+        GLA & $S_t=S_{t-1}\mathrm{Diag}(\alpha_t)+v_tk_t^\top$ & per-channel decay \\
+        DeltaNet & $S_t=S_{t-1}(I-\beta_tk_tk_t^\top)+\beta_tv_tk_t^\top$ & targeted overwrite \\
+        \rowcolor{KAUSTcyan!12} Gated DeltaNet & $S_t=S_{t-1}\,\alpha_t(I-\beta_tk_tk_t^\top)+\beta_tv_tk_t^\top$ & decay and overwrite \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.2em}
+    \begin{itemize}
+        \item Each transition stays \textbf{diagonal plus low-rank}. That structure is what keeps chunkwise training possible.
+    \end{itemize}
+    \src{After Yang et al., \href{https://arxiv.org/abs/2406.06484}{arXiv:2406.06484}, Table 2, and Yang, Kautz, Hatamizadeh, \href{https://arxiv.org/abs/2412.06464}{arXiv:2412.06464}.}
+\end{frame}
+
+\begin{frame}{Mamba-3 (2026): Designed for Inference First}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.25em
+            \item \textbf{Better discretisation.} A trapezoidal rule replaces the separate conv layer.
+            \item \textbf{Complex-valued state.} The state can \emph{rotate}, which scalar decay cannot. It acts as a data-dependent RoPE.
+            \item \textbf{MIMO.} More compute per decode step, same state size.
+        \end{itemize}
+        \vspace{0.3em}
+        \footnotesize
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{At 1.5B} & \textbf{Mamba-3} & \textbf{Mamba-2} \\
+            \midrule
+            Perplexity & 10.24 & 10.47 \\
+            Parity task & 100\% & 0.9\% \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/next-gen-architectures/mamba3_arch.png}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{Results stop at 1.5B parameters. No shipped production model used Mamba-3 as of October 2026.}
+    \src{Lahoti et al., ``Mamba-3: Improved Sequence Modeling using State Space Principles,'' ICLR 2026, \href{https://arxiv.org/abs/2603.15569}{arXiv:2603.15569}. Figure: Goomba Lab blog, ``Mamba-3 Part 1'' (2026).}
+\end{frame}
+% ---- sections/next-gen-architectures/alternative_families ----
+\subsection{Other Families: RWKV, xLSTM, Hyena}
+
+\begin{frame}{RWKV: The Community RNN}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{Idea (2023):} an RNN that trains in parallel like a Transformer and decodes with constant memory. Open source from the start.
+        \item Its versions climb the same ladder as the update-rule table: fixed decay, then input-dependent decay, then the delta rule.
+    \end{itemize}
+    \vspace{0.2em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Version} & \textbf{State} & \textbf{Update rule} \\
+        \midrule
+        RWKV-4 (2023) & vector, $O(d)$ & fixed per-channel decay \\
+        RWKV-5 and 6 (2024) & matrix & data-dependent decay (v6) \\
+        \rowcolor{KAUSTcyan!12} RWKV-7 ``Goose'' (2025) & matrix & \textbf{generalised delta rule}, vector learning rate \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.2em}
+    \begin{itemize}\itemsep0.5em
+        \item RWKV-7 separates the key it \emph{removes} from the key it \emph{writes}. The authors prove it recognises all regular languages with a constant number of layers.
+        \item \textbf{Status:} the largest RWKV-7 release is 2.9B. No frontier hybrid uses an RWKV mixer.
+    \end{itemize}
+    \src{Peng et al., \href{https://arxiv.org/abs/2305.13048}{arXiv:2305.13048} (RWKV-4), \href{https://arxiv.org/abs/2404.05892}{arXiv:2404.05892} (Eagle and Finch), \href{https://arxiv.org/abs/2503.14456}{arXiv:2503.14456} (RWKV-7). RWKV wiki, architecture history (Nov 2025).}
+\end{frame}
+
+\begin{frame}{xLSTM: The LSTM Returns}
+    \begin{itemize}\itemsep0.45em
+        \item Hochreiter's group asks: how far do LSTMs go with modern scale and two repairs?
+        They are \textbf{exponential gating} and a \textbf{matrix memory} (the mLSTM cell):
+        \[
+            C_t=f_t\,C_{t-1}+i_t\,v_tk_t^\top
+        \]
+        \item Look familiar? It is gated linear attention plus an \textbf{input gate}. There is no erase term.
+        \item \textbf{xLSTM 7B} (2025): trained on 2.3T tokens. About 50\% faster generation than Mamba-based models, with quality the authors call comparable to similar-sized LLMs.
+        \item A scaling study with 672 training runs (ICLR 2026) claims xLSTM is Pareto-better than Llama-style Transformers.
+    \end{itemize}
+    \caveat{No xLSTM model above 7B exists, and adoption outside the originating lab is limited.}
+    \src{Beck et al., ``xLSTM,'' NeurIPS 2024, \href{https://arxiv.org/abs/2405.04517}{arXiv:2405.04517}. ``xLSTM 7B,'' \href{https://arxiv.org/abs/2503.13427}{arXiv:2503.13427}. ``xLSTM Scaling Laws,'' ICLR 2026, \href{https://arxiv.org/abs/2510.02228}{arXiv:2510.02228}.}
+\end{frame}
+
+\begin{frame}{Hyena: Long Convolutions, and Where They Won}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Hyena} (2023) mixes tokens with \textbf{long convolutions} whose filters come from a small network, interleaved with data-controlled gating. Cost is $O(L\log L)$.
+        \item On text it matched small GPT models, but recall is its weak point. A 70M attention model beats a 1.4B Hyena on associative recall.
+        \item It found its home where sequences are \textbf{long and untokenised}:
+    \end{itemize}
+    \vspace{0.1em}
+    \takeaway{\textbf{Evo 2} (Arc Institute, 2025): a 40B-parameter genome model trained on 9.3T DNA base pairs, with a context of 1M base pairs at single-nucleotide resolution. Of its 50 layers, 42 are convolutional and 8 are attention.}
+    \begin{itemize}\itemsep0.3em
+        \item Gu's argument: SSM-like mixers suit raw, high-resolution data. Attention suits tokens that already carry meaning.
+        \item Even here, \textbf{a few attention layers stay}.
+    \end{itemize}
+    \src{Poli et al., ``Hyena Hierarchy,'' \href{https://arxiv.org/abs/2302.10866}{arXiv:2302.10866}. Arora et al., \href{https://arxiv.org/abs/2312.04927}{arXiv:2312.04927}. Arc Institute et al., ``Genome modeling and design across all domains of life with Evo 2,'' bioRxiv (2025). Evo 2 40B configuration file, \url{https://github.com/ArcInstitute/evo2}.}
+\end{frame}
+% ---- sections/next-gen-architectures/hybrid_architectures ----
+\section{Hybrid Architectures}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Hybrid Architectures}
+
+    \vspace{1em}
+    \normalsize If a fixed state cannot recall and attention cannot stay cheap, why not use both?
+\end{frame}
+
+\begin{frame}{A Few Attention Layers Buy Back Recall}
+    \begin{itemize}\itemsep0.4em
+        \item Keep the cheap recurrent mixer in most layers. Put full attention in a few.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+        \toprule
+        \textbf{1.3B, 100B tokens} & \textbf{Perplexity} $\downarrow$ & \textbf{LM eval} $\uparrow$ & \textbf{Retrieval} $\uparrow$ \\
+        \midrule
+        Transformer++ & 16.9 & 50.9 & 41.8 \\
+        DeltaNet & 16.9 & 51.6 & 34.7 \\
+        \rowcolor{KAUSTcyan!12} DeltaNet + attention in \textbf{2 layers} & 16.6 & 51.8 & \textbf{47.9} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item A controlled study of 72 models confirms the shape. Language-modelling quality is \textbf{flat} in the mixing ratio. Recall \textbf{rises steeply} with more attention, and saturates near 3 recurrent layers per attention layer.
+        \item The KV cache shrinks by the same factor, since only attention layers keep one.
+        \item Surprise from the same study: a mixer's standalone quality does not predict its quality inside a hybrid.
+    \end{itemize}
+    \src{Yang, ``Linear Transformers for Efficient Sequence Modeling'' (talk, 2024), slides 122 to 126. ``A Systematic Analysis of Hybrid Linear Attention,'' \href{https://arxiv.org/abs/2507.06457}{arXiv:2507.06457}.}
+\end{frame}
+
+\begin{frame}{The Hybrid Recipe in 2026}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Model} & \textbf{Layer pattern} & \textbf{Total / active} & \textbf{Context} \\
+        \midrule
+        Qwen3.5 (Feb 2026) & 3 Gated DeltaNet : 1 attention & 397B / 17B & 262K \\
+        Kimi K3 (2026) & 69 KDA + 24 attention layers & 2.8T / 104B & 1M \\
+        Nemotron 3 Super (Mar 2026) & 40 Mamba-2 + 8 attention & 120.6B / 12.7B & 1M \\
+        Jamba2 Mini (Jan 2026) & 7 Mamba : 1 attention & 52B / 12B & 262K \\
+        Granite 4.0-H (Oct 2025) & 9 Mamba-2 : 1 Transformer & 32B / 9B & 512K \\
+        Falcon-H1 (May 2025) & attention $\parallel$ Mamba-2 in every block & up to 34B & 256K \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item Two camps: \textbf{delta-rule} mixers at about 3:1, and \textbf{Mamba-2} mixers with 8 to 20\% attention layers.
+        \item Read the ratio, not the label. Most of these models are also sparse MoEs.
+    \end{itemize}
+    \src{Official model cards and configuration files (Qwen, Moonshot AI, NVIDIA, AI21, IBM, TII), 2025 to 2026. Raschka, ``LLM Architecture Gallery: Hybrid Attention'' (2026).}
+\end{frame}
+
+\begin{frame}{Kimi Linear: A Same-Recipe Test}
+    \begin{itemize}\itemsep0.5em
+        \item Most hybrid claims compare models trained on different data. \textbf{Kimi Linear} ran the cleanest test: same data, same recipe, against a full-attention baseline.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        & \textbf{Kimi Linear} & \textbf{Full attention} \\
+        \midrule
+        MMLU-Pro (4K) & 51.0 & 47.2 \\
+        RULER (128K) & 84.3 & 81.3 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.3em}
+    \begin{itemize}\itemsep0.5em
+        \item The hybrid is ahead on short-context knowledge and on long-context retrieval at once. In this comparison the recurrent layers cost no quality.
+        \item Serving had to change too. vLLM added a \textbf{hybrid cache manager} so a recurrent state and a KV block share the same memory pool.
+    \end{itemize}
+    \src{Kimi Team, ``Kimi Linear: An Expressive, Efficient Attention Architecture,'' \href{https://arxiv.org/abs/2510.26692}{arXiv:2510.26692}. vLLM blog, ``vLLM Now Supports Qwen3-Next'' (Sep 2025).}
+\end{frame}
+
+\begin{frame}{The Counter-Trend: Two Labs Walked Back}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \textbf{MiniMax}
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{M1} (2025): 7 linear layers per softmax layer.
+            \item \textbf{M2} (Oct 2025): \alert{full attention in all 62 layers}.
+            \item Their stated reasons:
+            \begin{itemize}\itemsep0.2em
+                \item deficits in multi-hop reasoning at scale that standard benchmarks missed
+                \item higher sensitivity to numerical precision
+                \item no mature prefix caching or speculative decoding for linear layers
+            \end{itemize}
+        \end{itemize}
+        \column{0.41\textwidth}
+        \textbf{IBM}
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{Granite 4.0-H} (Oct 2025): Mamba-2 hybrid.
+            \item \textbf{Granite 4.1 and 4.2} (2026): back to a dense Transformer. The 8B dense model matches or beats the larger 4.0 hybrid.
+        \end{itemize}
+        \vspace{0.6em}
+        \caveat{Hybrids are a \textbf{contested} default, not a settled one.}
+    \end{columns}
+    \vspace{0.3em}
+    \src{MiniMax, ``Why Did MiniMax M2 End Up as a Full Attention Model?'' (2025). IBM, ``Granite 4.1 LLMs: How They're Built'' (Apr 2026).}
+\end{frame}
+
+\begin{frame}{Where the Mixer Stands (October 2026)}
+    \begin{itemize}\itemsep0.55em
+        \item \textbf{Live designs:} delta-rule linear attention (Qwen, Kimi) and Mamba-2 (NVIDIA, AI21, TII). RWKV, xLSTM and Hyena keep niches.
+        \item \textbf{Open problem 1, recall.} A fixed state has a capacity bound. Hybrids work around it. They do not solve it.
+        \item \textbf{Open problem 2, state tracking.} Scalar decay cannot do parity or permutations. Mamba-3's rotations and RWKV-7's delta rule both attack this.
+        \item \textbf{Open problem 3, systems.} Caching, quantisation and evaluation were all built for attention.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{\textbf{Next.} The mixer is only half of the block. The other half, the feed-forward layer, holds most of the parameters.}
+\end{frame}
+% Part 2: sparsifying the feed-forward block
+% ---- sections/next-gen-architectures/mixture_of_experts ----
+\section{Mixture-of-Experts at Frontier Scale}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Mixture-of-Experts}
+
+    \vspace{1em}
+    \normalsize Must every token use every weight?
+\end{frame}
+
+\begin{frame}{What Changed Since Mixtral}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{Model} & \textbf{Total / active} & \textbf{Active share} & \textbf{Experts} & \textbf{Top-$k$} \\
+        \midrule
+        Mixtral 8x7B (Dec 2023) & 47B / 13B & 28\% & 8 & 2 \\
+        DeepSeek-V3 (Dec 2024) & 671B / 37B & 5.5\% & 256 + 1 shared & 8 \\
+        Qwen3-235B (Apr 2025) & 235B / 22B & 9.4\% & 128 & 8 \\
+        Kimi K2 (Jul 2025) & 1.04T / 32.6B & 3.1\% & 384 + 1 shared & 8 \\
+        gpt-oss-120b (Aug 2025) & 116.8B / 5.1B & 4.4\% & 128 & 4 \\
+        DeepSeek-V4-Pro (Apr 2026) & 1.6T / 49B & 3.1\% & 384 + 1 shared & 6 \\
+        \rowcolor{KAUSTcyan!12} Kimi K3 (2026) & 2.8T / 104B & 3.7\% & 896 + 2 shared & 16 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Sparser:} the active share fell from 28\% to between 3 and 5\% in about two and a half years.
+        \item \textbf{Finer:} from 8 experts to hundreds. Choosing 2 of 8 gives 28 combinations. Choosing 4 of 16 half-size experts gives 1,820, at the same active size.
+    \end{itemize}
+    \src{Official configuration files and technical reports of each model. Combination count: Welleck, CMU 11-711 Lecture 21 (2026). Kimi Team, ``Kimi K2: Open Agentic Intelligence,'' \href{https://arxiv.org/abs/2507.20534}{arXiv:2507.20534}.}
+\end{frame}
+
+\begin{frame}{Who Chooses? Routing Strategies}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{4.6cm}}
+        \toprule
+        \textbf{Strategy} & \textbf{How it works} & \textbf{Catch} \\
+        \midrule
+        \rowcolor{KAUSTcyan!12} \textbf{Token choice} (top-$k$) & each token picks its $k$ best experts & load can be very uneven \\
+        Expert choice & each expert picks its best tokens & perfect balance, but \alert{leaks future tokens} \\
+        Hash routing & fixed map from token id to expert & no learning at all \\
+        Soft MoE & experts process weighted mixes of tokens & not causal \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item For a decoder the choice is forced. If an expert chooses among the tokens of a sequence, each decision depends on \emph{later} tokens.
+        \item So almost every LLM uses \textbf{token choice}, and must then solve load balancing separately.
+        \item Old ideas return: DeepSeek-V4 uses \emph{hash routing} in its first three layers.
+    \end{itemize}
+    \src{Hashimoto, Stanford CS336 Lecture 4 (2026). Zhou et al., \href{https://arxiv.org/abs/2202.09368}{arXiv:2202.09368}. Wang et al., \href{https://arxiv.org/abs/2408.15664}{arXiv:2408.15664}. Puigcerver et al., \href{https://arxiv.org/abs/2308.00951}{arXiv:2308.00951}. DeepSeek-V4 report, \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}.}
+\end{frame}
+
+\begin{frame}{The Gate: From Softmax to Sigmoid}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.48\textwidth}
+        \textbf{Softmax gate} (Mixtral, Qwen3, gpt-oss)
+        \[
+            g = \mathrm{Softmax}\big(\mathrm{TopK}(x W_g)\big)
+        \]
+        \begin{itemize}\itemsep0.3em
+            \item Experts \emph{compete}. Raising one score lowers the others.
+        \end{itemize}
+        \column{0.5\textwidth}
+        \textbf{Sigmoid gate} (DeepSeek-V3, Kimi, GLM)
+        \[
+            s_i=\sigma(x^\top e_i), \qquad g_i=\frac{s_i}{\sum_{j\in \mathrm{TopK}} s_j}
+        \]
+        \begin{itemize}\itemsep0.3em
+            \item Each expert is scored \emph{on its own}, then the selected scores are normalised.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.6em}
+    \begin{itemize}\itemsep0.45em
+        \item Sigmoid scoring pairs naturally with the bias-based balancing on the next slide. DeepSeek-V3, Kimi K2 and K3, and GLM-5 all use the pair.
+        \item \textbf{2026:} DeepSeek-V4 changes the score again, to $\sqrt{\mathrm{softplus}(\cdot)}$. The report gives no ablation for it.
+    \end{itemize}
+    \src{Jiang et al., \href{https://arxiv.org/abs/2401.04088}{arXiv:2401.04088}. DeepSeek-AI, ``DeepSeek-V3 Technical Report,'' \href{https://arxiv.org/abs/2412.19437}{arXiv:2412.19437}. DeepSeek-V4, \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}. Configuration files of Qwen3, gpt-oss, Kimi K2, Kimi K3 and GLM-5.}
+\end{frame}
+
+\begin{frame}{Balancing Without an Auxiliary Loss}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.54\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{The dilemma.} A \emph{balance loss} is an extra training term that penalises uneven use of the experts. It fights the language-modelling loss. Too weak: experts collapse. Too strong: quality drops.
+            \item \textbf{The fix.} Add a per-expert bias $b_i$ that is used \emph{only to select}:
+            \[
+                i \in \mathrm{TopK}\big(\{s_j + b_j\}\big), \qquad g_i \text{ still from } s_i
+            \]
+            \item After each step, nudge $b_i$ up for underloaded experts and down for overloaded ones.
+            \item No gradient ever flows from the balancing rule into the model.
+        \end{itemize}
+        \column{0.44\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/next-gen-architectures/auxfree_fig2_dilemma.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Wang et al., ``Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts,'' \href{https://arxiv.org/abs/2408.15664}{arXiv:2408.15664}, Figure 2. $\mathrm{MaxVio}$ measures how far the busiest expert is above the mean load.}
+\end{frame}
+
+\begin{frame}{The Real Lesson: Balance the Batch, Not the Sequence}
+    \begin{itemize}\itemsep0.4em
+        \item Why did the bias method help? DeepSeek's own control experiment gives a surprising answer.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        \textbf{Validation loss} & \textbf{1B model} & \textbf{3B model} \\
+        \midrule
+        Auxiliary loss, balanced per \emph{sequence} & 2.258 & 2.085 \\
+        Auxiliary loss, balanced per \emph{batch} & 2.253 & 2.080 \\
+        Bias method (no auxiliary loss) & 2.253 & 2.080 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item The \textbf{scope} matters more than the method. Forcing every sequence to use all experts evenly stops experts from specialising. A code file \emph{should} favour code experts.
+        \item Qwen reached the same conclusion from the other side. Computing the balance loss over a \textbf{global batch} lifted a 43B model from 54.98 to 57.30 on MMLU.
+        \item Note: frontier models still keep a very small sequence-level loss as a safety net.
+    \end{itemize}
+    \src{DeepSeek-AI, \href{https://arxiv.org/abs/2412.19437}{arXiv:2412.19437}, Section 4.5.3. Qiu et al., ``Demons in the Detail: On Implementing Load Balancing Loss for Training Specialized Mixture-of-Expert Models,'' \href{https://arxiv.org/abs/2501.11873}{arXiv:2501.11873}, Table 1.}
+\end{frame}
+
+\begin{frame}{Do Experts Specialise? An Updated Answer}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.52\textheight,keepaspectratio]{images/next-gen-architectures/qwen_global_lbl_fig.png}
+    \begin{itemize}\itemsep0.2em
+        \item \textbf{2025 answer:} it depends on training. Mixtral's experts showed no domain specialisation, but with batch-level balancing domain experts appear (above, right). OLMoE, trained from scratch, shows the same.
+    \end{itemize}
+    \src{Figure: Qiu et al., \href{https://arxiv.org/abs/2501.11873}{arXiv:2501.11873}. Jiang et al., \href{https://arxiv.org/abs/2401.04088}{arXiv:2401.04088}, Section 5. Muennighoff et al., ``OLMoE: Open Mixture-of-Experts Language Models,'' \href{https://arxiv.org/abs/2409.02060}{arXiv:2409.02060}.}
+\end{frame}
+
+\begin{frame}{The Router Is Fragile: Stability and Token Dropping}
+    \begin{itemize}\itemsep0.33em
+        \item Router logits pass through an exponential. In bfloat16, large logits mean large round-off, and training diverges.
+        \item \textbf{Router z-loss} keeps the logits small:
+        \[
+            L_z=\frac1B\sum_{i=1}^{B}\Big(\log\sum_{j=1}^{N}e^{x^{(i)}_j}\Big)^2
+        \]
+        \item The habit survives in 2026. Experts are stored in \textbf{4-bit} formats, while routers stay in higher precision.
+        \item \textbf{Token dropping.} With a fixed expert capacity, another user's request could cost you a token.
+        \item Modern training is \textbf{dropless}. Block-sparse kernels let each expert take any number of tokens, and DeepSeek-V3 drops none in training or inference.
+    \end{itemize}
+    \src{Zoph et al., ``ST-MoE: Designing Stable and Transferable Sparse Expert Models,'' \href{https://arxiv.org/abs/2202.08906}{arXiv:2202.08906}. Gale et al., ``MegaBlocks,'' \href{https://arxiv.org/abs/2211.15841}{arXiv:2211.15841}. DeepSeek-AI, \href{https://arxiv.org/abs/2412.19437}{arXiv:2412.19437}. Hashimoto, Stanford CS336 Lecture 4 (2026).}
+\end{frame}
+
+\begin{frame}{JetMoE: Sparsity in Attention Too}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.68\textwidth}
+        \begin{itemize}\itemsep0.5em
+            \item \textbf{Question:} if routing works for the FFN, why not for attention heads?
+            \item \textbf{Design:} every layer routes twice. Top-2 of 8 \emph{attention experts}, then top-2 of 8 \emph{MLP experts}. Keys and values are shared. Each attention expert owns its query and output projections.
+            \item \textbf{Result:} 8B total, about 2B active. Trained on 1.25T tokens for \alert{under \$0.1M}, and it beat Llama-2-7B on the Open LLM average (53.0 against 51.0).
+            \item \textbf{Why it matters:} 30,000 H100 GPU-hours is a budget a university lab can reach.
+            \item \textbf{What did not transfer:} none of the frontier configurations in this lecture routes its attention heads. Attention sparsity took a different road, which we meet in the next section.
+        \end{itemize}
+        \column{0.28\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{images/next-gen-architectures/jetmoe_fig1_architecture.png}
+    \end{columns}
+    \src{Shen et al., ``JetMoE: Reaching Llama2 Performance with 0.1M Dollars,'' \href{https://arxiv.org/abs/2404.07413}{arXiv:2404.07413}, Figure 1 and Table 3.}
+\end{frame}
+
+\begin{frame}{Scaling Laws for MoE}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{How fine should experts be?} Define granularity $G = d_{\text{ff}} / d_{\text{expert}}$. The fitted law
+        \[
+            \mathcal{L}(N,D,G)=c+\Big(\frac{g}{G^{\gamma}}+a\Big)\frac{1}{N^{\alpha}}+\frac{b}{D^{\beta}}
+        \]
+        says the compute-optimal $G$ \textbf{grows with scale}, and $G=1$ is almost never optimal.
+        \item \textbf{How sparse?} At fixed compute, sparser is better, and the optimal sparsity approaches 1 as models grow.
+        \item \textbf{The warning.} At matched loss, sparser models do \alert{worse on reading comprehension}. Loss does not tell the whole story.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{An old rule is dead: ST-MoE (2022) found the benefit ``quickly diminishes'' beyond 256 experts. Kimi K3 uses 896.}
+    \src{Krajewski et al., ``Scaling Laws for Fine-Grained Mixture of Experts,'' \href{https://arxiv.org/abs/2402.07871}{arXiv:2402.07871}. Abnar et al., \href{https://arxiv.org/abs/2501.12370}{arXiv:2501.12370}. ``Hyperparameter Scaling Laws Across MoE Sparsity,'' \href{https://arxiv.org/abs/2609.08690}{arXiv:2609.08690}.}
+\end{frame}
+
+\begin{frame}{Serving a Trillion-Parameter MoE}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{MoE is a throughput play at large batch.} At batch size 1 you pay memory for every expert and save only FLOPs.
+        \item \textbf{Expert parallelism at scale.} DeepSeek serves V3 with experts spread over 144 GPUs in decode, so each MoE layer is an all-to-all across all of them.
+        \item \textbf{The batch must be large.} With 8 of 256 experts active, each expert sees few tokens unless many requests are pooled. In SGLang's tests, overlapping two batches in decode pays off only above 64 to 128 tokens per device.
+        \item \textbf{Low-bit experts.} Experts are most of the weights, and each is used rarely. gpt-oss stores them at 4.25 bits per parameter, so the 120B model fits on one 80 GB GPU.
+        \item \textbf{Co-design.} \emph{LatentMoE} (NVIDIA, Kimi K3) projects each token to a smaller latent space before dispatch, and the experts compute there. The smaller payload pays for more experts and a larger top-$k$.
+    \end{itemize}
+    \src{DeepSeek, ``DeepSeek-V3/R1 Inference System Overview'' (2025). SGLang team, large-scale expert parallelism blog (May 2025). OpenAI, gpt-oss model card, \href{https://arxiv.org/abs/2508.10925}{arXiv:2508.10925}. ``LatentMoE,'' \href{https://arxiv.org/abs/2601.18089}{arXiv:2601.18089}.}
+\end{frame}
+
+\begin{frame}{MoE: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item The newest frontier MoEs activate \textbf{3 to 5\%} of their weights per token, across hundreds of small experts.
+        \item Routing is \textbf{token choice}, because a decoder must stay causal.
+        \item Balancing moved from a loss term to a \textbf{selection bias}, and from the sequence to the \textbf{batch}. That shift is what lets experts specialise.
+        \item The router is the delicate part: keep its logits small and its precision high.
+        \item Open design questions: shared experts, dense early layers, and the right score function.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} We made the feed-forward block sparse. Can we do the same to attention itself, without giving up exact recall?}
+\end{frame}
+% Part 3: keeping attention, making it cheaper
+% ---- sections/next-gen-architectures/efficient_attention ----
+\section{Efficient Attention}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Efficient Attention}
+
+    \vspace{1em}
+    \normalsize Can we keep attention, and its exact recall, but pay less for it?
+\end{frame}
+
+\begin{frame}{Four Ways to Pay Less for Attention}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{4.4cm}}
+        \toprule
+        \textbf{Idea} & \textbf{What it changes} & \textbf{Still exact attention?} \\
+        \midrule
+        Better kernels & how the same maths runs on the GPU & yes \\
+        Local windows & each token sees only its neighbours & no, long range is cut \\
+        Learned sparsity & each token sees a \emph{chosen} subset & no, but the model picks \\
+        Context parallelism & one sequence is split across GPUs & yes \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.3em}
+    \begin{itemize}\itemsep0.5em
+        \item The first idea dates from 2022: \textbf{FlashAttention} removed the bottleneck of its day, which was \emph{memory traffic}. The hardware then moved on. So did the bottleneck.
+    \end{itemize}
+\end{frame}
+
+\subsection{Faster Kernels: FlashAttention-3 and 4}
+
+\begin{frame}{FlashAttention-3: When Softmax Became the Slow Part}
+    \begin{itemize}\itemsep0.4em
+        \item On an H100, matrix multiply runs at \textbf{989 TFLOPS}. Special functions such as $\exp$ run at \textbf{3.9}. FlashAttention-2 reaches only about 35\% of the GPU's peak.
+        \item \textbf{Idea 1, overlap.} Two groups of threads take turns: while one does the softmax, the other runs matrix multiplies. The slow step hides under the fast one.
+    \end{itemize}
+    \centering
+    \includegraphics[width=0.82\linewidth,height=0.24\textheight,keepaspectratio]{images/next-gen-architectures/fa3_fig1_pingpong.png}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Idea 2, FP8.} Halve the precision, double the throughput. Per-block scaling and a random rotation of $Q$ and $K$ keep the error 2.6$\times$ below naive FP8.
+        \item \textbf{Result:} 1.5 to 2$\times$ faster than FlashAttention-2, up to 740 TFLOPS (75\% of peak).
+    \end{itemize}
+    \src{Shah et al., ``FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision,'' \href{https://arxiv.org/abs/2407.08608}{arXiv:2407.08608}, Figure 1 and Table 3. Dao, FlashAttention-3 blog (2024).}
+\end{frame}
+
+\begin{frame}{FlashAttention-4 (2026): Hardware Scales Unevenly}
+    \begin{itemize}\itemsep0.5em
+        \item From H100 to B200, tensor-core throughput grew about \textbf{2.25$\times$}. The units that compute $\exp$, and shared-memory bandwidth, \textbf{did not grow}.
+        \item So the exponential is now a co-bottleneck in the forward pass. FlashAttention-4 answers with algorithm changes, not only scheduling:
+        \begin{itemize}\itemsep0.25em
+            \item compute part of the $\exp$ calls in \emph{software}, with a cubic polynomial on idle arithmetic units
+            \item rescale the running softmax only when the maximum jumps
+            \item keep intermediate tiles in the new on-chip tensor memory
+        \end{itemize}
+        \item \textbf{Result:} 1613 TFLOPS on a B200 (71\% of peak), up to 1.3$\times$ over cuDNN.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{Each GPU generation moves the binding resource: memory traffic, then thread scheduling, then $\exp$ throughput. A kernel is never finished.}
+    \src{Zadouri et al., ``FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling,'' \href{https://arxiv.org/abs/2603.05451}{arXiv:2603.05451}. Dao, FlashAttention-4 blog (2026).}
+\end{frame}
+
+\subsection{Sliding-Window Attention}
+
+\begin{frame}{Sliding-Window Attention in Production}
+    \begin{itemize}\itemsep0.3em
+        \item Kernels do not shrink the KV cache. The simplest way to do that: \textbf{most layers look only at recent tokens}.
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Model} & \textbf{Pattern (local : global layers)} & \textbf{Window} \\
+        \midrule
+        Mistral 7B (2023) & all local & 4096 \\
+        Gemma 2 (2024) & 1 : 1 & 4096 \\
+        Gemma 3 (2025) & 5 : 1 & 1024 \\
+        gpt-oss (2025) & 1 : 1, with learned attention sinks & 128 \\
+        Llama 4 (2025) & 3 : 1, local layers attend within fixed chunks & 8192 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item The trend: \textbf{windows shrink, and a few global layers carry the long range}.
+        \item Gemma 3: KV memory overhead at 32K tokens falls from about 60\% to under 15\%.
+        \item The same shape as the hybrids. Cheap layers do most of the work, and a few expensive ones keep the capability.
+    \end{itemize}
+    \src{Jiang et al., \href{https://arxiv.org/abs/2310.06825}{arXiv:2310.06825}. Gemma Team, \href{https://arxiv.org/abs/2408.00118}{arXiv:2408.00118} and \href{https://arxiv.org/abs/2503.19786}{arXiv:2503.19786}, Figure 5. OpenAI, \href{https://arxiv.org/abs/2508.10925}{arXiv:2508.10925}. Hugging Face, Llama 4 release blog (2025).}
+\end{frame}
+
+\begin{frame}{What a Window Cannot See}
+    \begin{itemize}\itemsep0.55em
+        \item \textbf{A common misreading.} Stacking $k$ layers of window $W$ gives a theoretical span of $W\times k$. That is a receptive field, not reliable long-range recall.
+        \item \textbf{Evidence.} In MiniMax's ablation, full attention scores 90 on RULER at 128K. The sliding-window variant scores 72.
+        \item \textbf{Memory is not latency.} Mistral dropped sliding windows in a later model: they reduce memory but do not necessarily reduce inference latency.
+        \item Fixed patterns were tried long ago (Sparse Transformer, Longformer, BigBird, 2019 to 2020). Only the local window survived.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{A fixed pattern decides where to look before reading the input. What if the model \emph{chose} which distant tokens matter?}
+    \src{Raschka, ``MiniMax M2 Technical Report Notes'' (May 2026) and ``The Big LLM Architecture Comparison'' (2025, updated 2026). Child et al., \href{https://arxiv.org/abs/1904.10509}{arXiv:1904.10509}. Beltagy et al., \href{https://arxiv.org/abs/2004.05150}{arXiv:2004.05150}. Zaheer et al., \href{https://arxiv.org/abs/2007.14062}{arXiv:2007.14062}.}
+\end{frame}
+
+\subsection{Learned Sparse Attention}
+
+\begin{frame}{DeepSeek-V4: Compress First, Then Select}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.6\textwidth}
+        \begin{itemize}\itemsep0.2em
+            \item In DeepSeek Sparse Attention (V3.2) a lightning indexer picks the top 2,048 tokens, but the indexer itself still scans every token. V4 shrinks the sequence \emph{before} scoring.
+            \item Two layer types alternate through the network:
+            \begin{itemize}\itemsep0.25em
+                \item \textbf{CSA}: compress keys and values 4$\times$, then keep the top-$k$ compressed entries. A sparse, fine view.
+                \item \textbf{HCA}: compress 128$\times$ and attend to all of it. A dense, coarse view.
+            \end{itemize}
+            \item Every layer adds a window of 128 recent uncompressed tokens.
+            \item At 1M tokens, a CSA layer in V4-Pro reads about 1,150 entries. An HCA layer reads about 8,300.
+            \item The cache shrinks with it: DeepSeek-V4.1-Flash reports about 890 bytes of KV per token.
+        \end{itemize}
+        \column{0.38\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{images/next-gen-architectures/dsv4_fig1_right_flops_kv.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{DeepSeek-AI, ``DeepSeek-V4,'' \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}, Figure 1 (right) and Section 2.3. Entry counts derived from the published hyperparameters ($k=1024$, window 128, $2^{20}/128$). DeepSeek-AI, \href{https://arxiv.org/abs/2609.19969}{arXiv:2609.19969}.}
+\end{frame}
+
+\begin{frame}{Is Sparse Attention Ready? A Seven-Month Reversal}
+    \begin{itemize}\itemsep0.55em
+        \item \textbf{June 2026.} Seven months after returning to full attention for M2, MiniMax ships M3 with its own block-sparse attention: 14.2$\times$ faster prefill and 7.6$\times$ faster decoding at 1M tokens, on par with the dense baseline.
+        \item \textbf{What changed?} Not the idea. The \emph{kernels} (selection matched to GPU blocks) and the \emph{training recipes} (adapt from a dense checkpoint).
+        \item The frontier in mid-2026 is the indexer itself. GLM-5.2 reuses one indexer result across four layers and removes 75\% of the indexer's compute.
+        \item No training budget? \textbf{Training-free} methods (Quest, MInference, DuoAttention) select KV entries at inference time on an unmodified model.
+    \end{itemize}
+    \src{Lai et al., ``MiniMax Sparse Attention,'' \href{https://arxiv.org/abs/2606.13392}{arXiv:2606.13392}. Bai et al., ``IndexCache,'' \href{https://arxiv.org/abs/2603.12201}{arXiv:2603.12201}. Tang et al., \href{https://arxiv.org/abs/2406.10774}{arXiv:2406.10774}.}
+\end{frame}
+
+\subsection{Context Parallelism}
+
+\begin{frame}{Context Parallelism in Practice}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{A plain ring is unbalanced under a causal mask.} When Ring Attention splits one sequence across devices, the device holding the last tokens has far more work than the one holding the first. \emph{Striped Attention} interleaves tokens across devices to even the load.
+        \item \textbf{What Meta did for Llama 3.} No ring at all. Each device simply gathers all keys and values. Two reasons: with grouped-query attention the KV tensors are small, and the gather is $O(S)$ under an $O(S^2)$ computation.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llc}
+        \toprule
+        \textbf{Setup} & \textbf{Sequence length} & \textbf{GPU utilisation (MFU)} \\
+        \midrule
+        Llama 3, 16,384 GPUs, 16-way context parallel & 131,072 & 38\% \\
+        torchtitan, Llama3-8B on 32 H100, all-gather & 1M & 25.7\% \\
+        torchtitan, same, ring-style all-to-all & 1M & 12.1\% \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}
+        \item \textbf{Open question:} how to split learned sparse attention, where the tokens a query needs are not known in advance.
+    \end{itemize}
+    \src{Brandon et al., \href{https://arxiv.org/abs/2311.09431}{arXiv:2311.09431}. Meta, ``The Llama 3 Herd of Models,'' \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Table 4. PyTorch forum, ``Training long-context LLMs with 1M sequence length using context parallel'' (Jan 2025).}
+\end{frame}
+
+\begin{frame}{Efficient Attention: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item \textbf{Kernels} (FlashAttention-3 and 4) give exact attention at 70 to 75\% of GPU peak. They follow the hardware, generation by generation.
+        \item \textbf{Windows} cut the KV cache cheaply, but a few global layers must remain.
+        \item \textbf{Learned sparse attention} became a production default within 2025 to 2026: a cheap scorer, a top-$k$ selection, and a local window.
+        \item \textbf{Context parallelism} is how million-token sequences are trained at all.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} We can now afford a million tokens. Affording them and \emph{using} them are different problems.}
+\end{frame}
+% Part 4: longer context
+% ---- sections/next-gen-architectures/long_context ----
+\section{Long-Context Architectures}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Long Context}
+
+    \vspace{1em}
+    \normalsize We can now afford a million tokens. Can the model actually use them?
+\end{frame}
+
+\begin{frame}{Three Things Break When Context Grows}
+    \begin{enumerate}\itemsep0.8em
+        \item \textbf{Positions.} The model meets position indices it never saw in training. With RoPE, that means rotation angles outside the trained range.
+        \item \textbf{Attention itself.} Trained heads rely on habits, such as dumping spare attention on the first token. Change the window and those habits fail.
+        \item \textbf{Finding things.} Even when nothing breaks, retrieving the right fact among a million tokens is hard. And we need honest ways to measure it.
+    \end{enumerate}
+    \vspace{0.8em}
+    \takeaway{This section follows that order: \textbf{extend the positions}, \textbf{engineer the sinks}, then \textbf{train and evaluate} at 1M tokens.}
+\end{frame}
+
+\subsection{Positions and Attention Sinks}
+
+\begin{frame}{Why RoPE Fails Beyond Its Training Length}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item RoPE rotates each pair of dimensions at its own frequency. Dimension $d$ has wavelength
+            \[ \lambda_d = 2\pi\, b^{\,2d/|D|} \]
+            \item \textbf{Fast} dimensions complete many rotations inside the training length $L$. They have seen every angle.
+            \item \textbf{Slow} dimensions never finish one rotation. Past $L$ they produce angles the model has \alert{never seen}.
+            \item \textbf{Position Interpolation:} squeeze new positions into the old range, $m \mapsto mL/L'$. It works after a short fine-tune, but it also squeezes the fast dimensions, which blurs \emph{local} order.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[width=6.3cm, height=5.0cm,
+                xlabel={\scriptsize rotations completed within $L$}, ylabel={\scriptsize frequency multiplier},
+                xmode=log, xmin=0.05, xmax=1000, ymin=0, ymax=1.15,
+                xtick={0.1,1,32,1000}, xticklabels={0.1,1,32,1000},
+                ytick={0.125,1}, yticklabels={$1/s$,1},
+                tick label style={font=\scriptsize}, legend style={font=\scriptsize, at={(0.03,0.6)}, anchor=west, draw=none, fill=none},
+                axis lines=left]
+                \addplot[KAred, thick, dashed] coordinates {(0.05,0.125) (1000,0.125)};
+                \addlegendentry{PI: all equal}
+                \addplot[KAUSTblue, very thick] coordinates {(0.05,0.125) (1,0.125) (2,0.153) (4,0.210) (8,0.323) (16,0.548) (32,1) (1000,1)};
+                \addlegendentry{YaRN: by band}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Schematic from the YaRN ramp with $\alpha=1$, $\beta=32$, $s=8$.}
+    \end{columns}
+    \src{Chen et al., ``Extending Context Window of Large Language Models via Positional Interpolation,'' \href{https://arxiv.org/abs/2306.15595}{arXiv:2306.15595}. Peng et al., ``YaRN,'' \href{https://arxiv.org/abs/2309.00071}{arXiv:2309.00071}.}
+\end{frame}
+
+\begin{frame}{YaRN: Treat Each Frequency Band Differently}
+    \begin{itemize}\itemsep0.29em
+        \item Let $r(d)=L/\lambda_d$ be the rotations a dimension completes in training. YaRN blends per dimension:
+        \[
+            \theta_d' = \big(1-\gamma(r)\big)\frac{\theta_d}{s} + \gamma(r)\,\theta_d,
+            \qquad
+            \gamma(r)=\begin{cases}0 & r<\alpha\\ 1 & r>\beta\\ \frac{r-\alpha}{\beta-\alpha} & \text{otherwise}\end{cases}
+        \]
+        \item \textbf{Fast dimensions} are left alone. \textbf{Slow dimensions} are fully interpolated. The rest are blended.
+        \item Longer contexts also flatten attention, so YaRN adds a temperature, $\sqrt{1/t}=0.1\ln s+1$.
+        \item \textbf{Cost:} about 400 fine-tuning steps, against 1,000 for Position Interpolation.
+    \end{itemize}
+    \vspace{0.13em}
+    \takeaway{\textbf{Still in use in 2026.} gpt-oss, Qwen3-Next and DeepSeek-V4 all ship with YaRN scaling in their configurations.}
+    \src{Peng et al., ``YaRN: Efficient Context Window Extension of Large Language Models,'' \href{https://arxiv.org/abs/2309.00071}{arXiv:2309.00071}. Model cards and configurations of gpt-oss, Qwen3-Next and DeepSeek-V4.}
+\end{frame}
+
+\begin{frame}{After YaRN: Search It, Train It, or Remove It}
+    \begin{itemize}\itemsep0.6em
+        \item \textbf{Search it.} \emph{LongRoPE} finds a separate scale for every dimension by evolutionary search, and reaches 2M tokens. \emph{LongRoPE2} adds one insight: slow dimensions are under-trained, so the cut-off sits earlier than theory says. On Llama-3-8B at 128K it scores 82.0 on RULER with \textbf{10B} tokens of training. Meta used 800B.
+        \item \textbf{Train it.} Frontier labs now build extension into pre-training. They raise the RoPE base (Llama 3 uses 500,000) and lengthen sequences in stages.
+        \item \textbf{Remove it.} A growing group uses \alert{no positional encoding} in the global-attention layers, and leaves order to local or recurrent layers:
+        \begin{itemize}\itemsep0.2em
+            \item Llama 4 interleaves NoPE layers with RoPE layers
+            \item Nemotron 3 and Kimi Linear: the recurrent layers already encode order
+            \item DeepSeek-V4 and Qwen3-Next apply RoPE to only a fraction of the dimensions
+        \end{itemize}
+    \end{itemize}
+    \src{Ding et al., ``LongRoPE,'' \href{https://arxiv.org/abs/2402.13753}{arXiv:2402.13753}. Shang et al., ``LongRoPE2,'' \href{https://arxiv.org/abs/2502.20082}{arXiv:2502.20082}, Table 2. Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783} and Llama 4 blog (2025). NVIDIA, \href{https://arxiv.org/abs/2512.20856}{arXiv:2512.20856}.}
+\end{frame}
+
+\begin{frame}{Engineering the Attention Sink}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.2em
+            \item Sinks get \textbf{stronger} with longer training context and larger models, so recent designs build in a ``do nothing'' option.
+            \item \textbf{Fix A: give it a real null slot.} Add a learned term to the denominator (gpt-oss, DeepSeek-V4):
+            \[
+                a_{ij}=\frac{e^{z_{ij}}}{\sum_k e^{z_{ik}}+e^{z'}}
+            \]
+            with $z_{ij}$ the attention logits and $z'$ a learned logit per head.
+            \item \textbf{Fix B: let the head switch off.} Gate the attention output, $Y'=Y\odot\sigma(XW_\theta)$ (Qwen).
+        \end{itemize}
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.44\textheight,keepaspectratio]{images/next-gen-architectures/gated_attention_fig_attn_scores.png}
+
+        {\scriptsize With output gating, mean first-token attention falls from 0.467 to 0.048.}
+    \end{columns}
+    \src{Barbero et al., ``Why do LLMs attend to the first token?'' \href{https://arxiv.org/abs/2504.02732}{arXiv:2504.02732}. DeepSeek-V4, \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}, Eq. 27. Figure: Qiu et al., ``Gated Attention for Large Language Models,'' \href{https://arxiv.org/abs/2505.06708}{arXiv:2505.06708}.}
+\end{frame}
+
+\subsection{Training and Evaluating at 1M Tokens}
+
+\begin{frame}{How Models Are Actually Trained to 1M Tokens}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Model} & \textbf{Length schedule} & \textbf{Tokens spent on long stages} \\
+        \midrule
+        Llama 3 (2024) & 6 stages, 8K to 128K & about 800B \\
+        MiniMax-01 (2025) & 128K, then 512K, then 1M & 300B + 32B + 26B \\
+        Nemotron 3 Super (2026) & 8K, then straight to 1M & 34B + 17B \\
+        DeepSeek-V4 (2026) & 4K, 16K, 64K, then 1M & not reported per stage \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The last stage is cheap.} A few tens of billions of tokens at 1M, after trillions at short length.
+        \item \textbf{Gate each stage.} Llama 3 moved on only when short-context quality had recovered \emph{and} needle retrieval was perfect at the new length.
+        \item \textbf{Needle tests saturate early.} MiniMax found them solved long before real long-context ability appeared, and tracked harder tasks instead.
+    \end{itemize}
+    \src{Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}. MiniMax, \href{https://arxiv.org/abs/2501.08313}{arXiv:2501.08313}, Table 6. NVIDIA, ``Nemotron 3 Super,'' \href{https://arxiv.org/abs/2604.12374}{arXiv:2604.12374}. DeepSeek-AI, \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}.}
+\end{frame}
+
+\begin{frame}{The 2026 Picture: What Happens Between 128K and 1M}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+            \toprule
+            \textbf{Model} & \textbf{to 128K} & \textbf{to 1M} & \textbf{Decay} \\
+            \midrule
+            Claude Opus 4.6 & 77.1 & 70.6 & 8.5\% \\
+            Gemini 3.1 Pro & 77.8 & 68.5 & 12.0\% \\
+            GPT-5.5 & 74.6 & 67.8 & 9.2\% \\
+            DeepSeek-V4-Pro & 71.6 & 59.1 & 17.4\% \\
+            Qwen3.5-397B & 71.0 & 54.4 & 23.3\% \\
+            GLM-5 & 64.3 & 44.3 & 31.1\% \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.3em}
+        {\scriptsize ATLAS score, averaged over lengths from 8K up to the stated limit.}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item An \textbf{independent} harness over 26 models: the average score drops \alert{24.3\%} when the range extends from 128K to 1M.
+            \item Retrieval and question answering lose the most at 1M.
+            \item Closed frontier models decay by 8 to 14\%. Open models by 17 to 60\%.
+            \item \textbf{Beware vendor tables.} Labs report the same benchmark in different formats, and their numbers for each other's models disagree.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.4em}
+    \takeaway{A 1M-token window is real. Uniform quality across that window is not there yet.}
+    \src{Huang et al., ``ATLAS,'' \href{https://arxiv.org/abs/2605.28079}{arXiv:2605.28079}, Tables 10 and 11 (May 2026).}
+\end{frame}
+
+\begin{frame}{Long Context: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item \textbf{Positions:} scale RoPE by frequency band (YaRN), or drop positional encoding from global layers altogether.
+        \item \textbf{Sinks:} softmax needs a ``do nothing'' option. Modern models provide one on purpose.
+        \item \textbf{Training:} stage the length, gate each stage, and spend little at the longest length.
+        \item \textbf{Evaluation:} trust independent, reasoning-heavy benchmarks over needle tests and vendor tables.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} Every design so far changes what a parameter or a token costs. How should a fixed budget be divided between model size, data and inference?}
+\end{frame}
+% Part 5: how to spend compute
+% ---- sections/next-gen-architectures/scaling_laws ----
+\section{Scaling Laws and Their Limits}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Scaling Laws and Their Limits}
+
+    \vspace{1em}
+    \normalsize Given a fixed budget, how big should the model be, and how long should it train?
+\end{frame}
+
+\begin{frame}{The Textbook Story, and What 2024 Corrected}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{Notation.} Loss is a power law in parameters $N$ and tokens $D$, with compute $C\approx 6ND$. The compute-optimal model size grows as $N^*\propto C^{a}$.
+        \item \textbf{Correction 1.} Chinchilla's own parametric fit was wrong. Taken literally it implies about 70 tokens per parameter. A careful refit recovers 20, and shows the reported confidence intervals were implausibly tight.
+        \item \textbf{Correction 2.} Kaplan and Chinchilla never disagreed about Transformers. The gap is a \emph{measurement artefact}, as the next slide shows.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{``20 tokens per parameter'' is a property of one training setup. It is a useful heuristic, not a law.}
+    \src{Hoffmann et al., \href{https://arxiv.org/abs/2203.15556}{arXiv:2203.15556}. Besiroglu et al., ``Chinchilla Scaling: A replication attempt,'' \href{https://arxiv.org/abs/2404.10102}{arXiv:2404.10102}. Pearce and Song, \href{https://arxiv.org/abs/2406.12907}{arXiv:2406.12907}.}
+\end{frame}
+
+\begin{frame}{From Kaplan to Chinchilla: Three Corrections}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.2cm, height=5.6cm, bar width=0.55cm,
+                ymin=0.4, ymax=0.95, ylabel={\scriptsize exponent $a$ in $N^*\propto C^{a}$},
+                symbolic x coords={A,B,C,D,E}, xtick=data,
+                xticklabels={Kaplan setup, + head FLOPs, + scaled warmup, + cosine decay, tuned; no decay},
+                x tick label style={font=\tiny, rotate=25, anchor=east},
+                y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\scriptsize},
+                axis lines=left, enlarge x limits=0.15]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(A,0.84) (B,0.71) (C,0.60) (D,0.57) (E,0.50)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.35em
+            \item Over 900 runs reproduce Kaplan's setup (0.84 here, 0.88 in Kaplan et al.), then close the gap.
+            \item \textbf{Three corrections:} count the output layer's compute (the biggest), scale warmup with model size, tune the optimiser per scale.
+            \item Cosine decay barely moves $a$, and the final run uses a constant learning rate: decay is \emph{not} needed for the 0.5 law.
+            \item \textbf{Lesson for your own fits:} exponents are fragile to protocol. Small models and untuned hyperparameters bias them.
+        \end{itemize}
+    \end{columns}
+    \src{Porian et al., ``Resolving Discrepancies in Compute-Optimal Scaling of Language Models,'' \href{https://arxiv.org/abs/2406.19146}{arXiv:2406.19146}, Figure 1 and Table 1 (RefinedWeb).}
+\end{frame}
+
+\begin{frame}{Compute-Optimal Is Not Deployment-Optimal}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lr}
+            \toprule
+            \textbf{Model} & \textbf{Tokens / param} \\
+            \midrule
+            GPT-3 & 2 \\
+            Chinchilla & 20 \\
+            Llama 2 70B & 29 \\
+            Mistral 7B & 110 \\
+            Llama 3 70B & 215 \\
+            \rowcolor{KAUSTcyan!12} Llama 3 8B & about 1,900 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.3em}
+        {\scriptsize Last row derived from 15T tokens and 8B parameters.}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.5em
+            \item Chinchilla minimises \textbf{training} compute for a target loss. A deployed model also pays for every token it ever generates.
+            \item If inference demand is large, the best choice is a \textbf{smaller model trained far longer}. Quality keeps improving up to 10,000 tokens per parameter.
+            \item Meta's own account: the Chinchilla-optimal budget for an 8B model is about 200B tokens. Llama 3 8B kept improving log-linearly up to 15T.
+            \item Flagships stay near compute-optimal. \textbf{Small models are over-trained by 100$\times$ or more.}
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \src{Table: Hashimoto, Stanford CS336 Lecture 9 (2026). Sardana et al., ``Beyond Chinchilla-Optimal,'' \href{https://arxiv.org/abs/2401.00448}{arXiv:2401.00448}. Meta, ``Introducing Meta Llama 3'' (Apr 2024).}
+\end{frame}
+
+\begin{frame}{When the Data Runs Out}
+    \begin{itemize}\itemsep0.33em
+        \item Scaling laws assume fresh data. What if you must repeat it?
+        \item \textbf{Repetition has a budget.} Up to about 4 epochs is almost as good as new data. The value of further epochs decays exponentially:
+        \[
+            D' = U_D + U_D\,R_D^*\big(1-e^{-R_D/R_D^*}\big), \qquad R_D^*\approx 15
+        \]
+        where $U_D$ is unique tokens and $R_D$ the number of repetitions.
+        \item \textbf{Responses:} stronger regularisation, synthetic data for maths and code, and compute spent on reinforcement learning instead of more text.
+    \end{itemize}
+    \vspace{0.07em}
+    \takeaway{Sutskever, NeurIPS 2024: ``We've achieved peak data and there'll be no more. There's only one internet.''}
+    \src{Muennighoff et al., ``Scaling Data-Constrained Language Models,'' \href{https://arxiv.org/abs/2305.16264}{arXiv:2305.16264}. Kim et al., \href{https://arxiv.org/abs/2509.14786}{arXiv:2509.14786}. Quote as reported by The Verge (13 Dec 2024).}
+\end{frame}
+
+\begin{frame}{Does Model Shape Matter?}
+    \begin{itemize}\itemsep0.4em
+        \item Kaplan's finding still holds at scale: for a fixed parameter count, loss depends only weakly on shape. So shape is set by convention and by hardware.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Choice} & \textbf{Convention} & \textbf{Recent outliers} \\
+        \midrule
+        FFN width / model width & 4, or 8/3 with gated units & Gemma 2 uses 8 \\
+        Model width / depth & 100 to 200 & Gemma 3: 87. Gemma 4: 61 \\
+        Heads $\times$ head dim / width & 1 & Qwen 3.5: 1.2 \\
+        Vocabulary & 100K to 250K in production & Gemma 4: 262K \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Where shape does matter:}
+        \begin{itemize}\itemsep0.2em
+            \item \emph{Small models.} Below a billion parameters, deep and thin beats shallow and wide (MobileLLM).
+            \item \emph{Vocabulary.} The optimal size grows with compute. By one estimate, Llama 2 70B's 32K vocabulary should have been at least 216K.
+        \end{itemize}
+    \end{itemize}
+    \src{Table: Hashimoto, Stanford CS336 Lecture 3 (2026). Liu et al., ``MobileLLM,'' \href{https://arxiv.org/abs/2402.14905}{arXiv:2402.14905}. Tao et al., ``Scaling Laws with Vocabulary,'' \href{https://arxiv.org/abs/2407.13623}{arXiv:2407.13623}.}
+\end{frame}
+
+\begin{frame}{Scaling Laws Grew New Axes}
+    \begin{itemize}\itemsep0.39em
+        \item \textbf{Precision.} Treat bit-width as a third resource. Low precision acts like a reduction in effective parameters:
+        \[
+            N_{\text{eff}} = N\,\big(1-e^{-P_w/\gamma_w}\big)\big(1-e^{-P_a/\gamma_a}\big)\big(1-e^{-P_{kv}/\gamma_{kv}}\big)
+        \]
+        Two consequences. About 7 to 8 bits is compute-optimal for training. And \alert{over-trained models quantise worse}, which hits small deployed models hardest.
+        \item \textbf{Architecture.} Hybrids, MoE and multimodal models get their own fitted laws. The exponents stay close to the dense Transformer's.
+        \item \textbf{Emergence.} Are sudden jumps in ability real? Two answers that fit together:
+        \begin{itemize}\itemsep0.13em
+            \item with continuous metrics, most ``emergent'' curves become smooth
+            \item abilities appear when the \emph{pre-training loss} crosses a threshold, whatever the model size
+        \end{itemize}
+        \item So the working recipe is two-stage: predict loss from compute, then task score from loss.
+    \end{itemize}
+    \src{Kumar et al., ``Scaling Laws for Precision,'' \href{https://arxiv.org/abs/2411.04330}{arXiv:2411.04330}. Schaeffer et al., \href{https://arxiv.org/abs/2304.15004}{arXiv:2304.15004}. Du et al., \href{https://arxiv.org/abs/2403.15796}{arXiv:2403.15796}. MiniMax, \href{https://arxiv.org/abs/2501.08313}{arXiv:2501.08313}.}
+\end{frame}
+
+\begin{frame}{Limits: Where Scaling Stands in October 2026}
+    \begin{itemize}\itemsep0.36em
+        \item \textbf{Compute keeps growing.} Frontier training compute has risen about 5$\times$ per year since 2020. The largest estimated run so far is Grok 4, at about $5\times10^{26}$ FLOP.
+        \item \textbf{Pre-training alone pays less.} GPT-4.5 used roughly ten times GPT-4's compute for incremental gains. GPT-5 then used \emph{less} training compute than GPT-4.5: scaling post-training on a smaller model gave better returns.
+    \end{itemize}
+    \vspace{0.3em}
+    \caveat{Be careful with ``scaling has hit a wall''. No lab has published a frontier-scale loss curve that shows the power law breaking.}
+    \src{Epoch AI, trends dashboard (Feb 2026) and ``Why GPT-5 used less training compute than GPT-4.5'' (Sep 2025). Lambert, Interconnects (Feb 2025).}
+\end{frame}
+
+\begin{frame}{Scaling: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item The compute-optimal rule survives, but \textbf{its constants depend on protocol}. Fit your own.
+        \item Deployed models are deliberately \textbf{over-trained}, because inference dominates lifetime cost.
+        \item \textbf{Data} is now a binding constraint: repeating it pays for about 4 epochs, then decays.
+        \item Compute has three destinations: \textbf{pre-training, post-training and inference}. Each has a different curve.
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} All of this assumed text. The last section asks what changes when the model must also see, hear and draw.}
+\end{frame}
+% Part 6: beyond text
+% ---- sections/next-gen-architectures/multimodal ----
+\section{Emerging Multimodal Architectures}
+
+\begin{frame}{}
+    \LARGE Next-Generation Architectures: \textbf{Multimodal Foundation Models}
+
+    \vspace{1em}
+    \normalsize What changes when the model must also see, hear and draw?
+\end{frame}
+
+\begin{frame}{2026: The Separate Vision Model Disappears}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{6.9cm}}
+        \toprule
+        \textbf{Model} & \textbf{Backbone} & \textbf{How vision is built in} \\
+        \midrule
+        Kimi K2.5 (Jan 2026) & MoE, 1.04T / 32B active & a 400M native-resolution ViT, with 15T tokens of joint vision and text pre-training \\
+        Qwen3.5 (Feb 2026) & 3:1 hybrid MoE, 397B / 17B & one checkpoint replaces the separate Qwen3-VL line \\
+        Gemma 4 (Jul 2026) & 2.3B to 31B, dense and MoE & a 550M ViT in most sizes \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.5em
+        \item Until 2025, most labs shipped a text model and a separate ``-VL'' variant. Each of these three ships \textbf{one natively multimodal checkpoint}.
+        \item Note the backbones. They are the hybrid and MoE designs from earlier today. The novelty is in the backbone and in token budgets, not in a new fusion trick.
+    \end{itemize}
+    \src{Kimi Team, ``Kimi K2.5,'' \href{https://arxiv.org/abs/2602.02276}{arXiv:2602.02276}. Qwen3.5-397B-A17B model card. Gemma Team, ``Gemma 4,'' \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}.}
+\end{frame}
+
+\begin{frame}{Vision Early: Two Independent Lines of Evidence}
+
+    {\footnotesize \textbf{Terms.} \emph{Early fusion}: image patches enter the first layer, with no vision encoder. \emph{Encoder-based}: a pre-trained vision encoder feeds the language model (Shukor et al.\ call it late fusion).\par}
+    \vspace{0.2em}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.49\textwidth}
+        \textbf{A vendor ablation (Kimi K2.5)}
+        \begin{itemize}\small\itemsep0.2em
+            \item With a fixed total budget of vision and text tokens, adding vision \textbf{early in training, at only 10\%} of the mix, beats adding it \textbf{late at 50\%}.
+            \item The ratio matters little. The timing matters.
+            \item A bonus: reinforcement learning on \emph{vision} tasks also raised \emph{text} scores, by about 2 points on GPQA-Diamond.
+        \end{itemize}
+        \column{0.49\textwidth}
+        \textbf{An academic scaling study (Apple)}
+        \begin{itemize}\small\itemsep0.2em
+            \item 457 models, trained from scratch. At equal compute, early fusion is \textbf{on par} with the encoder-based design, and slightly better at small budgets.
+            \item Both follow almost the same scaling exponent as text-only models:
+        \end{itemize}
+        \vspace{0.2em}
+        \centering
+        \footnotesize
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+            \toprule
+            & $L\propto C^{\,x}$ \\
+            \midrule
+            Early fusion & $-0.0492$ \\
+            Encoder-based & $-0.0494$ \\
+            GPT-3 (text) & $-0.048$ \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{An encoder's real advantage is \emph{reuse} of pre-trained parts. Enough native training shrinks it.}
+    \src{Kimi Team, \href{https://arxiv.org/abs/2602.02276}{arXiv:2602.02276}, Tables 1 and 2. Shukor et al., ``Scaling Laws for Native Multimodal Models,'' ICCV 2025, \href{https://arxiv.org/abs/2504.07951}{arXiv:2504.07951}.}
+\end{frame}
+
+\begin{frame}{Sharing Capacity Between Modalities}
+    \begin{itemize}\itemsep0.36em
+        \item If one backbone handles every modality, should some weights be reserved for each?
+        \item \textbf{Mixture-of-Transformers (Meta).} Give each modality its own feed-forward, attention and normalisation weights, but keep \emph{one global self-attention} over the whole sequence. Routing is by modality, with no learned router. It matches a dense Chameleon-style model at \textbf{55.8\%} of the FLOPs.
+        \item \textbf{Learned MoE (Apple).} Let the router decide. Routing that ignores modality labels beats routing that uses them. Experts still specialise by modality on their own, mostly in the first and last layers.
+        \item These agree more than they differ:
+    \end{itemize}
+    \vspace{0.07em}
+    \takeaway{\textbf{Specialise the capacity. Keep the attention global.} It is the same division of labour as MoE in a text model: experts differ, mixing is shared.}
+    \src{Liang et al., ``Mixture-of-Transformers,'' \href{https://arxiv.org/abs/2411.04996}{arXiv:2411.04996}. Shukor et al., \href{https://arxiv.org/abs/2504.07951}{arXiv:2504.07951}.}
+\end{frame}
+
+\begin{frame}{Fewer Visual Tokens, Lighter Encoders}
+    \begin{itemize}\itemsep0.55em
+        \item An image can cost over a thousand tokens. A video costs that per frame. With long context expensive, \textbf{visual-token compression} became a design axis of its own.
+        \begin{itemize}\itemsep0.25em
+            \item \textbf{Budgets:} Gemma 4 lets the caller choose 70 to 1,120 tokens per image.
+            \item \textbf{Temporal pooling:} Kimi K2.5 averages groups of four video frames at the patch level, and fits about 4$\times$ longer video.
+            \item \textbf{Optical compression:} DeepSeek-OCR reads a page of text from an image with about 97\% precision at under 10$\times$ fewer tokens than the text itself. At 20$\times$ it falls to about 60\%.
+        \end{itemize}
+        \item \textbf{Does the encoder have to exist?} Gemma 4's 12B model has none. Raw 48$\times$48 pixel patches go through a single linear projection into the LLM. Audio chunks are projected the same way.
+    \end{itemize}
+    \vspace{0.2em}
+    \caveat{No published ablation yet compares encoder-free and encoder-based models at production scale. The other Gemma 4 sizes keep a ViT.}
+    \src{Gemma Team, \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}. Kimi Team, \href{https://arxiv.org/abs/2602.02276}{arXiv:2602.02276}. Wei et al., ``DeepSeek-OCR: Contexts Optical Compression,'' \href{https://arxiv.org/abs/2510.18234}{arXiv:2510.18234}.}
+\end{frame}
+
+\begin{frame}{One Model That Understands and Generates}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.0}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{3.4cm}cc}
+        \toprule
+        \textbf{How images are generated} & \textbf{Example} & \textbf{GenEval} $\uparrow$ & \textbf{MMMU} $\uparrow$ \\
+        \midrule
+        Next-token prediction over image tokens & Emu3.5 (34B) & 0.86 & n/a \\
+        Autoregressive text, flow-matching images & BAGEL (14B) & 0.82 & 55.3 \\
+        Masked discrete diffusion for everything & LLaDA2.0-Uni (16B) & 0.89 & 50.1 \\
+        Multimodal LLM with a diffusion head & InternVL-U (4B) & 0.85 & 54.7 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.13em
+        \item \textbf{No design has won.} Four very different mechanisms land within a few points of each other. Sizes and settings differ, so read the numbers as indicative.
+        \item \textbf{Do the two tasks help each other?} A 2026 analysis says yes at the level of representations, and no if both are forced through identical computation. Share the knowledge. Decouple the pathway.
+    \end{itemize}
+    \src{Scores as reported in: ByteDance Seed, ``BAGEL,'' \href{https://arxiv.org/abs/2505.14683}{arXiv:2505.14683}. \href{https://arxiv.org/abs/2603.09877}{arXiv:2603.09877} (InternVL-U). \href{https://arxiv.org/abs/2604.20796}{arXiv:2604.20796} (LLaDA2.0-Uni). \href{https://arxiv.org/abs/2601.02204}{arXiv:2601.02204} (NextFlow, for Emu3.5). \href{https://arxiv.org/abs/2609.01607}{arXiv:2609.01607}.}
+\end{frame}
+
+\begin{frame}{Multimodal: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item The flagship of 2026 is \textbf{one natively multimodal model}, built on the same hybrid and MoE backbones as text models.
+        \item \textbf{Bring vision in early.} Adding it early in training beats adding it late, and an encoder-free model matches an encoder-based one at equal compute.
+        \item \textbf{Specialise capacity, share attention.} Modality-specific experts with global mixing.
+        \item \textbf{Visual tokens are a budget} to be compressed and chosen, like context length.
+        \item \textbf{Unified generation is unsettled.} Autoregression, flow matching and discrete diffusion all remain in play.
+    \end{itemize}
+    \vspace{0.3em}
+    \caveat{Closed labs disclose almost no architectural detail. What we can teach rigorously comes from open-weight reports.}
+\end{frame}
+% ---- sections/next-gen-architectures/summary ----
+\section{Summary}
+
+\begin{frame}{Next-Generation Architectures in One Table}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.2cm}}
+        \toprule
+        \textbf{Pressure} & \textbf{The 2026 answer} & \textbf{Still open} \\
+        \midrule
+        KV cache grows with context & hybrids: recurrent mixers plus a few attention layers & recall and state tracking in a fixed state \\
+        Every token pays for every weight & MoE with 3 to 5\% of weights active & routing score, shared experts, serving at small batch \\
+        Attention is quadratic & FlashAttention-3 and 4, windows, compressed sparse attention & the cost of the selector itself \\
+        Context beyond training length & YaRN, NoPE layers, explicit sinks, staged training & uniform quality across 1M tokens \\
+        Finite compute and data & over-train small models, repeat data up to about 4 epochs, shift compute to post-training & laws for post-training and for verifiers \\
+        Inputs beyond text & one natively multimodal model, vision added early in training & unified generation, encoder-free inputs \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.13em}
+    \takeaway{The common thread: \textbf{do the expensive, exact operation rarely, and the cheap, approximate one everywhere else.}}
+\end{frame}
+
+\begin{frame}{Research Questions to Take with You}
+    \begin{itemize}\itemsep0.65em
+        \item Hybrids and sparse attention both claim the long-context frontier. Under matched training and serving budgets, \textbf{which wins on multi-hop reasoning}, and why?
+        \item Can a recurrent state be made to \textbf{grow on demand}, so capacity follows the input instead of being fixed in advance?
+        \item What is the right \textbf{benchmark} for a million-token context, now that needle tests are saturated and vendor tables disagree?
+        \item Sparse models lose on reading comprehension at matched loss. \textbf{What does loss fail to measure?}
+        \item Is there a scaling law that jointly allocates compute between \textbf{pre-training, reinforcement learning and inference}?
+    \end{itemize}
+\end{frame}
+\end{document}

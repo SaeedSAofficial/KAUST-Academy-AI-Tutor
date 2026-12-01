@@ -1,0 +1,971 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/11_Agentic_AI.pdf
+% Flattened from LaTeX/Natural_Language_Processing/11_Agentic_AI.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Agentic AI]{Agentic AI}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/agentic-ai/toc ----
+\begin{frame}[plain]
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\paperwidth,height=0.74\paperheight,keepaspectratio]{images/agentic-ai/multimodal_agent_system_overview.png}
+    \caption*{\scriptsize Redrawn after Nath et al., ``Generative AI and multi-modal agents in AWS: The key
+    to unlocking new value in financial markets'', AWS Machine Learning Blog, 2023 (``Architecture Pattern:
+    Multi-modal Agent'').}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Table of Contents}
+  \begin{enumerate}
+    \item Motivation
+    \item Learning Outcomes
+    \item Agentic AI: Definitions, Reactive vs.\ Proactive Agents
+    \item Agent Loop, Tool Use, and Agentic RAG
+    \item Open-Source Agentic Frameworks
+      \begin{enumerate}
+        \item A Taxonomy of Agent Frameworks
+        \item Auto-GPT and BabyAGI
+        \item Other Notable Frameworks
+      \end{enumerate}
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Table of Contents (contd.)}
+  \begin{enumerate}
+    \setcounter{enumi}{5}
+    \item Code Generation
+      \begin{enumerate}
+        \item Benchmarks and Metrics
+        \item Methods: Context, Infilling, Retrieval, Execution Feedback
+        \item Representative Code LMs
+      \end{enumerate}
+    \item Continual Learning in Agents
+    \item Safety, Ethics, and Control
+    \item Future Directions
+  \end{enumerate}
+\end{frame}
+% ---- sections/agentic-ai/motivation ----
+\begin{frame}{Motivation}
+  \begin{itemize}
+    \item A language model answers; an \textbf{agent} acts: it pursues goals over multiple steps, using
+      tools, memory, and feedback from its environment.
+    \item Modern AI agents must perceive, reason, plan, and act in complex environments --- often across
+      multiple modalities, building on the vision-language models of the previous lecture.
+    \item \textbf{Agentic AI} aims to build goal-directed, autonomous, and continuously learning systems on
+      top of LLMs.
+    \item The agent's most general interface to the world is \textbf{executable code} --- so this lecture
+      also covers how models write code, and how that ability is measured.
+    \item The first agent frameworks (Auto-GPT, BabyAGI) opened new research frontiers in decision-making,
+      robotics, and assistive AI --- and new failure modes, which is why safety and control are part of the
+      core material.
+  \end{itemize}
+\end{frame}
+% ---- sections/agentic-ai/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  \begin{itemize}
+    \item Understand the principles of agentic AI and agentic loops.
+    \item Describe how an LLM acts through function calling, and what MCP standardises.
+    \item Differentiate between reactive and proactive agent behavior.
+    \item Explain how code generation is evaluated (HumanEval, pass@k, SWE-bench, match-based metrics) and
+      the methods behind modern code LMs (context engineering, infilling, retrieval, execution feedback).
+    \item Describe continual learning challenges in agentic systems.
+    \item Critically evaluate frameworks like Auto-GPT and BabyAGI.
+    \item Reflect on safety, control, and ethical issues in agentic AI.
+  \end{itemize}
+\end{frame}
+% ---- sections/agentic-ai/agentic-ai ----
+\begin{frame}[plain, c]
+    \centering
+    \vspace{5em}
+    \Huge
+    Agentic AI
+\end{frame}
+
+
+\begin{frame}[plain]
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.95\paperwidth, height=0.82\paperheight, keepaspectratio]{images/agentic-ai/agentic_ai_agent_components_diagram.png}
+    \caption*{\scriptsize Source: Cadence, ``What is Agentic AI?'',
+    \url{https://www.cadence.com/en_US/home/explore/agentic-ai.html}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{What is Agentic AI?}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] AI systems that \textbf{perceive, reason, plan,} and \textbf{act} to fulfill goals.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Agent loop:} Observe $\rightarrow$ Plan $\rightarrow$ Act $\rightarrow$ Reflect $\rightarrow$ Learn
+    \item[\textcolor{red}{$\triangleright$}] Inspired by cognitive science, robotics, and autonomous agents.
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Core Components:}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] Memory
+    \item[\textcolor{red}{$\triangleright$}] Planning
+    \item[\textcolor{red}{$\triangleright$}] Tool-use (plugins, APIs)
+    \item[\textcolor{red}{$\triangleright$}] Feedback-driven behavior
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What is Agentic AI?}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/agentic-ai/agentic_agent_loop_memory_tools_goals.png}
+    \caption*{\scriptsize Source: Kipkemboi, Moura, Singh \& Tsakpinis, ``Build agentic systems with CrewAI
+    and Amazon Bedrock'', AWS Machine Learning Blog, 2025.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Reactive vs. Proactive Agents}
+  \begin{table}[h!]
+    \centering
+    \begin{tabular}{l l l}
+      \textbf{Feature} & \textbf{Reactive} & \textbf{Proactive} \\
+      \hline
+      Response & Immediate & Goal-oriented \\
+      Planning & None & Yes \\
+      Learning & Event-triggered & Self-initiated \\
+      Example & Chatbots & Auto-GPT, Personal Assistants \\
+    \end{tabular}
+  \end{table}
+  \vspace{1em}
+  \textbf{Proactive agents} generate goals, schedule actions, and evaluate results even without user prompts.
+\end{frame}
+
+\begin{frame}{Reactive vs. Deliberative Agents}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.8\textheight, keepaspectratio]{images/agentic-ai/agentic_reactive_vs_deliberative_agents.png}
+    \caption*{\scriptsize A reactive agent maps percepts to actions through fixed rules. A deliberative
+    agent keeps internal state, predicts how the environment will evolve, and selects actions against a goal.
+    Source: GeeksforGeeks, ``Reactive vs Deliberative AI Agents''.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Agent Loop in Detail}
+  \textbf{\textcolor{red}{\large $\triangleright$ Perceive:}}~Multimodal input (text, vision, memory) \\
+  \textbf{\textcolor{red}{\large $\triangleright$ Interpret:}}~NLP/vision models \\
+  \textbf{\textcolor{red}{\large $\triangleright$ Plan:}}~Task decomposition (e.g., LangChain chains) \\
+  \textbf{\textcolor{red}{\large $\triangleright$ Act:}}~API/tool calling \\
+  \textbf{\textcolor{red}{\large $\triangleright$ Reflect \& Learn:}}~Refine memory or adjust goals
+  \vspace{1em}
+  
+  \textbf{Applications:}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] Personal AI assistants
+    \item[\textcolor{red}{$\triangleright$}] Research co-pilots
+    \item[\textcolor{red}{$\triangleright$}] Automated workflows
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Tool Use and Function Calling}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Function calling} is how an LLM acts: each tool is described to the model as a function with a name, a description, and a JSON schema for its parameters.
+    \item[\textcolor{red}{$\triangleright$}] The model does not execute anything. It emits a structured call (function name + arguments); the runtime executes it and feeds the result back as a new message.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The loop:} model receives the task $\rightarrow$ emits a call $\rightarrow$ runtime returns the result $\rightarrow$ model reasons over it $\rightarrow$ another call or a final answer. This is the ReAct pattern covered earlier, with the action step now carried by the API instead of by parsed text.
+    \item[\textcolor{red}{$\triangleright$}] Modern APIs support \textbf{parallel calls} (several independent tools in one step) and \textbf{structured outputs} (forcing the reply itself into a schema).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Function Calling: Example}
+  \textbf{Tool definition given to the model:}
+  \begin{lstlisting}[language=Python, showstringspaces=false]
+{"name": "get_weather",
+ "description": "Current weather for a city",
+ "parameters": {"type": "object",
+   "properties": {"city": {"type": "string"}},
+   "required": ["city"]}}
+  \end{lstlisting}
+  \textbf{User:} ``Do I need an umbrella in Jeddah today?''
+  \begin{lstlisting}[language=Python, showstringspaces=false]
+Model  -> call: get_weather(city="Jeddah")
+Runtime-> result: {"condition": "rain", "temp_c": 24}
+Model  -> "Yes, take one: it is raining in Jeddah (24 C)."
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}{Standardising the Tool Interface: MCP}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The problem.} Function calling describes tools
+      \emph{to one model, in one vendor's format}. Every new model or agent framework means rewriting
+      the same integrations, so $M$ agents times $N$ tools costs $M \times N$ adapters.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Model Context Protocol (MCP)}, released by
+      Anthropic in November 2024, is an open protocol for that connection, modelled on the Language
+      Server Protocol used by code editors. It reduces the cost to $M + N$.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Three roles:} a \textbf{host} is the application
+      the user talks to; a \textbf{client} lives inside the host and holds one connection; a
+      \textbf{server} wraps a data source or service and advertises what it offers.
+    \item[\textcolor{red}{$\triangleright$}] A server exposes three kinds of thing: \textbf{tools}
+      (actions the model can invoke), \textbf{resources} (data it can read), and \textbf{prompts}
+      (templates the user can select). Messages travel as JSON-RPC.
+    \item[\textcolor{red}{$\triangleright$}] The payoff is that a filesystem, database, or issue-tracker
+      server written once works with any MCP-capable agent, whoever built it.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Specification: \url{https://modelcontextprotocol.io/specification/latest}}
+\end{frame}
+
+\begin{frame}{Agentic RAG}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Fixed RAG pipeline:} retrieve once for the raw query, then generate. Fails when the query is vague, multi-part, or needs information the first retrieval missed.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Agentic RAG} makes retrieval a tool the model controls:
+    \begin{itemize}
+      \item \textbf{Decide when:} answer directly from parametric knowledge, or retrieve.
+      \item \textbf{Rewrite the query:} decompose multi-part questions into targeted searches.
+      \item \textbf{Iterate:} retrieve, read, notice what is missing, retrieve again.
+      \item \textbf{Judge the evidence:} discard irrelevant passages before answering.
+    \end{itemize}
+    \item[\textcolor{red}{$\triangleright$}] Costs more latency and tokens per query; pays off on multi-hop questions and heterogeneous document collections.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Agentic RAG Workflow}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/agentic-ai/agentic_rag_reasoning_flow.png}
+    \caption*{\scriptsize Source: Newhauser, Yadav, Monigatti \& \c{C}elik, ``What Are Agentic Workflows?
+    Patterns, Memory, Use Cases, and Examples'', Weaviate blog, 2025.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{A Taxonomy of Agent Frameworks}
+  Surveying (multimodal) LLM agents, Xie et al.\ sort every framework along two axes --- \textbf{who plans}
+  and \textbf{what is remembered}:
+  \vspace{0.4em}
+  \begin{center}
+  {\footnotesize
+  \begin{tabular}{lll}
+    \toprule
+    & Planner & Long-term memory \\
+    \midrule
+    Type I & closed-source LLM, steered by prompts & none \\
+    Type II & open LLM, fine-tuned on action data & none \\
+    Type III & either & \textbf{indirect}: retrieved from an external store \\
+    Type IV & either & \textbf{native}: built into the planner itself \\
+    \bottomrule
+  \end{tabular}}
+  \end{center}
+  \vspace{0.4em}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\triangleright$}] Indirect memory is the Agentic RAG pattern from the previous
+      section: experience lands in a vector store and returns through retrieval --- Auto-GPT and BabyAGI
+      (next) both live here.
+    \item[\textcolor{red}{$\triangleright$}] Multi-agent frameworks add a third axis: specialised agents
+      dividing the work, with or without a \emph{shared} long-term memory.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Xie et al., ``Large Multimodal Agents: A Survey,''
+  \href{https://arxiv.org/abs/2402.15116}{arXiv:2402.15116}.}
+\end{frame}
+
+\begin{frame}{}
+  \LARGE Open-Source Agentic Frameworks
+\end{frame}
+
+\begin{frame}{Auto-GPT}
+    \begin{itemize}
+        \item[\textcolor{red}{$\triangleright$}] \textbf{Open-source project} (Toran Bruce Richards, March 2023) that chained GPT-4 calls into a self-directed agent.
+        \item[\textcolor{red}{$\triangleright$}] Used \textbf{long-term memory} in a vector store, a file workspace, and self-generated tasks.
+        \item[\textcolor{red}{$\triangleright$}] \textbf{Requirements:}
+        \begin{itemize}
+            \item Task input
+            \item Internet / API access
+            \item Feedback loop
+        \end{itemize}
+        \item[\textcolor{red}{$\triangleright$}] \textbf{Status:} the original agent now ships as
+          \texttt{classic/} and is unsupported; the project has become a visual builder, the AutoGPT Platform.
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{GitHub:} \url{https://github.com/Significant-Gravitas/AutoGPT}
+\end{frame}
+
+\begin{frame}{BabyAGI}
+    \begin{itemize}
+        \item[\textcolor{red}{$\triangleright$}] \textbf{Lightweight Python agent loop} (Yohei Nakajima, March 2023), around 140 lines
+        \item[\textcolor{red}{$\triangleright$}] Generates tasks from a high-level objective
+        \item[\textcolor{red}{$\triangleright$}] Runs tasks, stores results in a vector store, and generates new tasks iteratively
+        \item[\textcolor{red}{$\triangleright$}] Emphasizes simplicity and minimalism
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Original code:} \url{https://github.com/yoheinakajima/babyagi_archive}\\
+    {\scriptsize The \texttt{babyagi} repository itself now hosts a different, self-building agent framework.}
+\end{frame}
+
+
+\begin{frame}{BabyAGI: The Task-Driven Loop}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.86\textwidth, height=0.78\textheight, keepaspectratio]{images/agentic-ai/agentic_babyagi_task_driven_loop.png}
+    \caption*{\scriptsize Three LLM calls with one shared task queue and one memory store. Architecture after
+    Y.~Nakajima, ``Task-Driven Autonomous Agent'' (2023); this rendition is labelled ``Workflow of AutoGPT''
+    by its publisher, but the three named agents are BabyAGI's.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{BabyAGI: How BabyAGI Works}
+  \centering
+  \includegraphics[width=0.98\textwidth, height=0.8\textheight, keepaspectratio]{images/agentic-ai/agentic_babyagi_workflow_stages.png}
+\end{frame}
+
+\begin{frame}{What the First Wave Taught Us}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The measured results were poor.} GAIA asks 466
+      questions that are conceptually simple for a person but need tool use to answer. Human respondents
+      score 92\%; GPT-4 with plugins scores 15\%. Auto-GPT on a GPT-4 backend manages 14.4\% on the
+      easiest tier and 0.4\% on the middle tier, behind plain GPT-4 with hand-picked plugins.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Where the loops broke:} no reliable stopping
+      criterion, so agents revisited the same subtask; errors compounded because nothing checked a step
+      before the next built on it; and cost grew with every retry.
+    \item[\textcolor{red}{$\triangleright$}] AgentBench, across eight interactive environments, traces
+      the gap to long-term reasoning, decision-making, and instruction-following rather than to the
+      scaffolding around the model.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{What survived:} the loop and its parts, a task queue,
+      a memory store, tools behind a schema. What did not is the assumption that full autonomy from a
+      one-line objective is the right target. Current systems narrow the task, verify each step, and keep
+      a person in the loop for consequential actions.
+  \end{itemize}
+  {\scriptsize Sources: Mialon et al., ``GAIA'', \href{https://arxiv.org/abs/2311.12983}{arXiv:2311.12983},
+  Table~4; Liu et al., ``AgentBench'', ICLR 2024, \href{https://arxiv.org/abs/2308.03688}{arXiv:2308.03688}.}
+\end{frame}
+
+\begin{frame}{Other Notable Frameworks}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{LangChain:} Framework for chaining LLMs with tools,
+      APIs, and memory; since version 1.0 (2025) its headline abstraction is agent construction on the
+      LangGraph runtime.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{CrewAI:} Python framework and hosted platform for
+      orchestrating role-playing agents that collaborate on a task.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{SuperAGI:} Dev-first open-source autonomous-agent
+      framework with toolkits, agent memory, and telemetry. Largely dormant: last release January 2024.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{OpenHands} (renamed from OpenDevin in August 2024):
+      open platform for software-development agents, giving the agent a sandboxed shell, editor, and
+      browser behind an event-stream architecture.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{LangChain}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/agentic-ai/agentic_langchain_ecosystem.png}
+    \caption*{\scriptsize Source: C.~Greyling, ``The Growing LangChain Ecosystem''.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{CrewAI}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/agentic-ai/agentic_crewai_process_diagram.png}
+    \caption*{\scriptsize A crew is a set of role-playing agents; a process defines how they hand work
+    between each other. Source: CrewAI documentation, \url{https://docs.crewai.com}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{SuperAGI}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/agentic-ai/agentic_superagi_architecture.png}
+    \caption*{\scriptsize Source: SuperAGI project, \url{https://github.com/TransformerOptimus/SuperAGI}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{SuperAGI}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth, height=0.72\textheight, keepaspectratio]{images/agentic-ai/agentic_superagi_core_features.png}
+    \caption*{\scriptsize Source: Servifyspheresolutions, ``AutoGPT vs.\ BabyAGI vs.\ SuperAGI: Which AI
+    Agent is Smarter for Autonomous Tasks?'', Generative AI (Medium), 2025.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{OpenHands}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.8\textheight, keepaspectratio]{images/agentic-ai/agentic_opendevin_event_stream.png}
+    \caption*{\scriptsize Every action and observation is appended to one event stream, which doubles as the
+    agent's history and its memory. Source: Wang et al., ``OpenHands: An Open Platform for AI Software
+    Developers as Generalist Agents'', ICLR 2025, \href{https://arxiv.org/abs/2407.16741}{arXiv:2407.16741}.}
+  \end{figure}
+\end{frame}
+% ---- sections/agentic-ai/code-generation ----
+\section{Code Generation}
+\begin{frame}{}
+  \LARGE Code Generation
+\end{frame}
+
+\begin{frame}{Code as the Agent's Interface}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Generating executable code is how a model acts on the
+      world at full generality.} Function calling (covered earlier) offers a fixed menu of tools; written
+      code composes anything the runtime can do.
+    \item[\textcolor{red}{$\triangleright$}] The software-development agents seen earlier (OpenHands and its
+      sandboxed shell) are built entirely on this ability.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Inputs and outputs:} natural language $\rightarrow$ code,
+      surrounding code context $\rightarrow$ completion, even a screenshot of a page $\rightarrow$ the HTML
+      behind it. The output is always text --- but text a machine will run.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The economics are real:} in GitHub's controlled
+      experiment, developers using Copilot finished the same implementation task 55.8\% faster than the
+      control group.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Peng et al., ``The Impact of AI on Developer Productivity: Evidence from GitHub Copilot,''
+  \href{https://arxiv.org/abs/2302.06590}{arXiv:2302.06590}.}
+\end{frame}
+
+\begin{frame}{Code Is Not Natural Language}
+  Four properties separate code from prose, and each one shapes the methods that follow:
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Strict grammar:} one wrong token is a syntax error, not
+      a stylistic wobble --- so sampling temperature is kept low, and decoding favours exactness over
+      diversity.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Known semantic flow:} code parses into syntax trees and
+      dataflow graphs --- so metrics can compare structure, not just words.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Executable:} there is a ground truth a test suite can
+      check --- so evaluation and feedback loops can \emph{run} the output instead of eyeballing it.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Written incrementally:} real programming edits the
+      middle of existing files --- so left-to-right completion alone is not enough.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{HumanEval and pass@\emph{k}}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\triangleright$}] \textbf{HumanEval} (introduced with Codex): 164 hand-written
+      Python problems --- signature, docstring, examples --- each judged by hidden unit tests. Hand-written
+      precisely so the problems could not already sit in the training data.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The metric asks the right question:} not ``does the
+      code look right'' but ``if we sample $k$ programs, does at least one pass the tests?''
+  \end{itemize}
+  \[
+    \text{pass@}k \;=\; \mathop{\mathbb{E}}_{\text{problems}}\!\left[\, 1 - \binom{n-c}{k}\Big/\binom{n}{k} \,\right]
+  \]
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\triangleright$}] Estimating from exactly $k$ samples has high variance, so
+      generate $n > k$ samples, count the $c$ correct ones, and compute the expectation in closed form ---
+      the unbiased estimator above.
+    \item[\textcolor{red}{$\triangleright$}] The same pass@$k$ later became the exploration diagnostic for
+      reasoning models (see the RL post-training lecture).
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Chen et al., ``Evaluating Large Language Models Trained on Code,''
+  \href{https://arxiv.org/abs/2107.03374}{arXiv:2107.03374}.}
+\end{frame}
+
+\begin{frame}{Benchmarks Grew with the Ambition}
+  \centering
+  {\footnotesize
+  \begin{tabular}{llll}
+    \toprule
+    Benchmark & Year & Task & Judged by \\
+    \midrule
+    CoNaLa & 2018 & StackOverflow question $\rightarrow$ snippet & text match \\
+    HumanEval & 2021 & docstring $\rightarrow$ function & unit tests \\
+    ODEX & 2022 & open-domain libraries & execution \\
+    ARCADE & 2022 & next notebook cell, in context & execution \\
+    SWE-bench & 2023 & GitHub issue $\rightarrow$ repository patch & repo's own tests \\
+    Design2Code & 2024 & webpage screenshot $\rightarrow$ HTML/CSS & visual similarity \\
+    \bottomrule
+  \end{tabular}}\\[0.7em]
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\triangleright$}] The trajectory: isolated snippet $\rightarrow$ real libraries
+      $\rightarrow$ incremental context $\rightarrow$ whole repository $\rightarrow$ multimodal input.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{SWE-bench} is the one agent evaluations now lean on:
+      resolving a real issue takes navigation, long context, and precise edits --- the full loop, not one
+      completion.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Yin et al. \href{https://arxiv.org/abs/1805.08949}{arXiv:1805.08949}; Wang et al.
+  \href{https://arxiv.org/abs/2212.10481}{arXiv:2212.10481}; Yin et al.
+  \href{https://arxiv.org/abs/2212.09248}{arXiv:2212.09248}; Jimenez et al.
+  \href{https://arxiv.org/abs/2310.06770}{arXiv:2310.06770}; Si et al.
+  \href{https://arxiv.org/abs/2403.03163}{arXiv:2403.03163}.}
+\end{frame}
+
+\begin{frame}{The Leakage Problem}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\triangleright$}] Code benchmarks live on GitHub; models train on GitHub. Sooner
+      or later the test set is in the training set.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The symptom:} ARCADE found models noticeably weaker on
+      newly written notebooks than on notebooks mined from the web; several code LMs post strong HumanEval
+      numbers yet stumble on problems published after their training cutoff.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The fix is a moving target:} LiveCodeBench harvests
+      fresh contest problems continuously and tags each with its release date, so a model is only scored on
+      problems newer than its training data.
+    \item[\textcolor{red}{$\triangleright$}] Same discipline as the train/test hygiene taught in the
+      preprocessing lectures --- applied to the whole internet.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Jain et al., ``LiveCodeBench: Holistic and Contamination Free Evaluation of Large Language
+  Models for Code,'' \href{https://arxiv.org/abs/2403.07974}{arXiv:2403.07974}.}
+\end{frame}
+
+\begin{frame}{Metrics When You Cannot Execute}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\triangleright$}] Execution-based scoring needs unit tests and a safe sandbox ---
+      rarely available inside large codebases --- and it is blind to style and maintainability.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{BLEU} (from the sequence-to-sequence lecture) treats
+      code as text: $n$-gram overlap with a reference solution.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{CodeBLEU} adds what code uniquely offers: a syntax-tree
+      match and a dataflow match on top of the $n$-grams, so renaming a variable consistently is no longer
+      punished like a wrong word.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{CodeBERTScore} drops string matching entirely and
+      compares embeddings from a code-pretrained encoder --- the best correlation with both human judgement
+      and execution accuracy among the match-based metrics.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Ren et al., ``CodeBLEU,'' \href{https://arxiv.org/abs/2009.10297}{arXiv:2009.10297}; Zhou et
+  al., ``CodeBERTScore,'' \href{https://arxiv.org/abs/2302.05527}{arXiv:2302.05527}.}
+\end{frame}
+
+\begin{frame}{Method: Completion with Engineered Context}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\triangleright$}] The base method is nothing exotic: feed the preceding code to a
+      language model and let it continue. Every serious LLM is now trained on code.
+    \item[\textcolor{red}{$\triangleright$}] What separates a demo from a product is \textbf{what goes into
+      the prompt}. Reverse-engineering GitHub Copilot showed a careful assembly line:
+    \begin{itemize}
+      \item language and relative path of the current file, as metadata;
+      \item the text before and after the cursor;
+      \item similar snippets pulled from the \textbf{20 most recently viewed files} in the same language;
+      \item imported files, when they fit.
+    \end{itemize}
+    \item[\textcolor{red}{$\triangleright$}] In other words: production code completion is prompt
+      engineering at industrial scale --- the same discipline as the prompting lecture, applied per keystroke.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize P.~Thakkar, ``Copilot Internals,'' 2023,
+  \url{https://thakkarparth007.github.io/copilot-explorer/posts/copilot-internals}.}
+\end{frame}
+
+\begin{frame}{Method: Infilling}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\triangleright$}] Autoregressive completion only appends --- but programmers
+      mostly edit the \emph{middle} of files: the cursor sits between a prefix and a suffix.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Fill-in-the-middle training:} cut a document into
+      (prefix, middle, suffix), move the middle to the end, and train the model to produce it from the
+      surrounding pieces --- causal training that yields bidirectional conditioning at inference.
+    \item[\textcolor{red}{$\triangleright$}] Introduced for code by InCoder; now a standard ingredient ---
+      StarCoder~2 and Code Llama both train with infilling objectives so the same checkpoint can complete
+      and repair.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Fried et al., ``InCoder: A Generative Model for Code Infilling and Synthesis,''
+  \href{https://arxiv.org/abs/2204.05999}{arXiv:2204.05999}.}
+\end{frame}
+
+\begin{frame}{Method: Retrieval and Execution Feedback}
+  \begin{itemize}\itemsep0.25em
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Retrieval-augmented generation, for code:} retrieve
+      similar snippets, or better, the \emph{documentation} of the library being used --- DocPrompting shows
+      retrieved docs let a model call libraries it never saw in training. Same RAG machinery as the
+      prompting lecture, different corpus.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Execution feedback:} code can be run, so run it ---
+      sample many candidates, execute them, and keep the ones that agree or pass the visible tests
+      (AlphaCode's filter, MBR-EXEC's agreement vote).
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Repair from error messages:} feed the traceback back
+      in and let the model fix its own output; InterCode formalizes this as an interactive environment
+      where execution output is the observation.
+    \item[\textcolor{red}{$\triangleright$}] Observe $\rightarrow$ act $\rightarrow$ read the result
+      $\rightarrow$ act again: \textbf{the agent loop from earlier}, specialised to code.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Zhou et al., ``DocPrompting,'' \href{https://arxiv.org/abs/2207.05987}{arXiv:2207.05987};
+  Shi et al., \href{https://arxiv.org/abs/2204.11454}{arXiv:2204.11454}; Yang et al., ``InterCode,''
+  \href{https://arxiv.org/abs/2306.14898}{arXiv:2306.14898}.}
+\end{frame}
+
+\begin{frame}{The Code LM Lineage}
+  \centering
+  {\scriptsize
+  \begin{tabular}{lll}
+    \toprule
+    Model & Recipe & What it added \\
+    \midrule
+    Codex (2021) & GPT-3 continued on GitHub & powered the original Copilot; HumanEval \\
+    Code Llama (2023) & Llama 2 continued on code & long-context RoPE; infilling; synthetic instructions \\
+    StarCoder 2 (2024) & from scratch on The Stack v2 & license-aware data; issues, notebooks, IRs \\
+    DeepSeek Coder (2024) & from scratch, 87\% source code & repo-level, dependency-ordered training files \\
+    \bottomrule
+  \end{tabular}}\\[0.7em]
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\triangleright$}] Architecturally they are all Llama-style decoders; the
+      differences that matter are in the \textbf{data}: what code, how deduplicated, how ordered, and
+      whether licenses and opt-outs are honoured (The Stack v2's defining feature).
+    \item[\textcolor{red}{$\triangleright$}] Metadata tricks pay off: StarCoder prepends repository and file
+      names half the time, so at inference the same tags can steer the model.
+    \item[\textcolor{red}{$\triangleright$}] Since then the specialist/generalist line has blurred: every
+      frontier model trains heavily on code (recall LLaMA 3's HumanEval scores in the Recent Advancements
+      lecture).
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Chen et al. \href{https://arxiv.org/abs/2107.03374}{arXiv:2107.03374}; Rozi\`ere et al.
+  \href{https://arxiv.org/abs/2308.12950}{arXiv:2308.12950}; Lozhkov et al.
+  \href{https://arxiv.org/abs/2402.19173}{arXiv:2402.19173}; Guo et al.
+  \href{https://arxiv.org/abs/2401.14196}{arXiv:2401.14196}.}
+\end{frame}
+
+\begin{frame}{Code Generation Meets the Agent Loop}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The benchmark moved to the agent:} SWE-bench hands the
+      model a live repository and a real issue; solving it takes the whole loop --- explore, edit, run the
+      tests, read the failures, edit again.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The harness exists:} OpenHands (covered earlier) is
+      exactly this loop productised --- a sandboxed shell, editor, and browser behind an event stream.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{The reward is verifiable:} a passing test suite is a
+      rule-based reward no human labeller has to provide --- which is why code sits beside math at the heart
+      of RL post-training (see the GRPO lecture).
+    \item[\textcolor{red}{$\triangleright$}] Code is the domain where feedback is cheapest, fastest, and
+      most trustworthy. That is why agents learned to program before they learned to do almost anything
+      else.
+  \end{itemize}
+\end{frame}
+% ---- sections/agentic-ai/continual-learning-in-agents ----
+\section{Continual Learning in Agents}
+\begin{frame}{}
+  \LARGE Continual Learning in Agents
+\end{frame}
+
+\begin{frame}{Continual Learning in Agents}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth,height=0.76\textheight,keepaspectratio]{images/agentic-ai/agentic_continual_learning_cycle.png}
+    \caption*{\scriptsize Source: N.~Van Otten, ``Continual Learning Made Simple, How To Get Started \& Top 4
+    Models'', Spot Intelligence, 2023.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Why Continual Learning?}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Agentic AI should evolve with time:}
+    \begin{itemize}
+      \item[\textcolor{red}{$\bullet$}] Learn from feedback
+      \item[\textcolor{red}{$\bullet$}] Adapt to new tasks
+      \item[\textcolor{red}{$\bullet$}] Retain useful knowledge
+    \end{itemize}
+
+    \vspace{1em}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Real-world scenarios:}
+    \begin{itemize}
+      \item[\textcolor{red}{$\bullet$}] \textbf{Personalization:} the same assistant serving one user for a year.
+      \item[\textcolor{red}{$\bullet$}] \textbf{Environment drift:} tools, APIs, and documents change under the agent.
+      \item[\textcolor{red}{$\bullet$}] \textbf{Avoiding forgetting:} new skills must not erase old ones.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Challenges in Continual Learning}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Catastrophic forgetting:} Agents may lose previously acquired knowledge when learning new tasks.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Stability-plasticity dilemma:} Balancing the ability to learn new information (plasticity) with retaining old knowledge (stability).
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Modality drift:} Changes in the types or distributions of input modalities over time.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Scaling memory:} Managing both semantic (general knowledge) and episodic (specific experiences) memory as agents interact with the world.
+  \end{itemize}
+
+  \textbf{Solutions:}
+  \begin{itemize}
+      \item \textbf{Experience replay:} interleave a buffer of past examples with the new ones, so old
+        tasks keep contributing gradient.
+      \item \textbf{Progressive networks:} freeze the trained columns and add a fresh one per task, with
+        lateral connections, so nothing is overwritten.
+      \item \textbf{Elastic weight consolidation (EWC):} penalise moving the weights that mattered most
+        for earlier tasks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Catastrophic forgetting}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth,height=0.76\textheight,keepaspectratio]{images/agentic-ai/agentic_catastrophic_forgetting.png}
+    \caption*{\scriptsize Source: Kolouri, Ketz, Zou, Krichmar \& Pilly, ``Attention-Based Selective
+    Plasticity'', \href{https://arxiv.org/abs/1903.06070}{arXiv:1903.06070}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Catastrophic forgetting}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth,height=0.76\textheight,keepaspectratio]{images/agentic-ai/agentic_continual_learning_captioning.png}
+    \caption*{\scriptsize After fine-tuning on task B, the same cat photograph is captioned ``a person is
+    standing in an orange room''. Source: Nguyen et al., ``ContCap: A scalable framework for continual image
+    captioning'', \href{https://arxiv.org/abs/1909.08745}{arXiv:1909.08745}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Stability-plasticity dilemma}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth,height=0.76\textheight,keepaspectratio]{images/agentic-ai/agentic_stability_plasticity_dilemma.png}
+    \caption*{\scriptsize Gradients that point the same way across tasks give transfer; gradients that
+    oppose give interference. Source: Riemer et al., ``Learning to Learn without Forgetting by Maximizing
+    Transfer and Minimizing Interference'', ICLR 2019,
+    \href{https://arxiv.org/abs/1810.11910}{arXiv:1810.11910}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Scaling memory}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.72\textheight,keepaspectratio]{images/agentic-ai/agentic_rag_memory_architecture.png}
+    \caption*{\scriptsize Source: P.~Iusztin, ``Memory: The Secret Sauce of AI Agents'', Decoding AI, 2025.}
+  \end{figure}
+\end{frame}
+% ---- sections/agentic-ai/safety-ethics-control ----
+\begin{frame}{}
+  \LARGE Safety, Ethics, and Control
+\end{frame}
+
+\begin{frame}{Safety in Agentic Systems}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Risks:}
+    \begin{itemize}
+      \item Autonomous actions without human oversight
+      \item Errors in tool or API use
+      \item Prompt injection or goal hijacking
+      \item Recursive self-improvement without constraints
+    \end{itemize}
+    \vspace{1em}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Mitigations:}
+    \begin{itemize}
+      \item Approval-based execution: a person confirms a consequential action before the runtime executes it
+      \item Guardrails: separate classifiers that screen the agent's inputs and outputs for injection
+        attempts and policy violations
+      \item Explainability (XAI) for agent decisions
+    \end{itemize}
+    \vspace{0.4em}
+    \item[] {\small Each of these, and the threat model behind it, is treated in full later in the course.}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Governance Concerns Reported by Technology Leaders}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.72\textheight,keepaspectratio]{images/agentic-ai/agentic_ai_governance_concerns.png}
+    \caption*{\scriptsize Source: I.~Katusic, ``Top 7 Concerns of Technology Leaders That Implemented Agentic
+    AI'', CTO Academy, 2025.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Multi-Agent Architectures}
+  \begin{center}
+    \includegraphics[width=0.85\textwidth,height=0.7\textheight,keepaspectratio]{images/agentic-ai/agentic_multiagent_coordination_architecture.png}
+  \end{center}
+  {\small
+  An example multi-agent architecture built from specialised agents. Specialisation is one agentic
+  pattern among several, and which pattern fits depends on the use case.\par}
+  \vspace{0.3em}
+  {\scriptsize
+  Source: OWASP GenAI Security Project, ``Agentic AI -- Threats and Mitigations'', Agentic Security
+  Initiative, v1.1 (December 2025), p.~10.\par}
+\end{frame}
+
+
+\begin{frame}{Ethics and Control}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth,height=0.72\textheight,keepaspectratio]{images/agentic-ai/agentic_ai_ethics_framework_guide.png}
+    \caption*{\scriptsize Source: P.~Parsani, ``How to Create an AI Ethics Framework for your Company?'',
+    Cut the SaaS, 2024.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Ethics and Control}
+  \begin{itemize}
+    \item \textcolor{red}{Alignment:} Are agents acting in users' interests?
+    \item \textcolor{red}{Accountability:} Who is responsible for AI actions?
+    \item \textcolor{red}{Control:} Can humans override or audit decisions?
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Key Areas:}
+  \begin{itemize}
+    \item Fairness in multimodal data
+    \item Bias amplification (vision + language)
+    \item Transparency in decision-making
+  \end{itemize}
+\end{frame}
+% ---- sections/agentic-ai/future-directions ----
+\section{Future Directions}
+\begin{frame}{}
+  \LARGE Future Directions
+\end{frame}
+
+\begin{frame}{Open Problems and Research Directions}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Multimodal grounding in real-world environments:} How
+      can agents connect language, vision, and action in dynamic, noisy settings? SayCan is one line of
+      attack: score what the language model \emph{wants} to do against what the robot can actually do here.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{World model integration:} Give the agent a learned
+      internal model of how its environment evolves, so it can plan against predicted states rather than only
+      react to observed ones.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Agent collaboration:} Enabling effective communication and coordination in multi-agent systems.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scaling memory-efficient agents:} Designing architectures that scale to long-term, large-scale memory without prohibitive costs.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Robust reward models:} Developing reliable reward and feedback mechanisms for open-ended, real-world tasks.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Meta-cognition:} Building agents that can introspect, self-monitor, and adapt their own reasoning processes.
+  \end{itemize}
+\end{frame}
+% ---- sections/agentic-ai/summary ----
+\begin{frame}{Summary}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Agentic AI} adds goals, memory, and tools to a
+      language model. \textbf{Function calling} is the mechanism; \textbf{MCP} standardises the interface.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The first autonomous frameworks (Auto-GPT, BabyAGI)}
+      established the loop but performed poorly on real tasks. Their components survived; the assumption of
+      full autonomy did not.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Code generation} is the agent's strongest
+      actuator: executability gives cheap, trustworthy feedback --- unit-test evaluation (pass@k,
+      SWE-bench), execution-driven repair, and verifiable rewards all flow from it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Continual learning} remains open: agents must absorb
+      new tasks without overwriting old ones.
+    \item[\textcolor{red}{$\blacktriangleright$}] Agency turns a wrong answer into a wrong action, which is why
+      safety and oversight get their own treatment next.
+  \end{itemize}
+\end{frame}
+% ---- sections/agentic-ai/references ----
+\begin{frame}[allowframebreaks]{References}
+  \small
+  \begin{thebibliography}{10}
+    \bibitem{yao2023react}
+      Yao, S., Zhao, J., Yu, D., et al. (2023). \\
+      \emph{ReAct: Synergizing Reasoning and Acting in Language Models}.\\
+      ICLR 2023. \href{https://arxiv.org/abs/2210.03629}{arXiv:2210.03629}
+
+    \bibitem{anthropic2024mcp}
+      Anthropic (2024). \\
+      \emph{Model Context Protocol}: specification and SDKs.\\
+      \href{https://modelcontextprotocol.io/specification/latest}{https://modelcontextprotocol.io/specification/latest}
+
+    \bibitem{richards2023autogpt}
+      Richards, T. B. (Torantulino) et al. (2023). \\
+      AutoGPT.\\
+      \href{https://github.com/Significant-Gravitas/AutoGPT}{https://github.com/Significant-Gravitas/AutoGPT}
+
+    \bibitem{nakajima2023babyagi}
+      Nakajima, Y. (2023). \\
+      BabyAGI (original task-driven agent; archived 2024).\\
+      \href{https://github.com/yoheinakajima/babyagi_archive}{https://github.com/yoheinakajima/babyagi\_archive}
+
+    \bibitem{wang2025openhands}
+      Wang, X., Li, B., Song, Y., et al. (2025). \\
+      \emph{OpenHands: An Open Platform for AI Software Developers as Generalist Agents}.\\
+      ICLR 2025. \href{https://arxiv.org/abs/2407.16741}{arXiv:2407.16741}
+
+    \bibitem{mialon2023gaia}
+      Mialon, G., Fourrier, C., Swift, C., Wolf, T., LeCun, Y., Scialom, T. (2023). \\
+      \emph{GAIA: a Benchmark for General AI Assistants}.\\
+      \href{https://arxiv.org/abs/2311.12983}{arXiv:2311.12983}
+
+    \bibitem{liu2024agentbench}
+      Liu, X., Yu, H., Zhang, H., et al. (2024). \\
+      \emph{AgentBench: Evaluating LLMs as Agents}.\\
+      ICLR 2024. \href{https://arxiv.org/abs/2308.03688}{arXiv:2308.03688}
+
+    \bibitem{ahn2022saycan}
+      Ahn, M., Brohan, A., Brown, N., Chebotar, Y., et al. (2022). \\
+      \emph{Do As I Can, Not As I Say: Grounding Language in Robotic Affordances}.\\
+      CoRL 2022, PMLR 205:287--318. \href{https://arxiv.org/abs/2204.01691}{arXiv:2204.01691}
+
+    \bibitem{xie2024lma}
+      Xie, J., Chen, Z., Zhang, R., et al. (2024). \\
+      \emph{Large Multimodal Agents: A Survey}.\\
+      \href{https://arxiv.org/abs/2402.15116}{arXiv:2402.15116}
+
+    \bibitem{chen2021codex}
+      Chen, M., Tworek, J., Jun, H., et al. (2021). \\
+      \emph{Evaluating Large Language Models Trained on Code} (Codex, HumanEval, pass@k).\\
+      \href{https://arxiv.org/abs/2107.03374}{arXiv:2107.03374}
+
+    \bibitem{jimenez2023swebench}
+      Jimenez, C., Yang, J., Wettig, A., et al. (2024). \\
+      \emph{SWE-bench: Can Language Models Resolve Real-World GitHub Issues?}\\
+      ICLR 2024. \href{https://arxiv.org/abs/2310.06770}{arXiv:2310.06770}
+
+    \bibitem{jain2024livecodebench}
+      Jain, N., Han, K., Gu, A., et al. (2024). \\
+      \emph{LiveCodeBench: Holistic and Contamination Free Evaluation of Large Language Models for Code}.\\
+      \href{https://arxiv.org/abs/2403.07974}{arXiv:2403.07974}
+
+    \bibitem{ren2020codebleu}
+      Ren, S., Guo, D., Lu, S., et al. (2020). \\
+      \emph{CodeBLEU: a Method for Automatic Evaluation of Code Synthesis}.\\
+      \href{https://arxiv.org/abs/2009.10297}{arXiv:2009.10297}
+
+    \bibitem{zhou2023codebertscore}
+      Zhou, S., Alon, U., Agarwal, S., Neubig, G. (2023). \\
+      \emph{CodeBERTScore: Evaluating Code Generation with Pretrained Models of Code}.\\
+      EMNLP 2023. \href{https://arxiv.org/abs/2302.05527}{arXiv:2302.05527}
+
+    \bibitem{fried2022incoder}
+      Fried, D., Aghajanyan, A., Lin, J., et al. (2022). \\
+      \emph{InCoder: A Generative Model for Code Infilling and Synthesis}.\\
+      ICLR 2023. \href{https://arxiv.org/abs/2204.05999}{arXiv:2204.05999}
+
+    \bibitem{zhou2022docprompting}
+      Zhou, S., Alon, U., Xu, F., Wang, Z., Jiang, Z., Neubig, G. (2022). \\
+      \emph{DocPrompting: Generating Code by Retrieving the Docs}.\\
+      ICLR 2023. \href{https://arxiv.org/abs/2207.05987}{arXiv:2207.05987}
+
+    \bibitem{yang2023intercode}
+      Yang, J., Prabhakar, A., Narasimhan, K., Yao, S. (2023). \\
+      \emph{InterCode: Standardizing and Benchmarking Interactive Coding with Execution Feedback}.\\
+      NeurIPS 2023. \href{https://arxiv.org/abs/2306.14898}{arXiv:2306.14898}
+
+    \bibitem{roziere2023codellama}
+      Rozi\`ere, B., Gehring, J., Gloeckle, F., et al. (2023). \\
+      \emph{Code Llama: Open Foundation Models for Code}.\\
+      \href{https://arxiv.org/abs/2308.12950}{arXiv:2308.12950}
+
+    \bibitem{lozhkov2024starcoder2}
+      Lozhkov, A., Li, R., Allal, L. B., et al. (2024). \\
+      \emph{StarCoder 2 and The Stack v2: The Next Generation}.\\
+      \href{https://arxiv.org/abs/2402.19173}{arXiv:2402.19173}
+
+    \bibitem{guo2024deepseekcoder}
+      Guo, D., Zhu, Q., Yang, D., et al. (2024). \\
+      \emph{DeepSeek-Coder: When the Large Language Model Meets Programming}.\\
+      \href{https://arxiv.org/abs/2401.14196}{arXiv:2401.14196}
+
+    \bibitem{peng2023copilot}
+      Peng, S., Kalliamvakou, E., Cihon, P., Demirer, M. (2023). \\
+      \emph{The Impact of AI on Developer Productivity: Evidence from GitHub Copilot}.\\
+      \href{https://arxiv.org/abs/2302.06590}{arXiv:2302.06590}
+
+    \bibitem{thakkar2023copilot}
+      Thakkar, P. (2023). \\
+      \emph{Copilot Internals} (reverse engineering the Copilot prompt).\\
+      \href{https://thakkarparth007.github.io/copilot-explorer/posts/copilot-internals}{thakkarparth007.github.io/copilot-explorer}
+  \end{thebibliography}
+\end{frame}
+
+\end{document}

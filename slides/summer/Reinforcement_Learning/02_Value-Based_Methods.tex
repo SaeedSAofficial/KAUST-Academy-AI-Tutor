@@ -1,0 +1,479 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/02_Value-Based_Methods.pdf
+% Flattened from LaTeX/Reinforcement_Learning/02_Value-Based_Methods.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Value-Based Methods]{Value-Based Methods: Q-Learning to DQN}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/value-based-methods/cover ----
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/value-based-methods/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \large
+    By the end of this session, you will be able to:
+    \vspace{0.5em}
+    \begin{itemize}
+        \item Understand and implement \textbf{Deep Q-Networks (DQN)}.
+        \item Grasp the \textbf{SARSA algorithm} and how it contrasts with Q-learning.
+        \item Analyze the \textbf{differences between off-policy and on-policy learning}.
+        \item Understand \textbf{Experience Replay} and \textbf{Target Networks} as stabilisation techniques.
+        \item Understand \textbf{Double DQN} and the problem of overestimation bias.
+        \item Describe the key extensions in the \textbf{DQN family}: Dueling, Prioritized Replay, Distributional RL, and Rainbow.
+    \end{itemize}
+\end{frame}% ---- sections/value-based-methods/bridge_slide ----
+\section{Recap}
+\begin{frame}{Where We Left Off: From Q-Learning to DQN}
+    \begin{table}[]
+        \centering
+        \renewcommand{\arraystretch}{2.0}
+        \begin{tabular}{>{\raggedright\arraybackslash}p{4.5cm} >{\raggedright\arraybackslash}p{5.5cm}}
+            \hline
+            \textbf{Q-Learning Problem} & \textbf{DQN Solution} \\
+            \hline
+            Curse of dimensionality & Neural network function approximator \\
+            Correlated samples $\Rightarrow$ instability & Experience Replay \\
+            Moving target $\Rightarrow$ divergence & Target Network \\
+            Overestimation bias & Double DQN \\
+            \hline
+        \end{tabular}
+    \end{table}
+\end{frame}% ---- sections/value-based-methods/sarsa_algorithm ----
+\section{SARSA}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{SARSA}
+\end{frame}
+
+\begin{frame}{SARSA: Overview}
+    \begin{itemize}
+        \item \textbf{SARSA} stands for:
+        \begin{align*}
+            &\text{State} \\
+            \rightarrow\ &\text{Action} \\
+            \rightarrow\ &\text{Reward} \\
+            \rightarrow\ &\text{State}' \\
+            \rightarrow\ &\text{Action}'
+        \end{align*}
+        \item \textbf{On-policy learning:} Learns Q-values by following the current behavior policy.
+        \item \textbf{Update Rule:}
+        \begin{equation*}
+            Q(s, a) \leftarrow Q(s, a) + \alpha \left[ r + \gamma Q(s', a') - Q(s, a) \right]
+        \end{equation*}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{SARSA: Key Points}
+    \begin{itemize}
+        \item Uses the action the agent actually takes, not just the best possible one.
+        \item Learns from the agent's real experience, not hypothetical alternatives.
+        \item Tends to be safer—useful in situations where mistakes are costly.
+        \item Helps the agent improve its actual behavior step by step.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{SARSA vs. Q-Learning}
+    \begin{itemize}
+        \item The SARSA algorithm is a slight variation of the Q-Learning algorithm.
+        \item Q-Learning is \textbf{off-policy}: the Bellman update uses $\max_{a'} Q(s',a')$, which asks ``what is the \emph{best possible} action in $s'$?''---regardless of what the agent actually does.
+        \item SARSA is \textbf{on-policy}: the update uses $Q(s',a')$ where $a'$ is the action the current policy actually selects, so it learns from real experience, not hypothetical alternatives.
+    \end{itemize}
+    \pause
+    \begin{equation*}
+        \textbf{Q-Learning:}\quad Q(s,a) \leftarrow Q(s,a) + \alpha \left[ r + \gamma \max_{a'} Q(s',a') - Q(s,a) \right]
+    \end{equation*}
+    \pause
+    \begin{equation*}
+        \textbf{SARSA:}\quad Q(s,a) \leftarrow Q(s,a) + \alpha \left[ r + \gamma Q(s',a') - Q(s,a) \right]
+    \end{equation*}
+\end{frame}
+
+\begin{frame}{SARSA}
+    \begin{itemize}
+        \item The update equation for SARSA depends on the current state, current action, reward obtained, next state, and next action.
+        \item This observation led to the naming of the learning technique as \textbf{SARSA}, which stands for \textbf{State-Action-Reward-State-Action}, symbolizing the tuple $(s, a, r, s', a')$.
+        \pause
+        \item Similar to DQN, there is also a Deep SARSA variant.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{SARSA Algorithm}
+    \begin{center}
+    \footnotesize
+    \begin{algorithm}[H]
+        \DontPrintSemicolon
+        \caption{SARSA (on-policy TD control)}
+        Initialize $Q(s, a)$ arbitrarily for all $s, a$; set step size $\alpha \in (0, 1]$ and discount $\gamma$\;
+        \For{each episode}{
+            Observe initial state $s$\;
+            Choose $a$ from $s$ using a policy derived from $Q$ (e.g.\ $\varepsilon$-greedy)\;
+            \Repeat{$s$ is terminal}{
+                Take action $a$; observe reward $r$ and next state $s'$\;
+                Choose $a'$ from $s'$ using a policy derived from $Q$ (e.g.\ $\varepsilon$-greedy)\;
+                $Q(s, a) \leftarrow Q(s, a) + \alpha \big[\, r + \gamma Q(s', a') - Q(s, a) \,\big]$\;
+                $s \leftarrow s'$;\quad $a \leftarrow a'$\;
+            }
+        }
+    \end{algorithm}
+    \end{center}
+    \footnotetext{Sutton \& Barto, \emph{Reinforcement Learning: An Introduction} (2018), Ch.\ 6. The next action $a'$ is chosen \emph{before} the update---this is what makes SARSA on-policy.}
+\end{frame}
+
+\begin{frame}{Q-Learning vs SARSA: Comparison Table}
+    \begin{table}[h!]
+        \centering
+        \renewcommand{\arraystretch}{1.8}
+        \begin{tabular}{lcc}
+            \hline
+            \textbf{Feature} & \textbf{Q-Learning} & \textbf{SARSA} \\
+            \hline
+            Policy Type & Off-policy & On-policy \\
+            Learns From & Others' or past experience & Own current experience \\
+            Target & $\max_{a'} Q(s', a')$ & $Q(s', a')$ actually taken \\
+            Exploration Aware & No & Yes \\
+            Risk Sensitivity & More aggressive & More conservative \\
+            Use Case & Goal-seeking behavior & Risk-aware behavior \\
+            \hline
+        \end{tabular}
+    \end{table}
+    \vspace{0.3em}
+    \small The on-policy vs.\ off-policy distinction is one of the most important axes in RL algorithm design and will appear in every remaining topic of this course.
+\end{frame}% ---- sections/value-based-methods/trainig_dqn ----
+\section{Training the Q-network}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Training the Q-network}
+\end{frame}
+
+\begin{frame}{Training the Q-network: Experience Replay}
+    \begin{itemize}
+        \item Learning from batches of consecutive samples is problematic:
+        \begin{itemize}
+            \item Samples are correlated $\Rightarrow$ inefficient learning.
+            \item The current Q-network parameters determine the next training samples (e.g., if the maximizing action is to move left, training samples will be dominated by transitions from the left-hand side), which can lead to bad feedback loops.
+        \end{itemize}
+        \pause
+        \item These problems can be addressed using experience replay:
+        \begin{itemize}
+            \item Maintain a replay memory buffer of transitions $(s, a, r, s')$ as episodes are played.
+            \item Train the Q-network on random minibatches of transitions sampled from the replay memory, instead of using consecutive samples.
+        \end{itemize}
+        \item Note: the replay buffer is a general off-policy tool---it is not specific to DQN.
+    \end{itemize}
+\end{frame}% ---- sections/value-based-methods/dqn_algorithm ----
+\section{DQN Algorithm}
+
+\begin{frame}{DQN Algorithm}
+    \begin{center}
+    \footnotesize
+    \begin{algorithm}[H]
+        \DontPrintSemicolon
+        \caption{Deep Q-Network (DQN) with Experience Replay}
+        Initialize replay memory $\mathcal{D}$ to capacity $N$\;
+        Initialize action-value network $Q$ with random weights $\theta$\;
+        \For{$\text{episode} = 1$ \KwTo $M$}{
+            Observe initial state $s$\;
+            \For{$t = 1$ \KwTo $T$}{
+                With probability $\varepsilon$ select a random action $a$; otherwise $a = \arg\max_{a'} Q(s, a'; \theta)$\;
+                Execute $a$; observe reward $r$ and next state $s'$\;
+                Store transition $(s, a, r, s')$ in $\mathcal{D}$;\quad $s \leftarrow s'$\;
+                Sample a random minibatch of transitions $(s_i, a_i, r_i, s_i')$ from $\mathcal{D}$\;
+                Set $y_i = \begin{cases} r_i & \text{if } s_i' \text{ is terminal} \\ r_i + \gamma \max_{a'} Q(s_i', a'; \theta) & \text{otherwise} \end{cases}$\;
+                Take a gradient descent step on $\big(y_i - Q(s_i, a_i; \theta)\big)^2$ w.r.t.\ $\theta$\;
+            }
+        }
+    \end{algorithm}
+    \end{center}
+    \footnotetext{$\varepsilon$-greedy exploration---covered with tabular Q-learning. $\varepsilon$ is annealed from high to low over training. Prediction and target share the \emph{same} weights $\theta$---the instability this causes motivates the next slide.}
+\end{frame}
+
+\begin{frame}{DQN with Target Network}
+    \begin{itemize}
+        \item DQN, as stated above, will have learning problems because the target and the prediction are not independant as they both rely on the same network.
+        \item It's like a dog chasing it's own tail.
+        \pause
+        \item \textbf{Solution:} Use two separate $Q$-value estimators, each of which is used to update the other.
+        \item The target values are calculated using a target Q-network. The target Q-network's parameters are updated to the current networks every $C$ time steps.
+        \item Target network prevents the network from spiraling around.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{DQN with Target Network Algorithm}
+    \begin{center}
+    \footnotesize
+    \begin{algorithm}[H]
+        \DontPrintSemicolon
+        \caption{DQN with a Target Network}
+        Initialize replay memory $\mathcal{D}$ to capacity $N$\;
+        Initialize online network $Q$ with random weights $\theta$\;
+        Initialize target network $\hat{Q}$ with weights $\theta^- \leftarrow \theta$\;
+        \For{$\text{episode} = 1$ \KwTo $M$}{
+            Observe initial state $s$\;
+            \For{$t = 1$ \KwTo $T$}{
+                With probability $\varepsilon$ select a random action $a$; otherwise $a = \arg\max_{a'} Q(s, a'; \theta)$\;
+                Execute $a$; observe reward $r$ and next state $s'$\;
+                Store transition $(s, a, r, s')$ in $\mathcal{D}$;\quad $s \leftarrow s'$\;
+                Sample a random minibatch of transitions $(s_i, a_i, r_i, s_i')$ from $\mathcal{D}$\;
+                Set $y_i = \begin{cases} r_i & \text{if } s_i' \text{ is terminal} \\ r_i + \gamma \max_{a'} \hat{Q}(s_i', a'; \theta^-) & \text{otherwise} \end{cases}$\;
+                Take a gradient descent step on $\big(y_i - Q(s_i, a_i; \theta)\big)^2$ w.r.t.\ $\theta$\;
+                Every $C$ steps set $\theta^- \leftarrow \theta$\;
+            }
+        }
+    \end{algorithm}
+    \end{center}
+    \footnotetext{Mnih et al.\ (2015), \href{https://www.nature.com/articles/nature14236}{Human-level control through deep reinforcement learning}, \emph{Nature}. The target $y_i$ now uses the frozen network $\hat{Q}(\cdot;\theta^-)$.}
+\end{frame}% ---- sections/value-based-methods/double_dqn ----
+\section{Double DQN}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Double DQN}
+\end{frame}
+
+\begin{frame}{Double DQN}
+    \textbf{The problem.} Even with a target network, the target computation still has a flaw:
+    \begin{equation*}
+        y = r + \gamma \max_{a'} \hat{Q}(s', a'; \theta^-)
+    \end{equation*}
+    The target network both \emph{selects} the best next action (via $\max$) and \emph{scores} it (via $\hat{Q}$) in one step. Taking a max over noisy estimates will almost always pick an overestimated action---and then that overestimate becomes the training target.
+
+    \pause
+    \vspace{0.5em}
+    \textbf{The fix.} Double DQN splits the job between the two networks we already have:
+    \begin{equation*}
+        y = r + \gamma\, \hat{Q}\!\left(s',\; \arg\max_{a'} Q(s', a'; \theta);\; \theta^- \right)
+    \end{equation*}
+    The \textbf{online network} $\theta$ picks which action looks best. The \textbf{target network} $\theta^-$ scores that action. Because their weights differ, their errors do not overlap---overestimation bias is reduced. This is a one-line change to the DQN code.
+\end{frame}
+
+\begin{frame}{Target Network vs.\ Double DQN}
+    Both use two networks, which makes them easy to confuse. They solve completely different problems:
+
+    \vspace{0.5em}
+    \begin{table}[]
+        \centering
+        \renewcommand{\arraystretch}{2.0}
+        \begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{4.5cm}}
+            \hline
+            & \textbf{Problem solved} & \textbf{How} \\
+            \hline
+            Target Network & Unstable, moving target & Freeze weights for $C$ steps \\
+            Double DQN & Overestimation bias & Split action selection from evaluation \\
+            \hline
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.5em}
+    The two-network structure was already there from the Target Network. Double DQN just changes \emph{how} those two networks are used.
+\end{frame}
+
+\begin{frame}{DDQN Algorithm}
+    \begin{center}
+    \footnotesize
+    \begin{algorithm}[H]
+        \DontPrintSemicolon
+        \caption{Double DQN (DDQN)}
+        Initialize replay memory $\mathcal{D}$ to capacity $N$\;
+        Initialize online network $Q$ with random weights $\theta$\;
+        Initialize target network $\hat{Q}$ with weights $\theta^- \leftarrow \theta$\;
+        \For{$\text{episode} = 1$ \KwTo $M$}{
+            Observe initial state $s$\;
+            \For{$t = 1$ \KwTo $T$}{
+                With probability $\varepsilon$ select a random action $a$; otherwise $a = \arg\max_{a'} Q(s, a'; \theta)$\;
+                Execute $a$; observe reward $r$ and next state $s'$\;
+                Store transition $(s, a, r, s')$ in $\mathcal{D}$;\quad $s \leftarrow s'$\;
+                Sample a random minibatch of transitions $(s_i, a_i, r_i, s_i')$ from $\mathcal{D}$\;
+                $a_i^\star \leftarrow \arg\max_{a'} Q(s_i', a'; \theta)$ \tcp*{select with online net $\theta$}
+                Set $y_i = \begin{cases} r_i & \text{if } s_i' \text{ is terminal} \\ r_i + \gamma\, \hat{Q}(s_i', a_i^\star; \theta^-) & \text{otherwise} \end{cases}$ \tcp*{evaluate with target net $\theta^-$}
+                Take a gradient descent step on $\big(y_i - Q(s_i, a_i; \theta)\big)^2$ w.r.t.\ $\theta$\;
+                Every $C$ steps set $\theta^- \leftarrow \theta$\;
+            }
+        }
+    \end{algorithm}
+    \end{center}
+    \footnotetext{Van Hasselt, Guez \& Silver (2016), \emph{Deep Reinforcement Learning with Double Q-learning}, AAAI. Only the target line changes vs.\ DQN: action \emph{selection} ($\theta$) is split from action \emph{evaluation} ($\theta^-$).}
+\end{frame}% ---- sections/value-based-methods/atari_games ----
+\section{Case Study: Playing Atari Games}
+\begin{frame}{}
+    \LARGE Case Study: \textbf{Playing Atari Games}
+\end{frame}
+
+\begin{frame}{Case Study: Playing Atari Games}
+\begin{figure}
+\centering
+\includegraphics[width=0.9\textwidth,height=0.9\textheight,keepaspectratio]{images/dqn+sarsa/atari_1.png}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Objective}: Complete the game with the highest score
+    \item \textbf{State}: Raw pixel inputs of the game state
+    \item \textbf{Action}: Game controls e.g. Left, Right, Up, Down
+    \item \textbf{Reward}: Score increase/decrease at each time step
+\end{itemize}
+\footnotetext{[Mnih et al. NIPS Workshop 2013; Nature 2015]}
+
+\end{frame}
+
+\begin{frame}{Case Study: Playing Atari Games}
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/dqn+sarsa/atari_2.png}
+\end{figure}
+\pause
+\centering
+\href{https://www.youtube.com/watch?v=V1eYniJ0Rnk}{https://www.youtube.com/watch?v=V1eYniJ0Rnk}
+
+\footnotetext{[Mnih et al. NIPS Workshop 2013; Nature 2015]}
+\end{frame}% ---- sections/value-based-methods/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE DQN Family \& SARSA: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{When to Use Which Algorithm?}
+    \begin{table}[]
+        \centering
+        \renewcommand{\arraystretch}{2.5}
+        \begin{tabular}{ll}
+            \hline
+            \textbf{Scenario} & \textbf{Recommended Algorithm} \\ \hline
+            Environment is stochastic & SARSA (conservative) \\ 
+            Maximizing reward is the priority & Q-Learning or DQN \\ 
+            Large state space (e.g., images) & DQN \\ 
+            Limited computational resources & SARSA (simpler model) \\ \hline
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \small
+    DQN works well but has known weaknesses. Each extension below addresses one specific problem. Together they form the DQN family.
+    \begin{itemize}
+        \setlength{\itemsep}{0.4em}
+        \item \textbf{Dueling DQN}: Splits $Q$ into $V(s)$ and $A(s,a)$---learns which states are valuable without evaluating every action.
+        \item \textbf{Prioritized Replay}: Samples transitions proportional to TD error instead of uniformly---prioritises what the network got wrong.
+        \item \textbf{Distributional RL}: Learns the full return distribution $Z(s,a)$, not just the expected value---richer signal, faster learning.
+        \item \textbf{Noisy Nets}: Replaces $\varepsilon$-greedy with learned noise in the weights---the network decides how much to explore.
+        \item \textbf{Rainbow}: Combines all of the above. Represents the practical ceiling of value-based methods.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Summary}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item SARSA is an on-policy alternative to Q-learning, using the action the agent actually takes rather than $\max_{a'} Q(s',a')$.
+        \item The on-policy vs.\ off-policy distinction is one of the most important axes in RL algorithm design.
+        \item Deep Q-Learning uses a neural network as a function approximator for Q-values, enabling RL on high-dimensional inputs.
+        \item Experience replay breaks correlation between consecutive samples; the target network stabilizes the moving target.
+        \item Double DQN decouples action selection from evaluation to reduce overestimation bias.
+        \item The DQN family extensions (Dueling, Prioritized Replay, Distributional, Noisy Nets, Rainbow) each address a specific weakness of vanilla DQN.
+    \end{itemize}
+\end{frame}% ---- sections/value-based-methods/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE DQN Family \& SARSA: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\begin{thebibliography}{99}
+
+\bibitem{mnih2015}
+Mnih, V., Kavukcuoglu, K., Silver, D., et al. (2015).
+\newblock Human-level control through deep reinforcement learning.
+\newblock \emph{Nature}.
+
+\bibitem{vanhasselt2016}
+Van Hasselt, H., Guez, A., Silver, D. (2016).
+\newblock Deep Reinforcement Learning with Double Q-learning.
+\newblock \emph{AAAI}.
+
+\bibitem{wang2016}
+Wang, Z., Schaul, T., Hessel, M., et al. (2016).
+\newblock Dueling Network Architectures for Deep RL.
+\newblock \emph{ICML}.
+
+\bibitem{schaul2016}
+Schaul, T., Quan, J., Antonoglou, I., Silver, D. (2016).
+\newblock Prioritized Experience Replay.
+\newblock \emph{ICLR}.
+
+\bibitem{hessel2018}
+Hessel, M., Modayil, J., Van Hasselt, H., et al. (2018).
+\newblock Rainbow: Combining Improvements in Deep Reinforcement Learning.
+\newblock \emph{AAAI}.
+
+\bibitem{bellemare2017}
+Bellemare, M. G., Dabney, W., Munos, R. (2017).
+\newblock A Distributional Perspective on Reinforcement Learning.
+\newblock \emph{ICML}.
+
+\bibitem{rummery1994}
+Rummery, G. A., \& Niranjan, M. (1994).
+\newblock On-line Q-learning using connectionist systems.
+\newblock Technical Report.
+
+\bibitem{sutton2018}
+Sutton, R. S., \& Barto, A. G. (2018).
+\newblock Reinforcement Learning: An Introduction.
+
+\bibitem{cs285}
+Berkeley CS285 Deep RL Lectures.\\
+\url{https://rail.eecs.berkeley.edu/deeprlcourse/}
+
+\bibitem{silver}
+David Silver’s RL Series.\\
+\url{http://www0.cs.ucl.ac.uk/staff/d.silver/web/Teaching.html}
+
+\bibitem{brunskill}
+Emma Brunskill, Stanford CS234: Reinforcement Learning.\\
+\url{https://web.stanford.edu/class/cs234/}
+
+\bibitem{cs231n}
+Fei-Fei Li, Yunzhu Li \& Ruohan Gao, Stanford CS231n: Deep Learning for Computer Vision.\\
+\url{http://cs231n.stanford.edu/}
+
+\bibitem{cme241}
+Ashwin Rao, Stanford CME241: Foundations of Reinforcement Learning with Applications in Finance.\\
+\url{https://web.stanford.edu/class/cme241/}
+
+\bibitem{uoftcsc413}
+Jimmy Ba \& Bo Wang, UofT CSC413/2516: Neural Networks and Deep Learning.\\
+\url{https://uoft-csc413.github.io/2022/}
+
+\end{thebibliography}
+\end{frame}
+\end{document}

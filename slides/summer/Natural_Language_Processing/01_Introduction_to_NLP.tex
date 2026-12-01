@@ -1,0 +1,1115 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/01_Introduction_to_NLP.pdf
+% Flattened from LaTeX/Natural_Language_Processing/01_Introduction_to_NLP.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Introduction to NLP]{Introduction to Natural Language Processing}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/nlp-intro/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{images/nlp-intro/cover.png}
+        \caption*{\scriptsize Source: Byteridge, ``Natural Language Processing Business Use Cases''.}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/nlp-intro/motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \setlength{\itemsep}{0.75em}
+        \item Language helps us talk to each other, and now to computers too.
+        \item NLP (Natural Language Processing) teaches machines to understand, interpret, and generate human language.
+        \item Why is NLP important?
+        \begin{itemize}
+            \item Makes \textbf{chatbots} like ChatGPT and Siri possible
+            \item Powers \textbf{search engines} like Google
+            \item Helps \textbf{translate languages} (Google Translate)
+            \item Finds out what \textbf{people feel in reviews} (sentiment analysis)
+        \end{itemize}
+        \item NLP is foundational to advanced AI systems.
+    \end{itemize}
+
+\end{frame}
+% ---- sections/nlp-intro/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \begin{itemize}
+        \setlength{\itemsep}{0.6em}
+        \item \textbf{Define} Natural Language Processing (NLP) and describe its core tasks
+        \item \textbf{Apply} classical text classification with Naive Bayes and logistic regression
+        \item \textbf{Explain and construct} N-grams (unigram, bigram, trigram) using sequence notation
+        \item \textbf{Compute} N-gram probabilities, count matrices, and sequence probabilities
+        \item \textbf{Apply} start/end tokens and handle unknown words (OOV, UNK)
+        \item \textbf{Smooth} N-gram estimates so unseen contexts receive non-zero probability
+        \item \textbf{Evaluate} a language model with perplexity
+        \item \textbf{Recognize} the limitations of N-gram models and future directions
+    \end{itemize}
+\end{frame}
+% ---- sections/nlp-intro/introduction ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE Natural Language Processing: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{NLP - Introduction}
+    \large \textbf{What is NLP?}
+    \begin{itemize}
+        \item Study of computational approaches to processing natural languages.
+        \item Processing includes:
+            \begin{itemize}
+                \item Acquiring language data
+                \item Representing information
+                \item Storing text and speech
+                \item Understanding meaning
+                \item Characterizing language patterns
+                \item Generating new language
+            \end{itemize}
+        \item Natural languages refer to human languages.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/nlp-intro/nlp-about.png}
+        \caption*{\scriptsize Source: Qtravel.ai, ``What is Natural Language Processing''.}
+    \end{figure}
+\framebreak
+    {\large \textbf{NLP = Computer Science + Linguistics + AI}}
+
+    \begin{itemize}
+        \item \textbf{Deals with:}
+        \begin{itemize}
+            \item Language understanding (input)
+            \item Language generation (output)
+            \item Language translation
+            \item Information extraction
+        \end{itemize}
+        \item \textbf{Subfields:}
+        \begin{itemize}
+            \item Syntax
+            \item Semantics
+            \item Pragmatics
+            \item Discourse
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Goal}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/nlp-intro/goal.png}
+        \caption*{\scriptsize Cartoon: Gary Larson, \textit{The Far Side}.}
+    \end{figure}
+\framebreak
+    \large \textbf{Goal of NLP:}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Enable machines to understand and generate human language.
+        \item Facilitate human-computer interaction through natural language.
+        \item Develop systems that can process and analyze large amounts of text data.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{NLP Pipeline}
+    \begin{itemize}
+        \item \textbf{Text Preprocessing}
+        \vspace{-0.5em}
+        \begin{itemize}
+            \item Cleaning and preparing raw text for analysis.
+        \end{itemize}
+        \item \textbf{Tokenization}
+        \vspace{-0.5em}
+        \begin{itemize}
+            \item Splitting text into words, sentences, or other meaningful units.
+        \end{itemize}
+        \item \textbf{POS Tagging}
+        \vspace{-0.5em}
+        \begin{itemize}
+            
+            \item Assigning parts of speech (noun, verb, etc.) to each token.
+        \end{itemize}
+        \item \textbf{Parsing}
+        \vspace{-0.5em}
+        \begin{itemize}
+            
+            \item Analyzing grammatical structure of sentences.
+        \end{itemize}
+        \item \textbf{Named Entity Recognition (NER)}
+        \vspace{-0.5em}
+        \begin{itemize}
+            
+            \item Identifying entities such as people, organizations, locations.
+        \end{itemize}
+        \item \textbf{Sentiment Analysis / Classification}
+        \vspace{-0.5em}
+        \begin{itemize}
+            
+            \item Determining sentiment or categorizing text.
+        \end{itemize}
+        \item \textbf{Language Modeling}
+        \vspace{-0.5em}
+        \begin{itemize}
+
+            \item Predicting the next word or sequence in text.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Text Data is Superficial}
+    \large
+    \begin{itemize}
+        \item An iceberg is a large piece of freshwater ice that has broken off from a snow-formed glacier or ice shelf and is floating in open water.
+    \end{itemize}
+    \vspace{1em}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{images/nlp-intro/iceberg-1.png}
+        \caption*{\scriptsize Source: Dan Klein, UC Berkeley NLP slides (via T.~Berg-Kirkpatrick, CMU).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Text Data is Superficial}
+    \large
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \begin{itemize}
+                \item An iceberg is a large piece of freshwater ice that has broken off from a snow-formed glacier or ice shelf and is floating in open water.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.5\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/nlp-intro/iceberg-2.png}
+                \caption*{\scriptsize Source: Dan Klein, UC Berkeley NLP slides.}
+            \end{figure}
+        \end{column}
+    \end{columns}
+\end{frame}    
+
+\begin{frame}[allowframebreaks]{Core NLP Tasks}
+\begin{table}[ht]
+    \centering
+    \renewcommand{\arraystretch}{1.5} % Increased row spacing
+    \begin{tabular}{@{} >{\raggedright\arraybackslash}p{0.29\textwidth}
+                        >{\raggedright\arraybackslash}p{0.23\textwidth}
+                        >{\raggedright\arraybackslash}p{0.40\textwidth} @{}}
+        \toprule
+        \textbf{Task} & \textbf{What It Does} & \textbf{Example} \\
+        \midrule
+        \textbf{Tokenization} & Split text into words & \texttt{"I love NLP"} $\rightarrow$ \texttt{["I", "love", "NLP"]} \\
+        \textbf{POS Tagging} & Label grammar tags & \texttt{"Dogs bark"} $\rightarrow$ [Noun, Verb] \\
+        \textbf{Named Entity Recognition} & Find names, places, etc. & \texttt{"Christopher Nolan lives in Los Angeles"} $\rightarrow$ [Person, Location] \\
+        \textbf{Sentiment Analysis} & Detect mood & \texttt{"This movie was amazing!"} $\rightarrow$ Positive \\
+        \textbf{Machine Translation} & Language to language & English $\rightarrow$ French \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+\vspace{0.3em}
+{\small Applications such as summarization and question answering chain several of these
+tasks together.}
+\end{frame}
+
+
+\begin{frame}{Text Preprocessing}
+    \begin{itemize}
+        \setlength{\itemsep}{0.7em}
+        \item \textbf{Lowercase everything}: \texttt{"NLP"} $\rightarrow$ \texttt{"nlp"}
+        \item \textbf{Removing stop words}: drop words that carry little meaning on their
+        own, such as ``is'', ``the'' and ``and''.
+        \item \textbf{Stemming / Lemmatization}: reduce a word to its root or base form,
+        \texttt{"running"} $\rightarrow$ \texttt{"run"}
+        \item \textbf{Language detection} (optional): identify each document's language
+        before applying language-specific steps.
+        \item \textbf{Spellcheck} (optional): normalize typos so variants map to the same
+        token.
+        \item \textbf{Vectorization}: turn the surviving tokens into numbers a model can
+        consume.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Corpora}
+    % \large
+    \begin{columns}
+        \begin{column}{0.4\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/nlp-intro/corpora.png}
+                \caption*{\scriptsize The Rosetta Stone, British Museum: one text, three
+                parallel scripts. Source: Dan Klein, UC Berkeley NLP slides.}
+            \end{figure}
+        \end{column}
+        \begin{column}{0.6\textwidth}
+            \textbf{What is a corpus?}
+            \begin{itemize}
+                \item A corpus is a collection of text.
+                \item Often annotated in some way.
+                \item Sometimes just lots of text.
+                \item \textbf{Balanced corpora:} Usually not possible in practice.
+                \item \textbf{Examples:}
+                \begin{itemize}
+                    \item Newswire collections: 500M+ words
+                    \item Brown corpus: 1M words of tagged ``balanced'' text
+                    \item Penn Treebank: 1M words of parsed WSJ
+                    \item Canadian Hansards: 10M+ words of aligned French/English sentences
+                    \item The Web: billions of words of who knows what
+                \end{itemize}
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{What is Vocabulary in NLP?}
+    \begin{itemize}
+        \item \textbf{Vocabulary} = All unique words in your dataset
+        \item Example: \texttt{"I love NLP and NLP loves me"} $\rightarrow$ \\
+        Vocabulary = \{\texttt{"I"}, \texttt{"love"}, \texttt{"NLP"}, \texttt{"and"}, \texttt{"loves"}, \texttt{"me"}\}
+        \item More data = Bigger vocabulary = Harder to process!
+    \end{itemize}
+    \vspace{1em}
+    \textcolor{blue}{\faLightbulbO\enspace Tip: Rare words may not help; common words may not mean much.}
+\end{frame}
+
+\begin{frame}{The Problem with Sparse Representations}
+    \textbf{Traditional approach: One-hot encoding}
+    \begin{itemize}
+        \item Example: \texttt{"NLP"} $\rightarrow$ [0, 0, 1, 0, 0, 0, 0\ldots]
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Problem:}
+    \begin{itemize}
+        \item High-dimensional (thousands of words!)
+        \item Sparse (mostly 0s)
+        \item No meaning in structure (no relation between \texttt{"king"} and \texttt{"queen"})
+        \item \textcolor{red}{\faTimes\enspace Not efficient for learning}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Word Frequencies \& Feature Extraction}
+    \textbf{Feature extraction = Turning text into numbers}
+    \begin{itemize}
+        \item Count how often each word appears (\textbf{Term Frequency})
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Example:}
+    \begin{table}[ht]
+        \centering
+        \renewcommand{\arraystretch}{1.8} % Increased row spacing
+        \begin{tabular}{lcc}
+            \toprule
+            \textbf{Text} & \texttt{"great product"} & \texttt{"bad product"} \\
+            \midrule
+            Word: \texttt{"great"} & 1 & 0 \\
+            Word: \texttt{"bad"} & 0 & 1 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    \vspace{0.5em}
+    \textcolor{blue}{\faBalanceScale\enspace Use this to find patterns in sentiment, spam, etc.}
+\end{frame}
+
+\begin{frame}{Positive \& Negative Frequencies}
+    Suppose you're classifying reviews:
+
+    \vspace{0.5em}
+    \textbf{Positive Reviews:} \texttt{["amazing", "good", "great"]} \\
+    \textbf{Negative Reviews:} \texttt{["bad", "awful", "terrible"]}
+
+    \vspace{1em}
+    Count how often each word appears in each class.
+
+    \vspace{1em}
+    \textbf{Example table:}
+    \begin{table}[ht]
+        \centering
+        \renewcommand{\arraystretch}{1.5}
+        \begin{tabular}{lcc}
+            \toprule
+            \textbf{Word} & \textbf{Positive Count} & \textbf{Negative Count} \\
+            \midrule
+            good & 20 & 1 \\
+            bad & 1 & 30 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.5em}
+    Helps models detect the “tone” (\textbf{sentiment clues}) of new text.
+\end{frame}
+
+\begin{frame}{Feature Extraction Techniques}
+    \begin{itemize}
+        \item \textbf{Bag of Words (BoW)}: Just counts word frequencies in each document.
+        \item \textbf{TF-IDF (Term Frequency-Inverse Document Frequency)}: Adjusts for how “unique” or important a word is in a document compared to all documents.
+        \begin{itemize}
+            \item Words like \texttt{"the"}, \texttt{"is"} are less important.
+        \end{itemize}
+        \item \textbf{Word Embeddings} (Word2Vec and successors, covered later): learn dense
+        vectors that place related words near each other, so similarity and analogy become
+        geometry rather than string matching.
+    \end{itemize}
+    \vspace{0.5em}
+    BoW and TF-IDF both throw word order away. That is enough for topic and sentiment,
+    but not for anything that depends on which word follows which.
+\end{frame}% ---- sections/nlp-intro/classical-text-classification ----
+\section{Classical Text Classification}
+\begin{frame}{}
+    \LARGE NLP: \textbf{Classical Text Classification}
+\end{frame}
+
+\begin{frame}{Bayes' Rule -- A Quick Look}
+    \textbf{Bayes' Rule:}
+    \[
+        P(\text{Class} \mid \text{Words}) = \frac{P(\text{Words} \mid \text{Class}) \cdot P(\text{Class})}{P(\text{Words})}
+    \]
+    \vspace{1em}
+    \begin{itemize}
+        \item Predict class (e.g., spam or not) given the words
+        \item Simple, powerful tool used in Naive Bayes classifiers
+        \item Helps models reason with uncertainty
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Naive Bayes for Sentiment Analysis}
+    \textbf{Simple, fast probabilistic model}
+
+    \vspace{1em}
+    \textbf{Assumes:}
+    \begin{itemize}
+        \item Words are independent given the class (a ``naive'' assumption)
+    \end{itemize}
+
+    \vspace{1em}
+    \textbf{Example:}
+    \begin{itemize}
+        \item \texttt{"This movie is awesome"} $\rightarrow$ $P(\text{Positive})$ high
+        \item \texttt{"This movie is boring"} $\rightarrow$ $P(\text{Negative})$ high
+    \end{itemize}
+
+    \vspace{1em}
+    \textcolor{green}{\faCheck\enspace Works well with BoW, TF-IDF, and N-grams}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Logistic Regression for Text Classification}
+    Logistic regression is a probability-based classifier we have already met; only the features change here.
+
+    \vspace{1em}
+    \begin{itemize}
+        \item It takes word features (from BoW or TF-IDF)
+        \item It learns weights to predict if text belongs to a certain class, such as:
+        \begin{itemize}
+            \item Positive or Negative
+            \item Spam or Not Spam
+        \end{itemize}
+        \item Outputs a probability:
+        \[
+            P(\text{Class} = 1 \mid \text{features}) = \sigma(w_1x_1 + w_2x_2 + \ldots + b)
+        \]
+        \item Words like ``awesome'' get high weights for positive class
+    \end{itemize}
+
+    \vspace{0.5em}
+    \textcolor{blue}{\faBullseye\enspace \textbf{Intuition:}} each word casts a weighted ``vote'' toward a class, and training decides how loud each vote is.
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.67\textheight, width=\textwidth, keepaspectratio]{images/nlp/training-lr.png}
+        \caption*{\scriptsize Training a Logistic Regression Model. Source: DeepLearning.AI,
+        \textit{NLP with Classification and Vector Spaces}, Week 1 slides.}
+    \end{figure}
+\end{frame}
+% ---- sections/nlp-intro/n-grams ----
+\section{N-grams}
+\begin{frame}{}
+    \LARGE Natural Language Processing: \textbf{N-grams}
+\end{frame}
+
+\begin{frame}{What are N-grams?}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/nlp-intro/ngram.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+    \vspace{0.3em}
+    \begin{itemize}
+        \item Items are typically \textbf{words} or \textbf{characters}.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Tokenization (Basics)}
+    \begin{itemize}
+        \item Tokenization is the process of breaking text into smaller units called \textbf{tokens}.
+        \item Tokens can be words, characters, or subwords.
+        \item Example: ``I love NLP'' can be tokenized into:
+        \begin{itemize}
+            \item Words: \texttt{["I", "love", "NLP"]}
+            \item Characters: \texttt{["I", " ", "l", "o", "v", "e", " ", "N", "L", "P"]}
+        \end{itemize}
+        \item Subword tokenizers sit between the two: frequent words stay whole, rare
+        or long ones are split into pieces the model already knows, so
+        \texttt{"tokenization"} becomes \texttt{["token", "ization"]}.
+        \item Every later step counts tokens, so the choice of tokenizer fixes what
+        the model can and cannot see.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Examples of N-grams}
+    \textbf{Sentence:} ``I love NLP''
+
+    \vspace{1em}
+    \begin{itemize}
+        \item \textbf{Unigrams:} I,\ love,\ NLP
+        \item \textbf{Bigrams:} I\ love,\ love\ NLP
+        \item \textbf{Trigrams:} I\ love\ NLP
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Use N-grams?}
+    \begin{itemize}
+        \item Capture local word co-occurrence
+        \item Build simple language models
+        \item Easy to compute and analyze
+        \item Trade-off between simplicity (unigram) and contextual richness (trigram)
+    \end{itemize}
+\end{frame}
+% ---- sections/nlp-intro/sequence_notation ----
+\section{Sequence Notation}
+
+\begin{frame}[allowframebreaks]{Sequence Notation}
+    \textbf{Sequence Notation Basics}
+
+    Sentence: $w_1, w_2, \ldots, w_n$
+
+    For example: $w_1 = \text{I},\ w_2 = \text{love},\ w_3 = \text{NLP}$
+
+    \vspace{1em}
+    \textbf{General representation:}
+    \begin{itemize}
+        \item Unigram: $P(w_i)$
+        \item Bigram: $P(w_i \mid w_{i-1})$
+        \item Trigram: $P(w_i \mid w_{i-2},\ w_{i-1})$
+    \end{itemize}
+\framebreak
+    \textbf{Sequence Notation Example:}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{images/nlp-intro/sequence-notation.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}% ---- sections/nlp-intro/probabilistic_notation ----
+\section{Probabilistic Notation}
+\begin{frame}{Unigram probability}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/unigram-probability.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Bigram probability}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/bigram-probability.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Trigram probability}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/trigram-probability.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{N-gram probability}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/ngram-probability.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{N-gram Language Modeling}
+    \textbf{Objective:} Compute the probability of a sentence
+
+    \vspace{1em}
+    \textbf{N-gram Assumption:} The probability of a word depends only on the previous $(n-1)$ words.
+
+    \vspace{1em}
+    \textbf{Formula:}
+    \[
+        P(w_1^n) \approx \prod_{i=1}^{n} P(w_i \mid w_{i-n+1}^{i-1})
+    \]
+    where $w_1^n$ denotes the sequence $w_1, w_2, \ldots, w_n$ and $w_{i-n+1}^{i-1}$ is the context of the previous $(n-1)$ words.
+\end{frame}
+
+\begin{frame}{Estimating Probabilities: Maximum Likelihood Estimation (MLE)}
+    \textbf{Bigram MLE:}
+
+    \[
+        P(w_i \mid w_{i-1}) = \frac{\text{Count}(w_{i-1}, w_i)}{\text{Count}(w_{i-1})}
+    \]
+
+    \begin{itemize}
+        \item $\text{Count}(w_{i-1}, w_i)$: Number of times the bigram $(w_{i-1}, w_i)$ appears in the corpus.
+        \item $\text{Count}(w_{i-1})$: Number of times the word $w_{i-1}$ appears as a context.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Example: Bigram Probabilities}
+    \textbf{Text:} ``I love NLP. I love AI.''
+
+    \vspace{1em}
+    \textbf{Bigrams and Counts:}
+    \begin{itemize}
+        \item (I, love): 2
+        \item (love, NLP): 1
+        \item (love, AI): 1
+    \end{itemize}
+
+    \vspace{1em}
+    \textbf{Probability Calculations:}
+    \begin{itemize}
+        \item $P(\text{love} \mid \text{I}) = \frac{2}{2} = 1.0$
+        \item $P(\text{NLP} \mid \text{love}) = \frac{1}{2} = 0.5$
+        \item $P(\text{AI} \mid \text{love}) = \frac{1}{2} = 0.5$
+    \end{itemize}
+\end{frame}% ---- sections/nlp-intro/probabily_sequence ----
+\section{Probability of a Sequence}
+\begin{frame}{Probability of a sequence}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/prob-seq-1.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Probability of a sequence}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/prob-seq-2.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Sentence not in corpus}
+    \textbf{Problem:} Corpus almost never contains the exact sentence we are interested in or even its longer subsequences. \\[1em]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{images/nlp-intro/sentence-not-in-corpus.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Approximation of sequence probability}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/approx-seq-prob.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Approximation of sequence probability}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/approx-seq-prob-2.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Quiz}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/quiz-seq-prob.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}% ---- sections/nlp-intro/start_end_tokens ----
+\section{Start and End Tokens}
+\begin{frame}{}
+    \LARGE N-gram Models: \textbf{Start and End Tokens}
+\end{frame}
+
+\begin{frame}{Why Use Special Tokens?}
+    \begin{itemize}
+        \item \textbf{Start:} \texttt{<s>} or \texttt{<start>}
+        \item \textbf{End:} \texttt{</s>} or \texttt{<end>}
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Benefits:}
+    \begin{itemize}
+        \item Helps model sentence boundaries
+        \item Enables generation and evaluation
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Start of sentence token \texttt{<s>}}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/sos-token.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Start of sentence token \texttt{<s>} for N-grams}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/sos-token-ngram.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{End of sentence token \texttt{</s>}  - motivation}
+    \foreach \i in {1,...,5} { % Integers from 1 to 5
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/nlp-intro/eos-token-\i.png}
+            \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+
+\begin{frame}{End of sentence token \texttt{</s>}  - solution}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/nlp-intro/eos-token-soln.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{End of sentence token \texttt{</s>} for N-grams}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/nlp-intro/eos-token-ngram.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Example - bigram}
+    \textbf{Corpus:}
+    \begin{itemize}
+        \setlength{\itemsep}{0.1em}
+        \item \texttt{<s> Lyn drinks chocolate </s>}
+        \item \texttt{<s> John drinks tea </s>}
+        \item \texttt{<s> Lyn eats chocolate </s>}
+    \end{itemize}
+
+    \vspace{0.5em}
+    \begin{columns}[t]
+        \begin{column}{0.5\textwidth}
+            \[ P(\text{Lyn} \mid \text{\texttt{<s>}}) = \frac{2}{3} \]
+            \[ P(\text{drinks} \mid \text{Lyn}) = \frac{1}{2} \]
+            \[ P(\text{chocolate} \mid \text{eats}) = \frac{1}{1} \]
+        \end{column}
+        \begin{column}{0.5\textwidth}
+            \[ P(\text{John} \mid \text{\texttt{<s>}}) = \frac{1}{3} \]
+            \[ P(\text{chocolate} \mid \text{drinks}) = \frac{1}{2} \]
+            \[ P(\text{\texttt{</s>}} \mid \text{tea}) = \frac{1}{1} \]
+        \end{column}
+    \end{columns}
+
+    \vspace{0.5em}
+    Multiplying along \texttt{<s> Lyn drinks chocolate </s>} gives
+    $\frac{2}{3} \times \frac{1}{2} \times \frac{1}{2} \times \frac{2}{2} = \frac{1}{6}$.
+\end{frame}
+
+\begin{frame}{Quiz}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/nlp-intro/quiz-sos-eos.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}% ---- sections/nlp-intro/count_matrices ----
+\section{Count and Probability Matrices}
+\begin{frame}{Count and Probability Matrices}
+    \textbf{Count Matrix:} A matrix that counts occurrences of word pairs in a corpus.
+    
+    \vspace{1em}
+    \textbf{Probability Matrix:} A matrix that calculates probabilities of word pairs based on counts.
+    
+    \vspace{1em}
+    \textbf{Example:} For the sentence ``I love NLP. I love AI.''
+    \begin{itemize}
+        \item Count Matrix: Counts how many times each word appears with every other word.
+        \item Probability Matrix: Calculates the probability of each word appearing given the previous word.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Count Matrix}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/nlp-intro/count-matrix.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Count Matrix Example}
+    \textbf{Text:} ``I love NLP. I love AI.''
+    
+    \vspace{1em}
+    \textbf{Bigrams:}
+    \begin{itemize}
+        \item (I, love): 2
+        \item (love, NLP): 1
+        \item (love, AI): 1
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Count Matrix:}
+    \begin{itemize}
+        \item Rows: Words in the corpus
+        \item Columns: Words in the corpus
+        \item Cells: Count of occurrences of each word pair
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Probability Matrix}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/nlp-intro/probability-matrix.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Probability Matrix Example}
+    \textbf{Probability Calculation:}
+    
+    \vspace{1em}
+    \textbf{Bigram Probability:}
+    \[
+        P(\text{love} \mid \text{I}) = \frac{\text{Count}(\text{I}, \text{love})}{\text{Count}(\text{I})} = \frac{2}{2} = 1
+    \]
+    
+    \vspace{1em}
+    \textbf{Probability Matrix:}
+    \begin{itemize}
+        \item Rows: Words in the corpus
+        \item Columns: Words in the corpus
+        \item Cells: Probability of each word given the previous word
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{From Probability Matrix to Language Model}
+    A \textbf{language model} assigns a probability to any sequence of words. The
+    probability matrix is one: read a row to predict the next word, multiply along a
+    path to score a whole sentence.
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.62\textheight,width=\textwidth,keepaspectratio]{images/nlp-intro/language-model.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+% ---- sections/nlp-intro/out_of_vocabulary ----
+\section{Out of vocabulary words}
+\begin{frame}{}
+    \LARGE N-gram Models: \textbf{Out of vocabulary words}
+\end{frame}
+
+\begin{frame}{Out of Vocabulary (OOV) Words}
+    \textbf{Problem:} Many words in a language are not present in the training corpus, leading to OOV issues. \\
+    \vspace{1em}
+    \pause
+    \textbf{Example:} The word ``quokka'' might not be in the training data. \\
+    \vspace{1em}
+    \pause
+    \textbf{Impact:} OOV words can lead to poor model performance and inaccurate predictions. \\
+    \vspace{1em}
+    \pause
+    \textbf{Closed vs. Open Vocabularies:}
+    \begin{itemize}
+        \item \textbf{Closed vocabulary:} Only words seen during training are recognized.
+        \item \textbf{Open vocabulary:} Model can handle unseen words.
+    \end{itemize}
+    \vspace{0.5em}
+    \pause
+    \textbf{Solution:} Use a special tag \textbf{\texttt{<UNK>}} in the corpus and input to represent unknown words.
+\end{frame}
+
+\begin{frame}{Using \texttt{<UNK>} Tokens}
+    \textbf{Using \texttt{<UNK>}:} Replace rare or unseen words with the special token \texttt{<UNK>}. \\
+    \vspace{1em}
+    \pause
+    \textbf{Why?} Helps the model generalize to words it has not seen during training. \\
+    \vspace{1em}
+    \pause
+    \textbf{Example:}
+    \begin{itemize}
+        \item Original: \texttt{I love ChatGPT}
+        \item With OOV handling: \texttt{I love <UNK>}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{How to Use \texttt{<UNK>} in the Corpus}
+    \begin{enumerate}
+        \item \textbf{Create vocabulary $V$:} Build a list of all words to be recognized (e.g., most frequent words).
+        \item \textbf{Replace OOV words:} For any word in the corpus not in $V$, replace it with \texttt{<UNK>}.
+        \item \textbf{Estimate probabilities:} Treat \texttt{<UNK>} as a regular word when computing word probabilities.
+    \end{enumerate}
+    \vspace{1em}
+    This approach allows the model to handle unseen words gracefully during inference.
+\end{frame}
+
+\begin{frame}{Example}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/nlp-intro/oov-unk.png}
+        \caption*{\scriptsize Source: DeepLearning.AI, \textit{NLP with Probabilistic Models}, Week 3 slides.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{How to Create Vocabulary $V$}
+    \textbf{Criteria for Vocabulary Selection:}
+    \begin{itemize}
+        \item \textbf{Minimum word frequency $f$:} Only include words that appear at least $f$ times in the corpus.
+        \item \textbf{Maximum vocabulary size $|V|$:} Limit $V$ to the top $|V|$ most frequent words.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Use \texttt{<UNK>} Sparingly:} Choose $f$ and $|V|$ to minimize the number of words replaced by \texttt{<UNK>}, while keeping the vocabulary manageable.
+
+    \vspace{1em}
+    \textbf{Caution:} A large \texttt{<UNK>} rate makes a model look good on its own terms, because predicting one frequent token is easy. Two models are only comparable if they were built with the same vocabulary $V$.
+\end{frame}% ---- sections/nlp-intro/smoothing ----
+\section{Smoothing}
+\begin{frame}{}
+    \LARGE N-gram Models: \textbf{Smoothing}
+\end{frame}
+
+\begin{frame}{Zero Counts Are Not Zero Probabilities}
+    \texttt{<UNK>} fixes words missing from $V$. It does nothing for a pair of words
+    that are both in $V$ but never appeared \emph{together}.
+
+    \vspace{1em}
+    For the corpus \texttt{I am happy because I am learning} we computed
+    \[
+        P(\text{happy} \mid \text{I}) = \frac{C(\text{I happy})}{C(\text{I})}
+        = \frac{0}{2} = 0
+    \]
+    even though ``I'' and ``happy'' are both perfectly ordinary words.
+
+    \vspace{1em}
+    \begin{itemize}
+        \item One zero factor drives the whole sentence probability to $0$.
+        \item $\log 0 = -\infty$, so perplexity is undefined rather than merely bad.
+        \item Longer contexts make this worse: most trigrams a model meets at test
+        time were never seen in training.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Add-One (Laplace) Smoothing}
+    \textbf{Idea:} pretend every possible n-gram was seen once more than it was.
+
+    \[
+        P_{\text{Laplace}}(w_i \mid w_{i-1})
+        = \frac{C(w_{i-1}, w_i) + 1}{C(w_{i-1}) + |V|}
+    \]
+
+    \begin{itemize}
+        \item The $+1$ in the numerator lifts unseen pairs off zero.
+        \item The $+|V|$ in the denominator is what keeps each row summing to $1$:
+        one unit is added for every word that could follow $w_{i-1}$.
+        \item \textbf{Add-$k$} is the same move with a smaller nudge, $k < 1$:
+        \[
+            P_{\text{add-}k}(w_i \mid w_{i-1})
+            = \frac{C(w_{i-1}, w_i) + k}{C(w_{i-1}) + k\,|V|}
+        \]
+    \end{itemize}
+
+\framebreak
+    \textbf{Worked example.} Same corpus, $V = \{$I, am, happy, because, learning$\}$,
+    so $|V| = 5$ and $C(\text{I}) = 2$.
+
+    \vspace{0.5em}
+    \begin{columns}[t]
+        \begin{column}{0.5\textwidth}
+            \textbf{Unsmoothed}
+            \[ P(\text{am} \mid \text{I}) = \frac{2}{2} = 1 \]
+            \[ P(\text{happy} \mid \text{I}) = \frac{0}{2} = 0 \]
+        \end{column}
+        \begin{column}{0.5\textwidth}
+            \textbf{Add-one}
+            \[ P(\text{am} \mid \text{I}) = \frac{2+1}{2+5} = \frac{3}{7} \]
+            \[ P(\text{happy} \mid \text{I}) = \frac{0+1}{2+5} = \frac{1}{7} \]
+        \end{column}
+    \end{columns}
+
+    \vspace{0.5em}
+    Nothing is zero any more, and the five smoothed probabilities still sum to $1$.
+    The mass came out of the one bigram we actually observed, whose estimate fell
+    from $1$ to $3/7$.
+
+\framebreak
+    \textbf{The trade-off:} that is a lot of mass to give away.
+
+    \begin{itemize}
+        \item Real vocabularies hold tens of thousands of words, so $|V|$ dwarfs
+        $C(w_{i-1})$ and add-one hands almost all the probability to n-grams that
+        were never seen.
+        \item Add-$k$ softens this but leaves the same flaw: every unseen n-gram gets
+        the \emph{same} estimate, whether it is plausible English or nonsense.
+        \item Practical models instead fall back on shorter contexts, which are
+        estimated from more data. If the trigram $(w_{i-2}, w_{i-1}, w_i)$ is unseen,
+        use the bigram $(w_{i-1}, w_i)$; if that is unseen too, use the unigram.
+        \begin{itemize}
+            \item \textbf{Backoff:} drop to the shorter context only when the longer
+            one has count zero.
+            \item \textbf{Interpolation:} always mix all orders,
+            $\hat{P} = \lambda_1 P(w_i) + \lambda_2 P(w_i \mid w_{i-1})
+            + \lambda_3 P(w_i \mid w_{i-2}, w_{i-1})$, with
+            $\sum_j \lambda_j = 1$ and the $\lambda_j$ tuned on held-out data.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/nlp-intro/perplexity ----
+\section{Evaluating Language Models: Perplexity}
+
+\begin{frame}[allowframebreaks]{Perplexity}
+
+\begin{itemize}
+    \item Perplexity (PPL) measures how well a language model predicts a sequence of words.
+    Intuitively, it reflects ``on average, how many choices the model is unsure about'' per word.
+
+    \item Formula:
+    \[
+        \text{PPL}(W) = P(w_1, \dots, w_N)^{-\frac{1}{N}}
+        = \exp\Bigg(-\frac{1}{N} \sum_{i=1}^{N} \log P(w_i \mid w_1, \dots, w_{i-1}) \Bigg)
+    \]
+
+    \item How to interpret:
+    \begin{itemize}
+        \item Lower perplexity → model assigns higher probability to the test set sequences → better predictions.
+    \end{itemize}
+\framebreak
+    \item Why it matters:
+    \begin{itemize}
+        \item Standard metric for evaluating language models, from n-gram models to neural LMs.
+        \item Only compare perplexities of models that share the same vocabulary $V$.
+    \end{itemize}
+
+    \item Example, scoring both models on the same held-out text with the same $V$:
+    \begin{itemize}
+        \item Bigram model → PPL $\approx$ 200: on average it is choosing between
+        roughly two hundred plausible next words.
+        \item Neural LM → PPL $\approx$ 20: the same choice, narrowed tenfold.
+    \end{itemize}
+
+    \item Caveat: perplexity rewards fluency on held-out text, and nothing else. It
+    says nothing about whether the model is truthful, useful, or safe.
+\end{itemize}
+
+\end{frame}
+% ---- sections/nlp-intro/limitations ----
+\section{Limitations}
+\begin{frame}{}
+    \LARGE N-gram Models: \textbf{Limitations}
+\end{frame}
+
+\begin{frame}{N-gram Model Limitations}
+    \begin{itemize}
+        \item[\faWarning] \textbf{Data Sparsity}
+        \item[\faWarning] \textbf{Limited Context} (only N-1 words)
+        \item[\faWarning] \textbf{Explodes with Vocabulary Size}
+        \item[\faWarning] \textbf{Doesn't Capture Semantics/Syntax}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{General NLP Challenges}
+
+Beyond N-grams, NLP as a whole still faces some big challenges:
+
+\begin{itemize}
+    \item \textbf{Bias:} Models can pick up and even increase unfairness from the data they learn from.
+    \item \textbf{Needs Lots of Data:} Modern NLP needs huge amounts of labeled text, which is hard and expensive to get.
+    \item \textbf{Ambiguity:} Language can be confusing. In ``I saw the man with the telescope'', who has the telescope?
+    \item \textbf{Many Languages:} It's tough to make models that work well for every language, especially those with little data.
+    \item \textbf{Expensive to Train:} Training big models costs a lot of money and energy, so not everyone can do it.
+\end{itemize}
+\end{frame}
+
+% ---- sections/nlp-intro/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE N-gram Models: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Beyond N-grams}
+    \begin{itemize}
+        \item Word Embeddings (Word2Vec) and Neural Language Models (RNNs, LSTMs)
+        \item Transformer-based Models (BERT, GPT)
+        \item Subword Tokenization (Byte-Pair Encoding)
+        \item Pretrained Language Models
+        \item Contextual Representations
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item NLP enables machines to understand human language
+        \item N-grams model word sequences simply and effectively
+        \item Sequence notation and probability estimation are essential
+        \item Start/end/UNK tokens improve modeling and robustness
+        \item Smoothing keeps unseen contexts from collapsing a sentence to probability zero
+        \item Perplexity scores a model on held-out text, given a fixed vocabulary
+        \item N-gram models are limited $\rightarrow$ neural models offer solutions
+    \end{itemize}
+\end{frame}% ---- sections/nlp-intro/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE NLP: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \small
+    \begin{itemize}
+        \item Jurafsky, D., \& Martin, J. H. (2026). \textit{Speech and Language Processing (3rd Ed Draft)} – \url{https://web.stanford.edu/~jurafsky/slp3/}
+        \item CMU CS 11-711 Advanced NLP (Graham Neubig) – \url{https://cmu-anlp.github.io/}
+        \item Stanford CS224N, Natural Language Processing with Deep Learning – \url{https://web.stanford.edu/class/cs224n/}
+        \item Manning, C. D., Raghavan, P., \& Sch\"utze, H. (2008). \textit{Introduction to Information Retrieval} – \url{https://nlp.stanford.edu/IR-book/}
+        \item Bengio et al. (2003) – A Neural Probabilistic Language Model, JMLR 3, 1137--1155
+        \item Mikolov et al. (2013) – Efficient Estimation of Word Representations in Vector Space
+        \item Vaswani et al. (2017) – Attention Is All You Need
+        \item Younes Bensouda Mourri \& \L{}ukasz Kaiser, \textit{Natural Language Processing Specialization}, DeepLearning.AI – \url{https://www.deeplearning.ai/specializations/natural-language-processing}
+        \item Dan Klein, \textit{Natural Language Processing} slides, UC Berkeley (via T. Berg-Kirkpatrick, CMU) – \url{https://www.cs.cmu.edu/~arielpro/15381f16/slides/NLP_guest_lecture.pdf}
+    \end{itemize}
+\end{frame}
+
+
+\end{document} 

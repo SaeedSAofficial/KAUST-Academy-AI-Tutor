@@ -7,11 +7,11 @@ Quick map:
 - Stage guides: `curriculum/stage1-prerequisites/`, `curriculum/intro-stage/` (Stage 2), `curriculum/advanced-stage/` (Stage 3),
   `curriculum/summer/week1-8.md` (Stage 4). Each stage's README has the schedule and Colab links
 - Labs: `labs/intro-stage/day1-4/` + `exams-2026/`, `labs/advanced-stage/day1-3/` + `past-exams-2025/` + `past-exams-2026/`
-  (Summer labs live in the official repo and are linked from each week guide)
+  `labs/summer/` (Summer labs, same layout as the official `Labs/`, solutions beside the exercises)
 - Slides: `slides/intro-stage/`. Summaries: `summaries/`. Quizzes: `quizzes/`. Formulas: `cheatsheets/`
 - Newest official sources (once `./scripts/fetch_official.sh` has run): `official/courses/LaTeX/sections/<topic>/*.tex`,
   `official/courses/Labs/<Course>/`, `official/stage2/`, `official/stage3/`
 - Every deck and lab across all courses: `curriculum/full-catalog.md`
 
-If `official/` is missing and the student asks about Summer-level content, offer to run
-`./scripts/fetch_official.sh` first so you can read the exact slide sources.
+Summer slide text: `slides/summer/<Course>/<deck>.tex` (figures are in the PDFs linked from each week guide).
+For anything not in this repo, offer to run `./scripts/fetch_official.sh` first so you can read the official sources.

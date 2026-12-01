@@ -1,0 +1,1058 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/08_Fine_Tuning_LLMs_and_RLHF.pdf
+% Flattened from LaTeX/Natural_Language_Processing/08_Fine_Tuning_LLMs_and_RLHF.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric}
+
+% Include project preamble files for consistency
+
+\title[Fine-Tuning LLMs and RLHF]{Fine-Tuning LLMs and RLHF}
+
+\begin{document}
+
+\title[Fine-Tuning LLMs and RLHF]{Fine-Tuning LLMs and RLHF}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/llm-rlhf/toc ----
+\begin{frame}[plain]
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/llm-rlhf/rlhf_ppo_overview_pipeline.png}
+    \caption*{\scriptsize Lambert, Castricato, von Werra \& Havrilla, ``Illustrating Reinforcement Learning from Human Feedback (RLHF),'' Hugging Face Blog, 2022.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{Table of Contents}
+  \scriptsize
+  \begin{enumerate}
+    \item \textcolor{red}{Motivation}
+    \item Learning Outcomes
+    \item \textcolor{red}{Fine-Tuning Methods for LLMs}
+    \begin{enumerate}
+      \scriptsize
+      \item Categories of Fine-Tuning
+      \item \textcolor{red}{Full Fine-Tuning (FT)}
+      \item \textcolor{red}{Parameter-Efficient Fine-Tuning (PEFT)}
+    \end{enumerate}
+    \item \textcolor{red}{Supervised Fine-Tuning (SFT)}
+    \begin{enumerate}
+      \scriptsize
+      \item What is SFT?
+      \item Datasets for SFT
+      \item Domain-Specific SFT
+      \item Limitations of SFT
+    \end{enumerate}
+    \item \textcolor{red}{RLHF --- Reinforcement Learning with Human Feedback}
+    \begin{enumerate}
+      \scriptsize
+      \item Why RLHF?
+      \item The RLHF Pipeline
+    \end{enumerate}
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[t]{Table of Contents (cont.)}
+  \scriptsize
+  \begin{enumerate}
+    \setcounter{enumi}{5}
+    \item \textcolor{red}{Reward Model (RM)}
+    \item \textcolor{red}{RLHF Training with PPO}
+    \item \textcolor{red}{Direct Preference Optimization (DPO)}
+    \item \textcolor{red}{Beyond DPO: ORPO and KTO}
+      \begin{enumerate}
+        \scriptsize
+        \item ORPO
+        \item KTO
+      \end{enumerate}
+    \item \textcolor{red}{Constitutional AI and RLAIF}
+      \begin{enumerate}
+        \scriptsize
+        \item Constitutional AI
+        \item RLAIF
+      \end{enumerate}
+    \item \textcolor{red}{LoRA and Quantized LoRA}
+      \begin{enumerate}
+        \scriptsize
+        \item What is LoRA?
+        \item Benefits of LoRA
+        \item What is QLoRA?
+        \item Applications of LoRA / QLoRA
+      \end{enumerate}
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[t]{Table of Contents (cont.)}
+  \scriptsize
+  \begin{enumerate}
+    \setcounter{enumi}{11}
+    \item \textcolor{red}{PEFT Beyond LoRA}
+      \begin{enumerate}
+        \scriptsize
+        \item Prefix and Prompt Tuning
+        \item Adapters and (IA)$^3$
+        \item DoRA
+        \item Choosing a PEFT Method
+      \end{enumerate}
+    \item \textcolor{red}{Model Merging and Continual Learning}
+      \begin{enumerate}
+        \scriptsize
+        \item Task Vectors and Task Arithmetic
+        \item Merging Recipes
+        \item Continual Learning and Forgetting
+      \end{enumerate}
+    \item \textcolor{red}{Limitations of Fine-Tuning and RLHF}
+    \item \textcolor{red}{Future Directions}
+    \item \textcolor{red}{Summary}
+  \end{enumerate}
+\end{frame}
+% ---- sections/llm-rlhf/motivation ----
+\begin{frame}[t]{Motivation}
+  \begin{itemize}
+    \item<+-> Pre-trained LLMs are powerful but not aligned to specific use-cases or human preferences.
+    \item<+-> \textbf{We need:}
+      \begin{itemize}
+        \item Adaptability (domain tuning)
+        \item Alignment (user intention)
+        \item Efficiency (cost-effective methods)
+      \end{itemize}
+    \item<+-> Fine-tuning and RLHF bridge the gap between general intelligence and practical usability.
+  \end{itemize}
+  \vspace{0.5em}
+  \textbf{Motivating Examples:}
+  \begin{itemize}
+    \item[] $\triangleright$ GPT-3 $\rightarrow$ InstructGPT
+    \item[] $\triangleright$ LLaMA $\rightarrow$ Alpaca, Vicuna
+    \item[] $\triangleright$ ChatGPT \& Claude $\rightarrow$ RLHF-tuned
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/learning-outcomes ----
+\begin{frame}[t]{Learning Outcomes}
+  After this session, you will be able to:
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Explain and compare different fine-tuning methods for LLMs
+    \item[\textcolor{red}{$\blacktriangleright$}] Understand the pipeline of Supervised Fine-Tuning and RLHF
+    \item[\textcolor{red}{$\blacktriangleright$}] Describe PPO (Proximal Policy Optimization) and DPO (Direct Preference Optimization)
+    \item[\textcolor{red}{$\blacktriangleright$}] Apply Low-Rank Adaptation (LoRA) and Quantized LoRA for efficient tuning
+    \item[\textcolor{red}{$\blacktriangleright$}] Choose a PEFT method from task, data size, and serving constraints
+    \item[\textcolor{red}{$\blacktriangleright$}] Explain model merging with task vectors, and when it beats retraining
+    \item[\textcolor{red}{$\blacktriangleright$}] Compare ORPO and KTO against PPO and DPO for preference tuning
+    \item[\textcolor{red}{$\blacktriangleright$}] Describe Constitutional AI and RLAIF, and the limits of AI feedback
+    \item[\textcolor{red}{$\blacktriangleright$}] Analyze trade-offs, limitations, and future directions of LLM adaptation
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/fine-tuning-methods-for-llms ----
+\begin{frame}[plain]
+  \centering
+  \vspace*{0.18\paperheight}
+  \LARGE \textbf{Fine-Tuning Methods for LLMs}
+\end{frame}
+
+\begin{frame}{Categories of Fine-Tuning}
+  \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.4}
+    \begin{tabular}{|l|>{\raggedright\arraybackslash}p{5.6cm}|c|c|}
+      \hline
+      \textbf{Method} & \textbf{Description} & \textbf{Trained params} & \textbf{Cost} \\
+      \hline
+      Full FT & Retrain all weights & All & Expensive \\
+      Adapter & Insert small bottleneck layers (Houlsby et al., 2019) & Few & Efficient \\
+      Prefix / Prompt & Tune continuous prompt vectors, base model frozen & Few tokens & Efficient \\
+      LoRA / QLoRA & Low-rank weight deltas & Very few & Very efficient \\
+      Instruction tuning & Tune on instruction-response datasets & All or part & Varies \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.4em}
+  {\scriptsize Instruction tuning is an orthogonal axis: it describes \emph{what data} the model is tuned on, and can be done with any of the methods above.}
+\end{frame}
+
+\begin{frame}[t]{Full Fine-Tuning (FT)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Definition:} Fine-tune all parameters of the pre-trained model on downstream data.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Historical Use:} Common in early GPT-2 and BERT applications.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pros:}
+      \begin{itemize}
+        \item Maximum flexibility and performance
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Cons:}
+      \begin{itemize}
+        \item Expensive (requires large compute resources)
+        \item Prone to catastrophic forgetting
+        \item Not efficient for large models
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Full Fine-Tuning Workflow}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.74\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/finetune_training_loop_batches.png}
+    \caption*{\scriptsize Source: IBM watsonx.ai documentation, ``Full fine tuning,'' \url{https://www.ibm.com/docs/en/watsonx/w-and-w/2.1.0?topic=tuning-full-fine}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Parameter-Efficient Fine-Tuning (PEFT)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key Idea:} Keep the base model frozen, tune only a small subset of parameters.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Types:}
+    \begin{itemize}
+      \item Adapter Modules (Houlsby et al., 2019)
+      \item Prefix Tuning (Li \& Liang, 2021) and Prompt Tuning (Lester et al., 2021)
+      \item LoRA / QLoRA
+    \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Benefits:}
+    \begin{itemize}
+      \item Enables multi-tasking and personalization
+      \item Suitable for low-resource adaptation
+      \item Reduces compute and memory requirements
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{Parameter-Efficient Fine-Tuning (PEFT)}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/finetune_peft_overview.png}
+\end{frame}
+% ---- sections/llm-rlhf/supervised-fine-tuning-sft ----
+\begin{frame}{Supervised Fine-Tuning (SFT)}
+  \begin{center}
+    \Large
+    Supervised Fine-Tuning (SFT)
+  \end{center}
+\end{frame}
+
+
+\begin{frame}{What is Supervised Fine-Tuning (SFT)?}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.60\paperwidth,height=0.58\paperheight,keepaspectratio]{images/llm-rlhf/finetune_sft_pretraining_pipeline.png}
+    \caption*{\scriptsize Source: Argilla, ``Collecting RLHF data'' (docs.argilla.io); left panel from Ouyang et al., 2022.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Supervised Fine-Tuning For Gemini LLM}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.60\paperwidth,height=0.58\paperheight,keepaspectratio]{images/llm-rlhf/finetune_sft_task_adaptation.png}
+    \caption*{\scriptsize Source: E.~Huizenga \& M.~Hu, ``When to use supervised fine-tuning for Gemini,'' Google Cloud Blog, 2024.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Datasets for Supervised Fine-Tuning (SFT)}
+  \begin{itemize}
+    \item \textbf{Instructional datasets:}
+    \begin{itemize}
+      \item \textbf{OpenAI:} InstructGPT, roughly 13k labeler-written demonstrations (never released publicly)
+      \item \textbf{Stanford Alpaca:} 52k instructions generated with OpenAI's \texttt{text-davinci-003} using the Self-Instruct recipe
+      \item \textbf{Others:} databricks-dolly-15k, ShareGPT, OASST1, UltraChat
+    \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Note where each one came from: Dolly and OASST1 are human-written, Alpaca and UltraChat are model-generated, ShareGPT is scraped conversations.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Note:} Quality of supervision greatly affects model behavior.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Domain-Specific SFT: Finance}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] General instruction data teaches broad helpfulness; \textbf{domain-specific SFT} adapts a model to a vertical using labeled in-domain data.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Finance datasets:}
+      \begin{itemize}
+        \item \textbf{FiQA} (WWW'18 challenge): aspect-based financial sentiment and opinion-based question answering.
+        \item \textbf{Financial PhraseBank} (Malo et al., 2014): 4{,}845 financial-news sentences labeled positive / negative / neutral from an investor's point of view by annotators with a finance background.
+        \item \textbf{SEC filings (10-K):} long regulatory filings used to tune models that read earnings reports and risk statements.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Two Routes to a Domain Model}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fine-tune an existing model.} \textbf{FinBERT} (Araci, 2019) is this recipe exactly: BERT further trained on a Reuters financial corpus, then fine-tuned on Financial PhraseBank. It reaches 0.86 accuracy where a same-size general model reaches 0.83.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pre-train from scratch on a mixed corpus.} \textbf{BloombergGPT} used 363B financial and 345B general tokens. Far more expensive, and worth it only with proprietary data at that scale.
+    \item[\textcolor{red}{$\blacktriangleright$}] For almost everyone the first route is the right one, and the same recipe applies to law, medicine, and code: a modest, high-quality in-domain set often beats a much larger generic one.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations of Supervised Fine-Tuning (SFT)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Cannot capture nuanced human preferences or values.
+    \item[\textcolor{red}{$\blacktriangleright$}] May reinforce existing biases or hallucinations present in the data.
+    \item[\textcolor{red}{$\blacktriangleright$}] Risk of overfitting, especially on synthetic or noisy datasets.
+    \item[\textcolor{red}{$\blacktriangleright$}] Often leads to safe but bland and generic responses.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/reinforcement-learning-with-human-feedback-rlhf ----
+\begin{frame}{RLHF --- Reinforcement Learning with Human Feedback}
+  \begin{center}
+    \Large
+    RLHF --- Reinforcement Learning with\\ Human Feedback
+  \end{center}
+\end{frame}
+
+
+\begin{frame}[t]{Why RLHF?}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] SFT doesn't teach the model what humans prefer.
+    \item[\textcolor{red}{$\blacktriangleright$}] RLHF introduces reward learning and policy optimization.
+    \item[\textcolor{red}{$\blacktriangleright$}] Inspired by InstructGPT (Ouyang et al., 2022).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{RLHF Pipeline Overview}
+  \begin{enumerate}
+    \item \textbf{Supervised Fine-Tuning (SFT):} Train the base model on instruction-response pairs.
+    \item \textbf{Reward Model (RM) Training:} Learn a reward function from human preference rankings.
+    \item \textbf{RL Optimization (e.g., PPO):} Optimize the language model to maximize the learned reward.
+  \end{enumerate}
+\end{frame}
+
+
+\begin{frame}{RLHF Pipeline}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.76\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/rlhf_three_step_pipeline.png}
+    \caption*{\scriptsize Ouyang et al., ``Training language models to follow instructions with human feedback,'' NeurIPS 2022, Fig.~2.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RLHF Pipeline}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/rlhf_training_loop_diagram.png}
+    \caption*{\scriptsize Source: Wu, You \& Du, ``AI generations: from AI 1.0 to AI 4.0,'' \textit{Frontiers in Artificial Intelligence} 8:1585629, 2025, Fig.~7.}
+  \end{figure}
+\end{frame}
+% ---- sections/llm-rlhf/reward-model-rm ----
+\begin{frame}{Reward Model (RM)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Given:} A prompt $x$ and two responses to it. The annotator marks one as preferred, giving a winner $y_w$ and a loser $y_l$.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Architecture:} Start from the SFT model and replace its next-token output layer with a scalar head, so $r_\phi(x,y)$ returns one score for a prompt-response pair.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pairwise loss} (the Bradley--Terry preference model):
+      \[
+      L_{\mathrm{RM}} = -\log \sigma\Big(r_\phi(x, y_w) - r_\phi(x, y_l)\Big)
+      \]
+      where $\sigma$ is the sigmoid function.
+    \item[\textcolor{red}{$\blacktriangleright$}] The loss constrains only the \emph{gap} between the two scores, so the absolute reward scale is arbitrary.
+    \item[\textcolor{red}{$\blacktriangleright$}] The RM acts as a proxy for human judgment in downstream RL optimization.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Reward Model Architecture}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.74\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/rlhf_reward_model_structure.png}
+    \caption*{\scriptsize Source: Cameron R.~Wolfe, ``The Story of RLHF,'' Deep (Learning) Focus, 2023.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Scoring a Preference Pair}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.74\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/rlhf_reward_model_preferences.png}
+    \caption*{\scriptsize Source: Lambert et al., ``RewardBench: Evaluating Reward Models for Language Modeling,'' 2024, Fig.~1.}
+  \end{figure}
+\end{frame}
+% ---- sections/llm-rlhf/rlhf-training-proximal-policy-optimization-ppo ----
+\begin{frame}[t]{PPO in the LLM Setting}
+  Text generation is cast as a sequential decision problem, one token at a time:
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Policy $\pi_\theta$:} the language model itself; $\pi_\theta(a_t \mid s_t)$ is its next-token distribution.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{State $s_t$:} the prompt plus every token generated so far.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Action $a_t$:} the next token, drawn from the vocabulary.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Rollout:} one complete sampled response to a prompt.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reward:} the RM scores the \emph{finished} response, so one number has to be credited back across every token that produced it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Advantage $\hat{A}_t$:} how much better action $a_t$ turned out than expected at $s_t$. A separate value model, trained alongside the policy, supplies that expectation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{RLHF Training: Proximal Policy Optimization (PPO)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Objective:} Maximize the reward given by the reward model (RM).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reward with KL penalty:} the RM score is shaped so the policy cannot drift far from the SFT model:
+      \[
+        R(x,y) = r_\phi(x,y) - \beta \log \frac{\pi_\theta(y \mid x)}{\pi_{\text{SFT}}(y \mid x)}
+      \]
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Clipped surrogate objective}, which PPO \emph{maximises}:
+      \[
+        L_{\mathrm{PPO}} = \hat{\mathbb{E}}_t\left[
+            \min\Big(\rho_t(\theta)\hat{A}_t,\,\,\,\, \text{clip}\big(\rho_t(\theta), 1 - \epsilon, 1 + \epsilon\big)\hat{A}_t\Big)
+          \right]
+      \]
+      where $\rho_t(\theta) = \frac{\pi_\theta(a_t|s_t)}{\pi_\text{old}(a_t|s_t)}$ is the probability ratio (not a reward) and $\hat{A}_t$ is the advantage estimate.
+    \item[\textcolor{red}{$\blacktriangleright$}] Clipping caps how far a single update can move the policy, which is what keeps the optimization stable.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{PPO --- Pros and Cons}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{\checkmark}] Stable optimization: the clip bounds every policy update.
+    \item[\textcolor{red}{\checkmark}] Learns from the model's own samples, so it can improve on behaviour never demonstrated in the SFT data.
+    \item[\textcolor{gray}{\texttimes}] Expensive: each step needs fresh rollouts, and four networks are in play at once, the policy, a frozen SFT copy for the KL term, the reward model, and the value model.
+    \item[\textcolor{gray}{\texttimes}] Sensitive to reward model errors: the policy optimizes the RM, not the humans behind it.
+    \item[\textcolor{gray}{\texttimes}] Many interacting hyperparameters ($\beta$, $\epsilon$, rollout size, value-loss weight).
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/direct-preference-optimization-dpo ----
+\begin{frame}[t]{Direct Preference Optimization (DPO)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key idea:} Optimize the policy directly on preference pairs, with no reward model and no RL rollouts.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reference:} Rafailov et al., 2023.
+  \end{itemize}
+
+  \vspace{0.4em}
+  \textbf{DPO loss}, on the same preference triples $(x, y_w, y_l)$ used to train an RM:
+
+  \[
+  L_{\mathrm{DPO}} = -\log \frac{
+      \exp\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)}\right)
+    }{
+      \exp\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)}\right) + \exp\left(\beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)
+    }
+  \]
+
+  \footnotesize
+  where $y_w$ is the preferred response, $y_l$ the dispreferred one, $\pi_\theta$ the policy being trained, $\pi_{\text{ref}}$ the frozen reference (SFT) policy, and $\beta$ controls how far $\pi_\theta$ is allowed to move away from $\pi_{\text{ref}}$.
+\end{frame}
+
+\begin{frame}[t]{Why DPO Works}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] Since $\frac{e^{a}}{e^{a} + e^{b}} = \sigma(a - b)$, the loss above is the same expression written with a sigmoid:
+      \[
+        L_{\mathrm{DPO}} = -\log \sigma\!\left(
+          \beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)}
+          - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}
+        \right)
+      \]
+    \item[\textcolor{red}{$\blacktriangleright$}] Compare it with the reward-model loss $-\log\sigma\big(r_\phi(x,y_w) - r_\phi(x,y_l)\big)$: the two are identical once we read
+      $\;\hat{r}_\theta(x,y) = \beta \log \frac{\pi_\theta(y \mid x)}{\pi_{\text{ref}}(y \mid x)}$ as an \emph{implicit} reward.
+    \item[\textcolor{red}{$\blacktriangleright$}] The policy is therefore its own reward model, which is what the paper's title refers to. Fitting the preferences fits the policy in one step.
+  \end{itemize}
+
+  \vspace{0.3em}
+  \textcolor{red}{\textbf{Benefits:}}
+  \begin{itemize}
+    \item Simpler and more stable than PPO: a plain supervised loss on a fixed dataset.
+    \item Two networks instead of four, and no sampling loop during training.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Direct Preference Optimization (DPO)}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.74\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/finetune_dpo_three_steps.png}
+    \caption*{\scriptsize Source: L.~M.~Po, ``Direct Preference Optimization (DPO) of LLMs: A Paradigm Shift,'' \textit{Medium}, 2024.}
+  \end{figure}
+\end{frame}
+% ---- sections/llm-rlhf/beyond-dpo ----
+\begin{frame}{Beyond DPO: ORPO and KTO}
+  \begin{center}
+    \Large
+    Beyond DPO: ORPO and KTO
+  \end{center}
+\end{frame}
+
+\begin{frame}[t]{ORPO: One Stage, No Reference Model}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key idea:} DPO removed the reward model but kept two things: a separate SFT stage and a frozen reference policy. ORPO removes both (Hong et al., 2024).
+  \end{itemize}
+
+  \vspace{0.3em}
+  Define the \textbf{odds} that the model produces $y$ rather than not, and penalise the chosen response's odds being no better than the rejected one's:
+  \[
+    \mathbf{odds}_\theta(y \mid x) = \frac{P_\theta(y \mid x)}{1 - P_\theta(y \mid x)},
+    \qquad
+    \mathcal{L}_{\mathrm{OR}} = -\log \sigma\!\left(\log \frac{\mathbf{odds}_\theta(y_w \mid x)}{\mathbf{odds}_\theta(y_l \mid x)}\right)
+  \]
+
+  This rides along with the ordinary SFT loss on the chosen response, in a single objective:
+  \[
+    \mathcal{L}_{\mathrm{ORPO}} = \mathbb{E}_{(x,\,y_w,\,y_l)}\big[\,\mathcal{L}_{\mathrm{SFT}} + \lambda\,\mathcal{L}_{\mathrm{OR}}\,\big]
+  \]
+
+  \footnotesize
+  There is no $\pi_{\text{ref}}$ anywhere in the expression: one model, one pass, one stage. The authors use $\lambda$ between 0.1 and 0.25 depending on the base model.
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{Why an Odds Ratio}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] SFT has no mechanism for pushing anything \emph{down}. It raises the likelihood of good answers and is indifferent to bad ones, which is why a second alignment stage was needed at all.
+    \item[\textcolor{red}{$\blacktriangleright$}] The odds ratio supplies that missing downward pressure, but gently. Hong et al.\ compare it to the plain probability ratio and find the latter ``leads to more extreme discrimination of the disfavored responses,'' suppressing token logits harder than a model still learning the task can absorb.
+    \item[\textcolor{red}{$\blacktriangleright$}] The asymmetry is the whole design: \emph{strong adaptation} toward the chosen response, \emph{weak penalty} on the rejected one. That is what lets alignment share a stage with SFT instead of following it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{What it buys:} one model in memory instead of two or four, and one training run instead of two or three. Mistral-ORPO-$\beta$, trained on UltraFeedback alone, reports 12.20\% on AlpacaEval 2.0 and 7.32 on MT-Bench.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{What it costs:} the reference policy was also a leash. Without $\pi_{\text{ref}}$ there is no KL term holding the model near its starting point, so $\lambda$ and the learning rate carry more weight than they do in DPO.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{ORPO Against RLHF and DPO}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.88\paperwidth,height=0.46\paperheight,keepaspectratio]{images/llm-rlhf/orpo_vs_rlhf_dpo_pipelines.png}
+    \caption*{\scriptsize Hong, Lee \& Thorne, ``ORPO: Monolithic Preference Optimization without Reference Model,'' \href{https://arxiv.org/abs/2403.07691v2}{arXiv:2403.07691v2}, Figure~2.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{KTO: Thumbs Up and Thumbs Down}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The data problem:} PPO, DPO and ORPO all need \emph{pairs}: two responses to the same prompt, ranked. Production systems collect something else: one response, with a thumbs up or down.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{KTO} (Ethayarajh et al., 2024) learns from that unpaired signal using the value function from Kahneman and Tversky's prospect theory, which is concave in gains, convex in losses, and measured against a reference point rather than in absolute terms:
+  \end{itemize}
+  \[
+    r_\theta(x,y) = \log \frac{\pi_\theta(y \mid x)}{\pi_{\text{ref}}(y \mid x)},
+    \qquad
+    z_0 = \mathrm{KL}\big(\pi_\theta(y' \mid x)\,\|\,\pi_{\text{ref}}(y' \mid x)\big)
+  \]
+  \[
+    v(x,y) =
+    \begin{cases}
+      \lambda_D\,\sigma\big(\beta\,(r_\theta(x,y) - z_0)\big) & \text{if } y \text{ is desirable}\\[0.2em]
+      \lambda_U\,\sigma\big(\beta\,(z_0 - r_\theta(x,y))\big) & \text{if } y \text{ is undesirable}
+    \end{cases}
+    \qquad
+    \mathcal{L}_{\mathrm{KTO}} = \mathbb{E}\big[\lambda_y - v(x,y)\big]
+  \]
+
+  \footnotesize
+  $z_0$ is the model's KL from $\pi_{\text{ref}}$, estimated cheaply from mismatched pairs in the microbatch. $\lambda_y$ is $\lambda_D$ or $\lambda_U$ as $y$ requires; these loss-aversion weights keep $\lambda_D n_D / \lambda_U n_U$ in $[1, 3/2]$, so at a 1:10 desirable-to-undesirable ratio set $\lambda_U = 1$ and $\lambda_D \in [10,15]$. $r_\theta$ still references $\pi_{\text{ref}}$: KTO drops the pairing, not the reference model.
+\end{frame}
+
+\begin{frame}[t]{Choosing a Preference Method}
+  \begin{center}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{|l|>{\raggedright\arraybackslash}p{3.0cm}|c|c|>{\raggedright\arraybackslash}p{3.3cm}|}
+      \hline
+      \textbf{Method} & \textbf{Data it needs} & \textbf{Models} & \textbf{Stages} & \textbf{Main risk} \\
+      \hline
+      PPO & Pairs, then prompts to roll out on & 4 & SFT, RM, RL & Instability; reward hacking \\
+      DPO & Preference pairs $(x, y_w, y_l)$ & 2 & SFT, then DPO & Sensitive to the SFT starting point \\
+      ORPO & Preference pairs $(x, y_w, y_l)$ & 1 & Single stage & No KL leash; $\lambda$ matters more \\
+      KTO & Unpaired thumbs up / down & 2 & SFT, then KTO & Needs $\lambda_D, \lambda_U$ set to the class balance \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.4em}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Start from the data you already have, not the leaderboard.} Unpaired feedback points at KTO, which tolerates skew paired methods cannot: discarding 90\% of the desirable data still beat DPO on Llama-7B. Curated pairs on a tight budget point at ORPO; pairs plus an existing SFT model point at DPO.
+    \item[\textcolor{red}{$\blacktriangleright$}] PPO stays the most expressive of the four, since it optimises against a reward model rather than a fixed dataset, and the hardest to get right.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/constitutional-ai-and-rlaif ----
+\begin{frame}{Constitutional AI and RLAIF}
+  \begin{center}
+    \Large
+    Constitutional AI and RLAIF
+  \end{center}
+\end{frame}
+
+\begin{frame}[t]{Constitutional AI: Principles as Supervision}
+  \begin{itemize}\itemsep0em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The problem with harmlessness data:} someone has to read the harmful output to label it. That does not scale, and it never says \emph{why} something was rejected: the rule lives in the labelers' heads.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Constitutional AI} (Bai et al., 2022) replaces those labels with a written list of principles, and gets the model to apply them to itself, in two stages:
+      \begin{itemize}
+        \item \textbf{SL-CAI (supervised).} Prompt a helpful-only model with red-team requests. Ask it to \emph{critique} its own response against a randomly sampled principle, then \emph{revise} it, and repeat. Fine-tune a pre-trained model on the revisions.
+        \item \textbf{RL-CAI (reinforcement).} Sample response pairs from the SL-CAI model, ask a feedback model which one the sampled principle prefers, and train a preference model on those labels: AI-written for harmlessness, still human for helpfulness. Then run RLHF against it.
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] The RL stage used \textbf{16 principles}, one sampled at random per comparison, so no single wording dominates the preference model.
+    \item[\textcolor{red}{$\blacktriangleright$}] The goal was a \emph{harmless but non-evasive} assistant: one that engages with a harmful request and explains its objection instead of refusing flatly.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Constitutional AI: The Two Stages}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.84\paperwidth,height=0.50\paperheight,keepaspectratio]{images/llm-rlhf/constitutional_ai_two_stages.png}
+    \caption*{\scriptsize Bai et al., ``Constitutional AI: Harmlessness from AI Feedback,'' \href{https://arxiv.org/abs/2212.08073v1}{arXiv:2212.08073v1}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{RLAIF: Replacing the Human Labeler}
+  \begin{itemize}\itemsep0.15em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key idea:} Everything in the RLHF pipeline stays the same except who produces the preference labels. An off-the-shelf LLM reads the prompt and two candidates and picks one (Lee et al., 2024).
+    \item[\textcolor{red}{$\blacktriangleright$}] The labeling prompt has four parts: a preamble stating the task, optional few-shot exemplars, the pair to annotate, and an ending such as ``\texttt{Preferred Response=}''. Asking the labeler for its reasoning first (chain of thought) generally improves agreement with humans.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{LLM labelers have position bias:} which candidate is shown first shifts the answer. The fix is mechanical: label each pair twice with the order reversed, and average the two preference distributions.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{d-RLAIF} goes one step further and deletes the reward model: score each rollout with the off-the-shelf LLM directly during RL. This avoids a reward model that goes stale as the policy moves away from the data it was fit on.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The economics:} human preference labels cost time and money per example; AI labels cost inference. The bottleneck moves from annotation throughput to having a labeler at least as capable as the model being aligned.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{RLAIF Against RLHF}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.44\paperwidth,height=0.56\paperheight,keepaspectratio]{images/llm-rlhf/rlaif_vs_rlhf_win_rates.png}
+    \caption*{\scriptsize Lee et al., ``RLAIF vs.\ RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback,'' \href{https://arxiv.org/abs/2309.00267v3}{arXiv:2309.00267v3}, Figure~1, left panel. Human-judged win rates against the SFT baseline.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{What AI Feedback Does and Does Not Buy}
+  \begin{itemize}\itemsep0.35em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The headline result is parity.} Against an SFT baseline, human raters preferred RLAIF 71\% of the time on summarisation and RLHF 73\%; on helpful dialogue, 63\% and 64\%. Head to head the two are statistically indistinguishable: 50\% on summarisation, 52\% on dialogue.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{On harmlessness the AI labeler was better:} 88\% harmless, against 76\% for RLHF and 64\% for the SFT baseline. This is the setting where the written principle is easiest to state and hardest for a tired human to apply consistently.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{It works with a same-size labeler.} On summarisation, an RLAIF run whose labeler was the same size as the policy still beat the SFT baseline 68\% of the time, and d-RLAIF was preferred over that run 60/40. The gain is therefore not purely distillation from a larger model.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The values come from the labeler.} You are copying a preference distribution that some other alignment process produced. Its blind spots become yours, silently, and no amount of scale surfaces them, which is why \emph{evaluating} alignment is a separate discipline from producing it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Looking ahead:} the same machinery now drives reasoning-model post-training, where the ``labeler'' is a verifier rather than a preference model. That story, and the RL algorithms built for it (GRPO and GSPO), belongs to the RL post-training lecture later in the course.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/lora-and-quantized-lora ----
+\begin{frame}{LoRA and Quantized LoRA}
+  \begin{center}
+    \Large
+    LoRA and Quantized LoRA
+  \end{center}
+\end{frame}
+
+\begin{frame}[t]{What is LoRA?}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key Idea:} Freeze the pre-trained weights and learn a low-rank update instead.
+    \item[\textcolor{red}{$\blacktriangleright$}] For a weight matrix $W \in \mathbb{R}^{d \times k}$:
+      \[
+      W' = W + \tfrac{\alpha}{r}\,\Delta W, \quad \Delta W = BA
+      \]
+      with $B \in \mathbb{R}^{d \times r}$, $A \in \mathbb{R}^{r \times k}$, and rank $r \ll \min(d,k)$.
+    \item[\textcolor{red}{$\blacktriangleright$}] Only $A$ and $B$ are trained: $r(d+k)$ parameters in place of $dk$.
+    \item[\textcolor{red}{$\blacktriangleright$}] $A$ is initialised from a Gaussian and $B$ to zero, so $\Delta W = 0$ at the first step and training starts from exactly the pre-trained model.
+    \item[\textcolor{red}{$\blacktriangleright$}] The scale $\alpha/r$ keeps the size of the update roughly independent of $r$, so changing the rank does not force a learning-rate retune.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What is LoRA?}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.80\paperwidth,height=0.60\paperheight,keepaspectratio]{images/llm-rlhf/finetune_lora_weight_update.png}
+    \caption*{\scriptsize Sebastian Raschka, ``Practical Tips for Finetuning LLMs Using LoRA (Low-Rank Adaptation),'' \textit{Ahead of AI}, 2023.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{Benefits of LoRA}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Very lightweight:} Well under 1\% of parameters are trainable, and the fraction shrinks as the base model grows: about 0.2\% for RoBERTa-large, and as little as 0.01\% for GPT-3 175B, a $10{,}000\times$ cut (Hu et al., 2021).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Hardware friendly:} Enables fine-tuning on consumer GPUs and even laptops.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{No inference overhead:} $BA$ can be folded back into $W$ once training ends, so a deployed LoRA model runs at exactly the speed of the base model.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Modular:} Supports plug-and-play adapters for different tasks or users.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Personalization:} Allows efficient user- or domain-specific adaptation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{QLoRA --- Quantized LoRA}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key Idea:} Fine-tune large language models in 4-bit precision using LoRA adapters.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scalability:} Enables fine-tuning of 65B parameter models on a single 48GB GPU.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Efficiency:} Matches full 16-bit fine-tuning on the benchmarks tested; the authors note that parity at 33B and 65B was not established (Dettmers et al., 2023).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Techniques:}
+      \begin{itemize}
+        \item 4-bit NormalFloat (NF4), a storage type matched to normally distributed weights
+        \item Double quantization: quantize the quantization constants too
+        \item Paged optimizers, to absorb memory spikes
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Weights are \emph{stored} in 4 bits but dequantized to BFloat16 for each matrix multiply, so compute precision is unchanged.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{QLoRA --- Quantized LoRA}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.88\paperwidth,height=0.58\paperheight,keepaspectratio]{images/llm-rlhf/qlora_memory_footprint_fig1.png}
+    \caption*{\scriptsize Dettmers, Pagnoni, Holtzman \& Zettlemoyer, ``QLoRA: Efficient Finetuning of Quantized LLMs,'' NeurIPS 2023, Fig.~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Applications of LoRA / QLoRA}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Instruction tuning for resource-constrained settings:}
+      \begin{itemize}
+        \item Enables fine-tuning large models on modest hardware (e.g., consumer GPUs, laptops).
+        \item Used for domain adaptation, personalization, and rapid prototyping.
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Models tuned this way:}
+      \begin{itemize}
+        \item \textbf{Guanaco} (Dettmers et al., 2023): a QLoRA fine-tune of LLaMA on OpenAssistant data; the 65B model trains in 24 hours on one 48GB GPU.
+        \item Base models such as \textbf{LLaMA} and \textbf{Mistral} are the \emph{targets} of LoRA tuning, not products of it.
+        \item The original \textbf{Alpaca} and \textbf{Vicuna} releases were full fine-tunes on 8$\times$A100; community LoRA reproductions came later.
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Model merging and compositionality:}
+      \begin{itemize}
+        \item Merge multiple LoRA adapters for multi-domain or multi-task capabilities.
+        \item Compose adapters for new tasks without retraining the base model.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/peft-beyond-lora ----
+\begin{frame}{PEFT Beyond LoRA}
+  \begin{center}
+    \Large
+    PEFT Beyond LoRA
+  \end{center}
+\end{frame}
+
+\begin{frame}[t]{The PEFT Family at a Glance}
+  \begin{center}
+    \scriptsize
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabular}{|l|>{\raggedright\arraybackslash}p{5.0cm}|c|c|}
+      \hline
+      \textbf{Method} & \textbf{What is trained} & \textbf{Trainable} & \textbf{Folds into $W$?} \\
+      \hline
+      Full fine-tuning & Every weight in the model & 100\% & --- \\
+      Adapters & Bottleneck MLPs inserted in each block & $\sim$3.6\% & No \\
+      Prefix tuning & Key/value prefixes at every layer & $\sim$0.1\% & No \\
+      Prompt tuning & A soft prompt at the input layer only & $<$0.01\% & No \\
+      LoRA & Low-rank update $\Delta W = BA$ & 0.01--0.2\% & Yes \\
+      (IA)$^3$ & Rescaling vectors on $K$, $V$, FFN & $\sim$0.02\% & Yes \\
+      DoRA & Magnitude vector plus low-rank direction & $\sim$0.8\% & Yes \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.5em}
+  {\scriptsize Each percentage is for the base model that method's own paper used (BERT-base, GPT-2, T5-XXL, T0-3B, LLaMA-7B) and at that paper's own rank or bottleneck size, so the column is indicative, not a controlled comparison. In particular, DoRA's larger headline number is an artifact of its smaller base model: at matched rank on the same model, LoRA and DoRA train almost the same count (0.83\% vs 0.84\% on LLaMA-7B at $r=32$).}
+
+  \vspace{0.3em}
+  {\scriptsize \textbf{Folds into $W$} is the serving question: LoRA, DoRA and (IA)$^3$ are absorbed into the frozen weights after training, so inference costs nothing extra. Adapters and prefixes cannot be.}
+\end{frame}
+
+\begin{frame}{Accuracy Against Parameter Budget}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.42\paperwidth,height=0.62\paperheight,keepaspectratio]{images/llm-rlhf/peft_methods_accuracy_vs_params.png}
+    \caption*{\scriptsize Liu et al., ``Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning,'' \href{https://arxiv.org/abs/2205.05638v2}{arXiv:2205.05638v2}, Figure~2. PEFT methods applied to T0-3B; the dashed line is full fine-tuning.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{Soft Prompts: Prefix and Prompt Tuning}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key idea:} Leave every weight frozen and learn the \emph{input} instead: a short sequence of continuous vectors that behave like tokens but never map to real words.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prefix tuning} (Li \& Liang, 2021) prepends trainable key/value vectors at \emph{every} transformer layer, so later tokens attend to them as virtual tokens. About 0.1\% of parameters. Optimising the prefix directly proved unstable, so it is reparameterised through a small MLP during training and discarded afterwards.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prompt tuning} (Lester et al., 2021) simplifies this to the \emph{input embedding layer only}, with no reparameterisation. A 100-token prompt for T5-XXL is 409{,}600 parameters, roughly 0.004\% of the model.
+    \item[\textcolor{red}{$\blacktriangleright$}] Neither method touches a single pre-trained weight, so one frozen copy of the model can serve every task you have ever tuned.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Soft Prompts: Where They Win}
+  \begin{itemize}\itemsep0.6em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Storage.} A thousand tenants means a thousand prompt files of a few hundred kilobytes, on one shared model, rather than a thousand adapter checkpoints.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Small data.} Prefix tuning beats full fine-tuning at 50--500 training examples ($+2.9$ BLEU on average for table-to-text) and extrapolates better to unseen topics.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Domain shift.} Freezing the general-purpose weights limits overfitting: prompt tuning trained on SQuAD and evaluated zero-shot on TextbookQA beat full model tuning by 12.5 F1.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Soft Prompts: Where They Lag}
+  \begin{itemize}\itemsep0.6em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scale dependence.} Prompt tuning only reaches parity with full fine-tuning once the frozen model is large: Lester et al.\ show the gap closing at T5-XXL (11B) and widening steadily below it.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Context budget.} A 100-token prefix is 100 tokens the user no longer has, on every request forever.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{No fold-in.} The prefix must be re-inserted at inference, so it is a permanent change to the serving path rather than a one-off weight edit.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Adapters and (IA)$^3$}
+  \begin{itemize}\itemsep0.35em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Adapters} (Houlsby et al., 2019) insert a bottleneck module twice per block: after the attention projection and after the feed-forward layers. Each is a $d \to m \to d$ bottleneck with a skip connection: $2md + d + m$ parameters with $m \ll d$, initialised near zero so the module starts as an approximate identity.
+      \begin{itemize}
+        \item 3.6\% of parameters per task, within 0.4\% of full fine-tuning on GLUE, but real depth added to every forward pass.
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{(IA)$^3$} (Liu et al., 2022) adds no modules and trains no weights. It rescales three sets of \emph{activations} element-wise with learned vectors $l_k$, $l_v$, $l_{\mathrm{ff}}$:
+      \[
+        \mathrm{softmax}\!\left(\frac{Q\,(l_k \odot K^{\top})}{\sqrt{d_k}}\right)(l_v \odot V),
+        \qquad
+        \big(l_{\mathrm{ff}} \odot \gamma(W_1 x)\big)\,W_2
+      \]
+      540K parameters for T0-3B, up to $10{,}000\times$ fewer than full fine-tuning. The two payoffs are alternatives: a single-task model can fold the vectors into the weights, since $l \odot Wx = (l \odot W)x$; kept separate, they let one batch serve several tasks at once.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Adapter Placement and Structure}
+  \begin{figure}
+    \centering
+    \begin{tikzpicture}[
+      font=\tiny,
+      adpblk/.style={draw, rounded corners=2pt, minimum width=2.2cm, minimum height=0.30cm, inner sep=1pt, fill=gray!20},
+      adptrn/.style={draw, rounded corners=2pt, minimum width=2.2cm, minimum height=0.30cm, inner sep=1pt, fill=green!25},
+      adpmod/.style={draw, rounded corners=2pt, minimum width=2.2cm, minimum height=0.30cm, inner sep=1pt, fill=yellow!35},
+      adpwide/.style={draw, rounded corners=2pt, minimum width=2.3cm, minimum height=0.30cm, inner sep=1pt, fill=green!25},
+      adpsum/.style={draw, circle, inner sep=0.6pt, fill=white},
+      adpflow/.style={-{Stealth[length=1.4mm]}}
+    ]
+      \draw[dashed, rounded corners=3pt] (-1.30,-0.80) rectangle (1.80,4.55);
+      \node[adpblk] (l1) at (0,0.00) {Multi-headed attention};
+      \node[adpblk] (l2) at (0,0.56) {Feed-forward layer};
+      \node[adpmod] (l3) at (0,1.12) {Adapter};
+      \node[adpsum] (s1) at (0,1.60) {$+$};
+      \node[adptrn] (l4) at (0,2.08) {Layer Norm};
+      \node[adpblk] (l5) at (0,2.64) {2x Feed-forward layer};
+      \node[adpmod] (l6) at (0,3.20) {Adapter};
+      \node[adpsum] (s2) at (0,3.68) {$+$};
+      \node[adptrn] (l7) at (0,4.16) {Layer Norm};
+      \draw[adpflow] (0,-0.70) -- (l1.south);
+      \draw[adpflow] (l1) -- (l2);
+      \draw[adpflow] (l2) -- (l3);
+      \draw[adpflow] (l3) -- (s1);
+      \draw[adpflow] (s1) -- (l4);
+      \draw[adpflow] (l4) -- (l5);
+      \draw[adpflow] (l5) -- (l6);
+      \draw[adpflow] (l6) -- (s2);
+      \draw[adpflow] (s2) -- (l7);
+      \draw[adpflow] (l7.north) -- (0,4.45);
+      \draw[adpflow] (0,-0.45) -- (1.50,-0.45) -- (1.50,1.60) -- (s1.east);
+      \draw[adpflow] (0,2.36) -- (1.50,2.36) -- (1.50,3.68) -- (s2.east);
+      \node at (0.25,-1.12) {Transformer layer with adapters};
+
+      \draw[dashed, rounded corners=3pt, fill=yellow!18] (3.90,-0.80) rectangle (6.95,4.10);
+      \node[adpwide] (r2) at (5.20,0.60) {Feedforward down-project};
+      \node[adpwide] (r4) at (5.20,1.80) {Nonlinearity};
+      \node[adpwide] (r5) at (5.20,2.40) {Feedforward up-project};
+      \node[adpsum] (s3) at (5.20,3.55) {$+$};
+      \filldraw[fill=white] (4.45,0.00) circle (0.75mm);
+      \filldraw[fill=white] (4.75,0.00) circle (0.75mm);
+      \filldraw[fill=white] (5.05,0.00) circle (0.75mm);
+      \filldraw[fill=white] (5.35,0.00) circle (0.75mm);
+      \filldraw[fill=white] (5.65,0.00) circle (0.75mm);
+      \filldraw[fill=white] (5.95,0.00) circle (0.75mm);
+      \filldraw[fill=white] (5.05,1.20) circle (0.75mm);
+      \filldraw[fill=white] (5.35,1.20) circle (0.75mm);
+      \filldraw[fill=white] (4.45,3.00) circle (0.75mm);
+      \filldraw[fill=white] (4.75,3.00) circle (0.75mm);
+      \filldraw[fill=white] (5.05,3.00) circle (0.75mm);
+      \filldraw[fill=white] (5.35,3.00) circle (0.75mm);
+      \filldraw[fill=white] (5.65,3.00) circle (0.75mm);
+      \filldraw[fill=white] (5.95,3.00) circle (0.75mm);
+      \draw[adpflow] (5.20,-0.70) -- (5.20,-0.12);
+      \draw[adpflow] (5.20,0.12) -- (r2.south);
+      \draw[adpflow] (r2.north) -- (5.20,1.09);
+      \draw[adpflow] (5.20,1.31) -- (r4.south);
+      \draw[adpflow] (r4.north) -- (r5.south);
+      \draw[adpflow] (r5.north) -- (5.20,2.89);
+      \draw[adpflow] (5.20,3.11) -- (s3.south);
+      \draw[adpflow] (s3.north) -- (5.20,3.98);
+      \draw[adpflow] (5.20,-0.45) -- (6.65,-0.45) -- (6.65,3.55) -- (s3.east);
+      \node at (5.45,-1.12) {Adapter module};
+    \end{tikzpicture}
+    \caption*{\scriptsize Redrawn after Houlsby et al., ``Parameter-Efficient Transfer Learning for NLP,'' ICML 2019, \href{https://arxiv.org/abs/1902.00751}{arXiv:1902.00751}, Figure~2. Green is trained, grey is frozen; each adapter sits after a sub-layer's projection and before the residual add.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{DoRA: Magnitude and Direction}
+  \begin{itemize}\itemsep0.25em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Observation:} split a weight matrix into how long each column is and where it points. Under full fine-tuning the two changes are negatively correlated ($-0.62$): columns that turn a lot do not also grow. LoRA ties them together ($+0.83$).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{DoRA} (Liu et al., 2024) makes that split explicit before adapting:
+      \[
+        W = m\,\frac{V}{\lVert V \rVert_c},
+        \qquad m \in \mathbb{R}^{1 \times k},\quad V \in \mathbb{R}^{d \times k}
+      \]
+      where $\lVert \cdot \rVert_c$ is the vector norm taken down each column: $m$ holds one magnitude per column, $V$ holds the directions.
+    \item[\textcolor{red}{$\blacktriangleright$}] Initialise $m = \lVert W_0 \rVert_c$ and $V = W_0$, then adapt \emph{only the direction} with LoRA while training the magnitude vector directly:
+      \[
+        W' = m\,\frac{W_0 + BA}{\lVert W_0 + BA \rVert_c}
+      \]
+      $m$, $B$ and $A$ are trained; $W_0$ stays frozen, and the whole thing folds back into one matrix for serving.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{DoRA: Magnitude and Direction}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.52\paperwidth,height=0.62\paperheight,keepaspectratio]{images/llm-rlhf/peft_dora_decomposition.png}
+    \caption*{\scriptsize Liu et al., ``DoRA: Weight-Decomposed Low-Rank Adaptation,'' \href{https://arxiv.org/abs/2402.09353v6}{arXiv:2402.09353v6}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{Choosing a PEFT Method}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Default to LoRA or DoRA.} Good accuracy, no inference overhead, and every serving stack supports them. The extra magnitude vector costs $k$ numbers per matrix, so at matched rank the two train almost the same count (0.84\% vs 0.83\% on LLaMA-7B at $r=32$), and DoRA holds its accuracy better as the rank falls: on commonsense reasoning it reaches 78.4 against LoRA's 74.7 on LLaMA-7B, and 85.2 against 80.8 on LLaMA3-8B.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Many tenants, one model?} Soft prompts or (IA)$^3$. Per-tenant state drops to kilobytes, and (IA)$^3$ additionally lets one batch serve several tenants.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Tens to hundreds of examples?} Soft prompts and (IA)$^3$ hold up better than methods with more capacity to overfit.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{A genuinely new capability rather than a new style?} No PEFT method will get you there; that is a full fine-tune or continued pre-training question.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Adapters} are now mostly of historical interest for LLMs: they cost latency the fold-in methods do not, for no accuracy advantage.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/model-merging-and-continual ----
+\begin{frame}{Model Merging and Continual Learning}
+  \begin{center}
+    \Large
+    Model Merging and Continual Learning
+  \end{center}
+\end{frame}
+
+\begin{frame}[t]{Task Vectors and Task Arithmetic}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Key idea:} What a fine-tune \emph{learned} is a direction in weight space. Subtract the starting point and you can keep it, move it, and add it to something else (Ilharco et al., 2023).
+      \[
+        \tau = \theta_{\mathrm{ft}} - \theta_{\mathrm{pre}}, \qquad
+        \theta_{\mathrm{new}} = \theta_{\mathrm{pre}} + \lambda \textstyle\sum_i \tau_i
+      \]
+    \item[\textcolor{red}{$\blacktriangleright$}] This is element-wise arithmetic on checkpoints: no gradients and no retraining. The coefficient $\lambda$ is the one real hyperparameter, and it is tuned on a held-out set, not derived.
+    \item[\textcolor{red}{$\blacktriangleright$}] Three operations, all of which do something useful:
+      \begin{itemize}
+        \item \textbf{Negation} ($-\tau$) degrades the target behaviour while leaving control tasks roughly intact: negating a toxicity vector took GPT-2 from 4.8\% toxic generations to 0.8\%.
+        \item \textbf{Addition} ($\tau_A + \tau_B$) builds a multi-task model without data from either task.
+        \item \textbf{Analogy} ($\tau_C + (\tau_B - \tau_A)$) improves a fourth task using only vectors from the other three.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Task Vectors and Task Arithmetic}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.84\paperwidth,height=0.50\paperheight,keepaspectratio]{images/llm-rlhf/merging_task_vector_arithmetic.png}
+    \caption*{\scriptsize Ilharco et al., ``Editing Models with Task Arithmetic,'' ICLR 2023, \href{https://arxiv.org/abs/2212.04089v3}{arXiv:2212.04089v3}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{Merging Recipes}
+  \begin{itemize}\itemsep0.35em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Linear (model soup):} a weighted average of the checkpoints. Cheap, and the baseline every other method is measured against.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{SLERP:} interpolate along the geodesic rather than the chord, which avoids the drift toward the origin that straight-line averaging causes. Defined for two parents at a time.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{TIES} (Yadav et al., 2023) attacks the two ways task vectors interfere (redundant entries, and sign disagreement) in three steps:
+      \begin{itemize}
+        \item \textbf{Trim:} keep only the top 20\% of each $\tau$ by magnitude, reset the rest to zero.
+        \item \textbf{Elect sign:} for each parameter, pick the sign whose total magnitude across models is larger.
+        \item \textbf{Disjoint merge:} average \emph{only} the entries whose sign matches the elected one, leaving the zeros out of the denominator.
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{DARE} (Yu et al., 2024) is a preprocessing step, not a merge: \textbf{d}rop delta parameters at rate $p$ \textbf{a}nd \textbf{re}scale the survivors by $1/(1-p)$, so the expected update is unchanged. Dropping 90\% of an SFT delta, and 99\% on the largest models, costs little accuracy. It works only because those deltas are tiny; continued pre-training grows them and the method stops working. Note what is dropped: the \emph{delta}, never the merged weight.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{mergekit} (Goddard et al., 2024) implements all of these behind one config file, so trying a recipe costs minutes.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{TIES-Merging: Trim, Elect Sign, Merge}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.86\paperwidth,height=0.52\paperheight,keepaspectratio]{images/llm-rlhf/merging_ties_pipeline.png}
+    \caption*{\scriptsize Yadav, Tam, Choshen, Raffel \& Bansal, ``TIES-Merging: Resolving Interference When Merging Models,'' NeurIPS 2023, \href{https://arxiv.org/abs/2306.01708v2}{arXiv:2306.01708v2}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}[t]{Merging LoRA Adapters, and When It Fails}
+  \begin{itemize}\itemsep0.45em
+    \item[\textcolor{red}{$\blacktriangleright$}] A LoRA adapter is \emph{already} a task vector: $\tau = \tfrac{\alpha}{r}BA$. Fold each adapter into the base and merge the results, and every recipe above applies unchanged.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Do not average $A$ and $B$ separately.} The product is bilinear, so
+      $\tfrac{1}{2}(B_1 + B_2)\tfrac{1}{2}(A_1 + A_2) \neq \tfrac{1}{2}(B_1A_1 + B_2A_2)$;
+      the cross terms $B_1A_2$ and $B_2A_1$ are noise neither adapter ever trained. Merge in $\Delta W$ space, or concatenate the factors and let the rank grow.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Merging is only defined between homologous models:} the same architecture from the same pre-trained checkpoint. Two models with the same shape but different pre-training have no shared coordinate system, and the average is nonsense.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The failure mode is silent.} A bad merge still loads, still generates fluent text, and still scores respectably on the benchmarks the parents were good at. Safety behaviour and instruction-following degrade first and are exactly what a quick eval will not catch. Evaluate the merge, never the recipe.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t,allowframebreaks]{Continual Learning for Deployed Models}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] A deployed model is never finished: new domains, new products, new policy. Retraining from scratch each time is unaffordable, and tuning on only the new data causes \textbf{catastrophic forgetting}: the update overwrites weights the old capabilities depended on.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Replay.} Mix a slice of the original training data back into every new run. The simplest defence, and usually the most effective one.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Regularisation.} Penalise movement in the directions that mattered before. \emph{Elastic weight consolidation} (Kirkpatrick et al., 2017) weights that penalty per parameter by the Fisher information of the old task.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Constrain the update.} Biderman et al.\ (2024) found LoRA learns \emph{less} than full fine-tuning on code, and by a smaller margin on maths, because full fine-tuning finds updates of 10 to 100 times the rank. It also forgets less, holding the base model's behaviour outside the target domain better than weight decay or dropout do.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Merge instead of retrain.} Keep the deployed model, train the new capability separately, and merge. You get a rollback path: the parents are still on disk.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/limitations-of-fine-tuning-and-rlhf ----
+\begin{frame}[allowframebreaks]{Limitations of Fine-Tuning and RLHF}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Data Quality:} RLHF relies heavily on high-quality, diverse preference data or human feedback; poor data leads to suboptimal or biased models.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scalability:} Collecting human feedback at scale is expensive and time-consuming.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Alignment Gaps:} RLHF may not perfectly capture complex, nuanced human values or intent.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Overoptimization:} Models may ``game'' the reward model, leading to reward hacking or unnatural outputs.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Generalization:} Fine-tuning and RLHF can cause models to overfit to specific tasks or feedback distributions, reducing robustness.
+    \framebreak
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Catastrophic Forgetting:} Risk of losing previously learned capabilities during aggressive fine-tuning.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Computational Cost:} Both fine-tuning and RLHF are resource-intensive, especially for large models.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Ethical Concerns:} Human preferences used for training may encode societal biases, under-representation, or other ethical issues.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Transparency:} RLHF pipelines can be hard to interpret and debug.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/future-directions ----
+\begin{frame}{Future Directions}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Open RLHF Datasets:} Promote better community sharing and reproducibility with open preference datasets.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Multi-modal Alignment:} Extend alignment techniques to vision, audio, and code generation tasks.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reward Hacking Defense:} Build reward models that hold up under heavy optimization, since gold-standard quality starts to fall once the proxy reward is pushed too far (Gao et al., 2023).
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/summary ----
+\begin{frame}[allowframebreaks]{Summary}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Fine-tuning enables specialization and alignment of LLMs.
+    \item[\textcolor{red}{$\blacktriangleright$}] Supervised Fine-Tuning (SFT) is the foundational step.
+    \item[\textcolor{red}{$\blacktriangleright$}] RLHF incorporates human preference alignment using PPO.
+    \item[\textcolor{red}{$\blacktriangleright$}] DPO streamlines the process with a direct preference loss.
+    \item[\textcolor{red}{$\blacktriangleright$}] ORPO and KTO go further: one stage and no reference model, or unpaired thumbs up and down in place of ranked pairs.
+    \item[\textcolor{red}{$\blacktriangleright$}] Constitutional AI and RLAIF move the labeling onto a model, trading annotation cost for values inherited from that labeler.
+    \item[\textcolor{red}{$\blacktriangleright$}] LoRA and QLoRA make adaptation efficient and accessible; soft prompts, (IA)$^3$ and DoRA trade accuracy against serving cost differently.
+    \item[\textcolor{red}{$\blacktriangleright$}] Task vectors combine finished fine-tunes by arithmetic, and are the cheapest answer to a model that has to keep changing.
+    \item[\textcolor{red}{$\blacktriangleright$}] Which method to reach for is largely a budget question: SFT to add a capability, preference tuning to shape behaviour, LoRA or QLoRA when memory is the binding constraint.
+  \end{itemize}
+\end{frame}
+% ---- sections/llm-rlhf/references ----
+\begin{frame}{References}
+  \scriptsize
+  \begin{enumerate}
+    \item Ouyang, L., Wu, J., Jiang, X., et al. (2022). Training language models to follow instructions with human feedback (InstructGPT). \href{https://arxiv.org/abs/2203.02155}{https://arxiv.org/abs/2203.02155}
+    \item Schulman, J., Wolski, F., Dhariwal, P., Radford, A., \& Klimov, O. (2017). Proximal Policy Optimization Algorithms. \href{https://arxiv.org/abs/1707.06347}{https://arxiv.org/abs/1707.06347}
+    \item Rafailov, R., Sharma, A., Mitchell, E., et al. (2023). Direct Preference Optimization: Your Language Model is Secretly a Reward Model. \href{https://arxiv.org/abs/2305.18290}{https://arxiv.org/abs/2305.18290}
+    \item Bai, Y., Jones, A., Ndousse, K., et al. (2022). Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback. \href{https://arxiv.org/abs/2204.05862}{https://arxiv.org/abs/2204.05862}
+    \item Bai, Y., Kadavath, S., Kundu, S., et al. (2022). Constitutional AI: Harmlessness from AI Feedback. \href{https://arxiv.org/abs/2212.08073}{https://arxiv.org/abs/2212.08073}
+    \item Gao, L., Schulman, J., \& Hilton, J. (2023). Scaling Laws for Reward Model Overoptimization. ICML 2023. \href{https://arxiv.org/abs/2210.10760}{https://arxiv.org/abs/2210.10760}
+    \item Lambert, N., Castricato, L., von Werra, L., \& Havrilla, A. (2022). Illustrating Reinforcement Learning from Human Feedback (RLHF). Hugging Face Blog. \href{https://huggingface.co/blog/rlhf}{https://huggingface.co/blog/rlhf}
+    \item Lambert, N., Pyatkin, V., Morrison, J., et al. (2024). RewardBench: Evaluating Reward Models for Language Modeling. \href{https://arxiv.org/abs/2403.13787}{https://arxiv.org/abs/2403.13787}
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{References (cont.)}
+  \scriptsize
+  \begin{enumerate}
+    \setcounter{enumi}{8}
+    \item Houlsby, N., Giurgiu, A., Jastrzebski, S., et al. (2019). Parameter-Efficient Transfer Learning for NLP. ICML 2019. \href{https://arxiv.org/abs/1902.00751}{https://arxiv.org/abs/1902.00751}
+    \item Li, X. L., \& Liang, P. (2021). Prefix-Tuning: Optimizing Continuous Prompts for Generation. ACL-IJCNLP 2021. \href{https://arxiv.org/abs/2101.00190}{https://arxiv.org/abs/2101.00190}
+    \item Lester, B., Al-Rfou, R., \& Constant, N. (2021). The Power of Scale for Parameter-Efficient Prompt Tuning. EMNLP 2021. \href{https://arxiv.org/abs/2104.08691}{https://arxiv.org/abs/2104.08691}
+    \item Hu, E. J., Shen, Y., Wallis, P., et al. (2021). LoRA: Low-Rank Adaptation of Large Language Models. \href{https://arxiv.org/abs/2106.09685}{https://arxiv.org/abs/2106.09685}
+    \item Dettmers, T., Pagnoni, A., Holtzman, A., \& Zettlemoyer, L. (2023). QLoRA: Efficient Finetuning of Quantized LLMs. \href{https://arxiv.org/abs/2305.14314}{https://arxiv.org/abs/2305.14314}
+    \item Taori, R., Gulrajani, I., Zhang, T., et al. (2023). Stanford Alpaca: An Instruction-following LLaMA Model. Stanford CRFM. \href{https://crfm.stanford.edu/2023/03/13/alpaca.html}{https://crfm.stanford.edu/2023/03/13/alpaca.html}
+    \item Araci, D. (2019). FinBERT: Financial Sentiment Analysis with Pre-trained Language Models. \href{https://arxiv.org/abs/1908.10063}{https://arxiv.org/abs/1908.10063}
+    \item Malo, P., Sinha, A., Korhonen, P., Wallenius, J., \& Takala, P. (2014). Good debt or bad debt: Detecting semantic orientations in economic texts. \textit{JASIST} 65(4), 782--796.
+    \item Wu, S., Irsoy, O., Lu, S., et al. (2023). BloombergGPT: A Large Language Model for Finance. \href{https://arxiv.org/abs/2303.17564}{https://arxiv.org/abs/2303.17564}
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References (cont.)}
+  \scriptsize
+  \begin{enumerate}
+    \setcounter{enumi}{17}
+    \item Liu, H., Tam, D., Muqeeth, M., et al. (2022). Few-Shot Parameter-Efficient Fine-Tuning is Better and Cheaper than In-Context Learning ((IA)$^3$ / T-Few). NeurIPS 2022. \href{https://arxiv.org/abs/2205.05638}{https://arxiv.org/abs/2205.05638}
+    \item Liu, S.-Y., Wang, C.-Y., Yin, H., et al. (2024). DoRA: Weight-Decomposed Low-Rank Adaptation. ICML 2024. \href{https://arxiv.org/abs/2402.09353}{https://arxiv.org/abs/2402.09353}
+    \item Biderman, D., Portes, J., Gonzalez Ortiz, J. J., et al. (2024). LoRA Learns Less and Forgets Less. \href{https://arxiv.org/abs/2405.09673}{https://arxiv.org/abs/2405.09673}
+    \item Ilharco, G., Ribeiro, M. T., Wortsman, M., et al. (2023). Editing Models with Task Arithmetic. ICLR 2023. \href{https://arxiv.org/abs/2212.04089}{https://arxiv.org/abs/2212.04089}
+    \item Wortsman, M., Ilharco, G., Gadre, S. Y., et al. (2022). Model Soups: Averaging Weights of Multiple Fine-Tuned Models Improves Accuracy without Increasing Inference Time. ICML 2022. \href{https://arxiv.org/abs/2203.05482}{https://arxiv.org/abs/2203.05482}
+    \item Shoemake, K. (1985). Animating Rotation with Quaternion Curves (SLERP). \textit{SIGGRAPH Computer Graphics} 19(3), 245--254.
+    \item Yadav, P., Tam, D., Choshen, L., Raffel, C., \& Bansal, M. (2023). TIES-Merging: Resolving Interference When Merging Models. NeurIPS 2023. \href{https://arxiv.org/abs/2306.01708}{https://arxiv.org/abs/2306.01708}
+    \item Yu, L., Yu, B., Yu, H., Huang, F., \& Li, Y. (2024). Language Models are Super Mario: Absorbing Abilities from Homologous Models as a Free Lunch (DARE). ICML 2024. \href{https://arxiv.org/abs/2311.03099}{https://arxiv.org/abs/2311.03099}
+    \item Goddard, C., Siriwardhana, S., Ehghaghi, M., et al. (2024). Arcee's MergeKit: A Toolkit for Merging Large Language Models. \href{https://arxiv.org/abs/2403.13257}{https://arxiv.org/abs/2403.13257}
+    \item Kirkpatrick, J., Pascanu, R., Rabinowitz, N., et al. (2017). Overcoming catastrophic forgetting in neural networks. \textit{PNAS} 114(13), 3521--3526. \href{https://arxiv.org/abs/1612.00796}{https://arxiv.org/abs/1612.00796}
+    \item Hong, J., Lee, N., \& Thorne, J. (2024). ORPO: Monolithic Preference Optimization without Reference Model. \href{https://arxiv.org/abs/2403.07691}{https://arxiv.org/abs/2403.07691}
+    \item Ethayarajh, K., Xu, W., Muennighoff, N., Jurafsky, D., \& Kiela, D. (2024). KTO: Model Alignment as Prospect Theoretic Optimization. \href{https://arxiv.org/abs/2402.01306}{https://arxiv.org/abs/2402.01306}
+    \item Lee, H., Phatale, S., Mansoor, H., et al. (2024). RLAIF vs.\ RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback. ICML 2024. \href{https://arxiv.org/abs/2309.00267}{https://arxiv.org/abs/2309.00267}
+  \end{enumerate}
+\end{frame}
+
+
+\end{document}

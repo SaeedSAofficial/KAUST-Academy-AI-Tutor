@@ -1,0 +1,1047 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/17_Learning_from_Videos.pdf
+% Flattened from LaTeX/Computer_Vision/17_Learning_from_Videos.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Learning from Videos]{Learning from Videos}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/video/motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \large Why focus on video data?
+    \begin{itemize}
+        \item \textbf{Ubiquity of video data:} streaming, social media, autonomous systems
+        \item \textbf{Need for temporal understanding:} beyond static images to dynamic events
+        \item \textbf{Generative potential:} create, predict, and simulate future frames
+        \item \textbf{Real-world impact:} surveillance, sports analytics, healthcare, AR/VR, content creation
+    \end{itemize}
+\end{frame}% ---- sections/video/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \item Define video data and temporal concepts.
+        \item Identify challenges in acquiring and processing video.
+        \item Implement models from single-frame CNNs to spatio-temporal Transformers.
+        \item Extract motion features and recognize actions.
+        \item Apply self-supervised video representation learning.
+        \item Critically assess limitations and propose future research.
+    \end{itemize}
+    \vspace{0.5em}
+    {\footnotesize Video \emph{generation} and vision--language models (CLIP) are covered later in the course.}
+\end{frame}
+% ---- sections/video/introduction ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE Learning from Videos: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is Video Data?}
+    \begin{itemize}
+        \item \textbf{Video} is a sequence of images (frames) captured over time.
+        \item Each frame is a static image, but the sequence captures motion and temporal dynamics.
+        \item Videos can be continuous (e.g., surveillance footage) or discrete (e.g., video clips).
+        \item Key components:
+        \begin{itemize}
+            \item Frame rate: number of frames per second (FPS).
+            \item Resolution: dimensions of each frame.
+            \item Duration: total length of the video.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/video/slide_2_1_img.jpg}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://onlinehelpstaticcontents.avs4you.com/en/images/videoeditor/videoproperties.png}{images/video/video_properties.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\tiny [Source: \url{https://onlinehelpstaticcontents.avs4you.com/en/images/videoeditor/videoproperties.png}]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/video/video_properties-2.png}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_3_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 7]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Camera Properties}
+    \begin{itemize}
+        \item Cameras capture video data with various properties that affect quality and usability.
+        \item Key properties include:
+        \begin{itemize}
+            \item \textbf{FPS (Frames per Second):} Determines the temporal resolution of the video; higher FPS captures smoother motion.
+            \item \textbf{Spatial Resolution:} Refers to the pixel dimensions of each frame (e.g., 1920x1080); affects image detail.
+            \item \textbf{Field of View (FOV):} The angular extent of the observable scene captured by the camera; wide FOV covers more area.
+            \item \textbf{Depth Sensors:} Devices like RGB-D cameras and LiDAR provide depth information, enabling 3D scene understanding.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://home-cdn.reolink.us/wp-content/uploads/2023/06/200657281687244248.0603.jpg}{images/video/camera-fps.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\tiny [Source: \url{https://home-cdn.reolink.us/wp-content/uploads/2023/06/200657281687244248.0603.jpg}]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://kintronics.com/wp-content/uploads/2022/08/FOV.jpg}{images/video/camera-fov.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\tiny [Source: \url{https://kintronics.com/wp-content/uploads/2022/08/FOV.jpg}]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://home-cdn.reolink.us/wp-content/uploads/2019/08/analog-vs-ip-security-camera-resolution.jpg}{images/video/camera-res.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\tiny [Source: \url{https://home-cdn.reolink.us/wp-content/uploads/2019/08/analog-vs-ip-security-camera-resolution.jpg}]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/publication/308705183/figure/fig1/AS:411466659319808@1475112704288/top-The-hardware-scheme-of-the-RGB-D-sensor-sensor-with-RGB-camera-and-Depth-camera.png}{images/video/camera-rgbd.png}{width=1\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\tiny [Tang et al., ``Enhanced RGB-D Mapping Method for Detailed 3D Indoor and Outdoor Modeling'', Sensors 16(10):1589, 2016, Fig.~1]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What Does Temporal Mean?}
+    \begin{itemize}
+        \item \textbf{Single Frame:} Static content; no motion cues.
+        \item \textbf{Short Clip:} Captures motion trajectories.
+        \item \textbf{Temporal Window:} Enables extraction of velocity and acceleration.
+        \item \textbf{Temporal Features:} Techniques such as frame differencing and optical flow capture motion information.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,keepaspectratio]{images/video/temporal_features.png}
+        \caption*{Illustration of temporal features in video: single frame, short clip, and motion extraction.\\
+        {\tiny [Yang et al., ``TubeDETR: Spatio-Temporal Video Grounding with Transformers'', CVPR 2022, Fig.~1]}}
+    \end{figure}
+\end{frame}% ---- sections/video/data_acquisition ----
+\section{Data Acquisition \& Challenges}
+\begin{frame}{}
+    \LARGE Learning from Videos: \textbf{Data Acquisition \& Challenges}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Data Acquisition}
+    \begin{itemize}
+        \item Video data can be acquired from various sources, including:
+        \begin{itemize}
+            \item \textbf{Cameras:} Digital cameras, smartphones, and webcams.
+            \item \textbf{Drones:} Aerial footage for surveillance or mapping.
+            \item \textbf{Webcams:} Live streaming or recorded video.
+            \item \textbf{Public Datasets:} Pre-recorded videos available for research.
+        \end{itemize}
+        \item Key considerations in data acquisition:
+        \begin{itemize}
+            \item Quality of the recording device.
+            \item Environmental conditions (lighting, weather).
+            \item Ethical considerations (privacy, consent).
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Modern sources for video data:}
+        \begin{itemize}
+            \item \textbf{User-generated content:} Platforms like YouTube and TikTok provide vast amounts of diverse video data.
+            \item \textbf{Surveillance \& IoT:} Cameras embedded in city infrastructure, public spaces, and smart devices continuously capture video streams.
+            \item \textbf{Automotive:} Dashcams and sensors in autonomous vehicles generate large-scale driving and traffic video datasets.
+        \end{itemize}
+        \item \textbf{Metadata and tags:} Videos are often accompanied by metadata (timestamps, GPS, tags) that facilitate search, retrieval, and organization.
+    \end{itemize}
+\framebreak
+    \textbf{Popular Video Datasets:}
+    \begin{itemize}
+        \item \textbf{UCF101:} 13,000+ video clips covering 101 human action categories.
+        \item \textbf{Kinetics-700:} 650,000 video clips annotated with 700 action classes.
+        \item \textbf{ActivityNet:} Large-scale dataset with untrimmed videos for temporal action localization.
+        \item \textbf{Something-Something v2:} Focuses on fine-grained, object-centric actions.
+        \item \textbf{Ego4D:} Egocentric videos capturing daily activities from a first-person perspective.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.75\textheight,keepaspectratio]{images/video/dataset.png}
+        \caption*{[Source: \url{https://huggingface.co/datasets?task_categories=task_categories:video-classification}]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Challenges in Video Data}
+    \begin{itemize}
+        \item \textbf{Issues Working with Videos:}
+        \begin{itemize}
+            \item \textbf{High Storage:} Video files are large, requiring significant storage and bandwidth.
+            \item \textbf{Variable FPS \& Resolution:} Differences in frame rates and resolutions increase preprocessing complexity.
+            \item \textbf{Annotation Cost:} Frame-level labeling is time-consuming and expensive.
+            \item \textbf{Data Imbalance:} Rare events or classes are often underrepresented in datasets.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_6_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 10]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_7_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 11]}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Solutions for Video Data:}
+        \begin{itemize}
+            \item \textbf{Compression \& Sampling:} Techniques like keyframe extraction and frame sampling help reduce storage and computational requirements.
+            \item \textbf{Data Augmentation:} Methods such as frame dropout and temporal jittering increase data diversity and robustness.
+            \item \textbf{Synthetic Data:} Simulated environments (e.g., CARLA, AirSim) generate realistic video data for training and testing.
+            \item \textbf{Weak \& Self-Supervision:} Using unlabeled or partially labeled data reduces reliance on expensive manual annotations.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/video/video_understanding_models ----
+\section{Video Understanding Models}
+\begin{frame}{}
+    \LARGE Learning from Videos: \textbf{Video Understanding Models}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Video Understanding Models}
+    \begin{itemize}
+        \item Video understanding involves analyzing and interpreting video data to extract meaningful information.
+        \item Key tasks include:
+        \begin{itemize}
+            \item \textbf{Action recognition}: Identifying actions or activities in videos.
+            \item \textbf{Object detection}: Locating and classifying objects within video frames.
+            \item \textbf{Scene understanding}: Analyzing the context and environment in which actions occur.
+            \item \textbf{Temporal analysis}: Understanding how actions evolve over time.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_4_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 8]}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item To understand videos, models need to look at both:
+        \begin{itemize}
+            \item What’s in each frame (spatial info).
+            \item How things move or change (temporal info).
+        \end{itemize}
+        \item How do we do this?
+        \begin{itemize}
+            \item Use CNNs to spot patterns in images.
+            \item Use RNNs or LSTMs to follow changes over time.
+            \item Use 3D CNNs to look at several frames together.
+            \item Use Transformers to connect information across the whole video.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_5_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 9]}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item These models learn from lots of labeled videos.
+        \item We check how well they work using accuracy, precision, recall, and F1-score.
+        \item Where is this useful?
+        \begin{itemize}
+            \item Security and surveillance.
+            \item Self-driving cars.
+            \item Sports analysis.
+            \item Healthcare monitoring.
+            \item Recommending videos online.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% ---- sections/video/video-understanding/training_clips ----
+\subsection{Training on Clips}
+
+\begin{frame}[allowframebreaks]{Training on Clips: Key Considerations}
+    \begin{itemize}
+        \item \textbf{Clip Length Selection:} Typically, short clips of 16--64 frames are used to balance computational cost and temporal coverage.
+        \item \textbf{Batch Size vs. Temporal Context:} Increasing clip length provides more temporal context but reduces the possible batch size due to memory constraints.
+        \item \textbf{Pretraining for Transfer Learning:} Models are often pretrained on large-scale video datasets (e.g., Kinetics, Sports-1M) to improve performance on downstream tasks.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_8_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 14]}
+    \end{figure}
+\end{frame}% ---- sections/video/video-understanding/single_frame_cnn ----
+\subsection{Single Frame CNNs}
+
+\begin{frame}[allowframebreaks]{Single-Frame CNN}
+    \begin{itemize}
+        \item Treat each frame independently
+        \item Use pretrained ImageNet backbones
+        \item Ignores temporal context; serves as a baseline
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_9_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 15]}
+    \end{figure}
+\end{frame}% ---- sections/video/video-understanding/late_fusion ----
+\subsection{Late Fusion}
+
+\begin{frame}[allowframebreaks]{Late Fusion: Overview}
+    \begin{itemize}
+        \item \textbf{Process frames separately}, then combine their representations.
+        \item \textbf{Fully Connected Fusion}: Concatenate frame features, then use fully connected (FC) layers.
+        \item \textbf{Pooling Fusion}: Apply average or max pooling across time dimension.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Pros:} Simple and easy to implement.\\
+    \textbf{Cons:} Weak temporal modeling; ignores complex temporal dependencies.
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Late Fusion (with FC layers)}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_10_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 16]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Late Fusion (with pooling)}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_11_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 17]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_12_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 18]}
+    \end{figure}
+\end{frame}% ---- sections/video/video-understanding/early_fusion ----
+\subsection{Early Fusion}
+
+\begin{frame}[allowframebreaks]{Early Fusion: Key Ideas}
+    \begin{itemize}
+        \item \textbf{Stack frames as input channels to 2D CNN}
+        \item Learns short-term motion patterns
+        \item Limited receptive field along time
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_13_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 19]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_14_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 20]}
+    \end{figure}
+\end{frame}% ---- sections/video/video-understanding/3d_cnn ----
+\subsection{3D CNN}
+
+\begin{frame}[allowframebreaks]{3D CNN: Key Ideas}
+    \begin{itemize}
+        \item \textbf{3D Convolutional Networks}: Apply convolutional kernels across both spatial and temporal dimensions.
+        \item \textbf{3D Kernels over Space-Time}: Filters operate on width, height, and time, enabling motion modeling.
+        \item \textbf{Capture Local Spatio-Temporal Features}: Learn patterns that span multiple frames, such as movement or actions.
+        \item \textbf{High Computational Cost}: Increased parameters and operations compared to 2D CNNs, leading to higher resource requirements.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_15_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 21]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_16_1_img.jpg}
+        \caption*{\tiny [Source: Stanford CS231n (2023), Lecture 5: Convolutional Neural Networks, slide 56]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_17_1_img.png}
+        \caption*{\tiny [Source: UMich EECS 498 (2019), Lecture 17: 3D Vision, ``Processing Voxel Inputs: 3D Convolution'', relabelled for video; figure after Wu et al., ``3D ShapeNets: A Deep Representation for Volumetric Shapes'', CVPR 2015]}
+    \end{figure}
+\end{frame}% ---- sections/video/video-understanding/c3d ----
+\subsection{C3D}
+
+\begin{frame}[allowframebreaks]{C3D: Key Ideas}
+    \textbf{Introduced by Tran et al., ICCV 2015}
+
+    \begin{itemize}
+        \item Uses $3 \times 3 \times 3$ convolutions on 16-frame video clips.
+        \item Demonstrated strong performance on the UCF101 action recognition benchmark.
+    \end{itemize}
+    \begin{itemize}
+        \item \textbf{3D Convolutional Networks}: Apply 3D convolutional kernels to capture spatio-temporal features.
+        \item \textbf{Temporal Context}: C3D captures motion patterns by considering multiple frames simultaneously.
+        \item \textbf{Pooling and Normalization}: Use pooling layers to reduce dimensionality and normalize features.
+        \item \textbf{End-to-End Training}: Trained on large video datasets for tasks like action recognition.
+    \end{itemize}
+\framebreak
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.6\textwidth}
+            \begin{itemize}
+                \setlength{\itemsep}{1em}
+                \item 3D CNN that uses all $3 \times 3 \times 3$ convolutions and $2 \times 2 \times 2$ pooling (except Pool1, which is $1 \times 2 \times 2$).
+                \item Released model pretrained on Sports-1M: widely used as a video feature extractor.
+                \item \textbf{Problem:} $3 \times 3 \times 3$ convolutions are very expensive!
+                \begin{itemize}
+                    \item AlexNet: 0.7 GFLOP
+                    \item VGG-16: 13.6 GFLOP
+                    \item C3D: 39.5 GFLOP (2.9$\times$ VGG!)
+                \end{itemize}
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.35\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/video/slide_19_1_img.png}
+                \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 38]}
+            \end{figure}
+        \end{column}
+    \end{columns}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_20_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 40]}
+    \end{figure}
+\end{frame}% ---- sections/video/motion_n_temporal_dynamics ----
+\section{Motion \& Temporal Dynamics}
+\begin{frame}{}
+    \LARGE Learning from Videos: \textbf{Motion \& Temporal Dynamics}
+\end{frame}
+
+\begin{frame}{Recognising Actions from Motion}
+    \begin{itemize}
+        \item Motion as a primary cue for recognising actions in videos.
+        \item Importance of separating the analysis of appearance and motion.
+        \item Motion patterns often provide more discriminative information than static appearance.
+    \end{itemize}
+\end{frame}
+
+% ---- sections/video/motion-temporal/optical_flow ----
+\subsection{Optical Flow}
+\begin{frame}{Measuring Motion: Optical Flow}
+    \begin{itemize}
+        \item Computes a dense motion field between consecutive frames.
+        \item Popular algorithms:
+        \begin{itemize}
+            \item Farneback
+            \item TV-L1
+        \end{itemize}
+        \item Optical flow is commonly used as input to Two-Stream Networks for action recognition.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Optical Flow: Key Concepts}
+    \begin{itemize}
+        \item \textbf{Dense Motion Field}: Represents motion vectors for every pixel between two frames.
+        \item \textbf{Temporal Coherence}: Assumes that motion is smooth and continuous over time.
+        \item \textbf{Applications}: Used in action recognition, video segmentation, and object tracking.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_22_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 44]}
+    \end{figure}
+\end{frame}% ---- sections/video/motion-temporal/two_stream_networks ----
+\subsection{Two-Stream Networks}
+\begin{frame}{Separating Motion and Appearance}
+    \begin{itemize}
+        \item \textbf{Two-Stream Network:} Processes both RGB (appearance) and optical flow (motion) streams.
+        \item Streams can be fused at various depths:
+        \begin{itemize}
+            \item \textit{Early fusion:} Combine features at initial layers.
+            \item \textit{Late fusion:} Combine predictions or high-level features.
+        \end{itemize}
+        \item Improves robustness to background and enhances motion understanding.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Two-Stream Network Architecture}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_23_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 45]}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item \textbf{RGB Stream:} Standard CNN (e.g., ResNet) for appearance features.
+        \item \textbf{Optical Flow Stream:} Separate CNN for motion features.
+        \item \textbf{Fusion:} Can be done at different stages:
+        \begin{itemize}
+            \item Early: Concatenate features from both streams.
+            \item Late: Combine predictions from both streams.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_24_1_img.png}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 46]}
+    \end{figure}
+\end{frame}% ---- sections/video/motion-temporal/long_term_temporal_structure ----
+\subsection{Long-Term Temporal Structure}
+\begin{frame}{Long-Term Temporal Structure}
+    Understanding complex actions in videos often requires analyzing long-term temporal structure, rather than relying solely on short clips. This involves capturing dependencies and patterns that span extended periods, which are crucial for recognizing actions composed of multiple stages or events.
+
+    \begin{itemize}
+        \item \textbf{Temporal Segmentation:} Divides a video into meaningful segments based on changes in activity.
+        \item \textbf{Temporal Action Proposals:} Identifies candidate time intervals where actions may occur.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Modelling Long-Term Structure}
+    \begin{itemize}
+        \item So far, all our temporal CNNs only model local motion between frames in very short clips of approximately 2--5 seconds.
+        \item What about long-term structure?
+        \item<2-> \textbf{We know how to handle sequences!}
+        \item<2-> How about \textbf{recurrent networks}?
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.88\textwidth,height=0.5\textheight,keepaspectratio]{images/video/slide_25_1_img.png}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 47]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Modelling Long-Term Structure with RNNs}
+    \begin{itemize}
+        \item Process local features using recurrent network (e.g. LSTM)
+        \item Many to many: one output per video frame
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.5\textheight,keepaspectratio]{images/video/slide_27_1_img.png}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 52]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Recurrent Convolutional Network}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/video/slide_28_1_img.jpg}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_29_1_img.png}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 58]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_30_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 60]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Modelling Long-Term Structure: RNNs vs. CNNs}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_31_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 62]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_32_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 63]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Approaches to Long-Term Temporal Modelling}
+    Several approaches have been developed to effectively model long-term temporal dependencies in videos:
+
+    \begin{itemize}
+        \item \textbf{Hierarchical RNNs and LSTMs:} Stack multiple recurrent layers to capture both short-term and long-term dependencies at different temporal scales.
+        \item \textbf{Temporal Segment Networks (TSN):} Sample frames or segments sparsely across the entire video and aggregate their representations to model long-range structure.
+        \item \textbf{Memory Networks:} Utilize external memory modules to store and retrieve information across hundreds of frames, enabling reasoning over extended temporal contexts.
+    \end{itemize}
+\end{frame}
+% ---- sections/video/motion-temporal/spatiotemporal_cnn ----
+\subsection{Spatio-Temporal Self-Attention}
+\begin{frame}[allowframebreaks]{Spatio-Temporal Self-Attention}
+    \textbf{Spatio-Temporal Self-Attention} extends the Transformer architecture to video data by modeling dependencies across both spatial and temporal dimensions.
+
+    \begin{itemize}
+        \item \textbf{Transformers applied to video:} Video frames are treated as sequences, enabling the use of self-attention to capture relationships across space and time.
+        \item \textbf{Factorized Attention (e.g., TimeSformer):} Attention is applied separately along spatial and temporal axes, reducing computational cost compared to full spatio-temporal attention.
+        \item \textbf{Benefits:} Enables modeling of global context and long-range dependencies in videos.
+        \item \textbf{Costs:} Self-attention has quadratic complexity with respect to sequence length, making it computationally expensive for long videos.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Self-Attention Mechanism:} Captures long-range dependencies in both spatial and temporal dimensions.
+        \item \textbf{Multi-Head Attention:} Allows the model to focus on different parts of the input sequence simultaneously.
+    \end{itemize}
+\end{frame}
+\begin{frame}[allowframebreaks]{Spatio-Temporal Self-Attention (Nonlocal Block)}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_33_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 72]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_34_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 74]}
+    \end{figure}
+\end{frame}% ---- sections/video/motion-temporal/i3d ----
+\subsection{I3D (Inflated 3D ConvNets)}
+\begin{frame}[allowframebreaks]{Inflating 2D Networks to 3D (I3D)}
+    \begin{itemize}
+        \item There has been a lot of work on architectures for images.
+        \item Can we reuse image architectures for video?
+        \item Idea: take a 2D CNN architecture.
+        \item Replace each 2D $K_h \times K_w$ conv/pool layer with a 3D $K_t \times K_h \times K_w$ version.
+        \item Can use weights of 2D conv to initialize 3D conv: copy $K_t$ times along time and divide by $K_t$.
+        \item This gives the same result as 2D conv given ``constant'' video input.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Introduced by Carreira and Zisserman, CVPR 2017} \\
+        \item \textbf{Key Ideas:}
+        \begin{itemize}
+            \item \textbf{Inflation of 2D Filters}: Converts 2D convolutional filters into 3D by replicating them across time.
+            \item \textbf{Temporal Modeling}: Captures motion information effectively by reusing pre-trained 2D networks.
+            \item \textbf{End-to-End Training}: Trained on large video datasets, allowing transfer learning to new tasks.
+            \item \textbf{Performance Boost}: Significantly improves action recognition accuracy compared to previous methods.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_36_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 78]}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_37_1_img.png}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 79]}
+    \end{figure}
+\end{frame}% ---- sections/video/motion-temporal/vivit ----
+\subsection{Vision Transformers for Video}
+\begin{frame}[allowframebreaks]{Vision Transformers for Video}
+    \textbf{Vision Transformers (ViTs)} extend to video by treating a clip as a sequence of tokens, so self-attention can relate patches across both space and time.
+
+    \begin{itemize}
+        \item \textbf{Patch Embedding:} Each frame is divided into patches that are linearly embedded; ViViT's \emph{tubelet embedding} instead embeds spatio-temporal tubes spanning several frames, so each token already carries motion information.
+        \item \textbf{Temporal Encoding:} Positional encodings are extended to the time dimension to preserve frame order.
+        \item \textbf{Factorised Variants:} ViViT factorises the encoder into spatial then temporal stages, and pooling-based designs such as MViT progressively reduce the number of tokens, cutting the cost of full spatio-temporal attention.
+    \end{itemize}
+    \vspace{0.5em}
+    {\footnotesize [Arnab et al., ``ViViT: A Video Vision Transformer,'' ICCV 2021]}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/video/slide_38_1_img.jpg}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_39_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 81]}
+    \end{figure}
+\end{frame}
+
+% ---- sections/video/advanced_video_understanding ----
+\section{Advanced Video Understanding}
+\begin{frame}{}
+    \LARGE Advanced Video Understanding
+\end{frame}
+
+% ---- sections/video/advanced-video-understanding/spatio-temporal ----
+\subsection{Spatio-Temporal Detection}
+\begin{frame}[allowframebreaks]{Spatio-Temporal Detection}
+    \textbf{Problem Statement:} \\
+    Given a long untrimmed video, the goal is to detect all people in both space and time, and classify the activities they are performing.
+
+    \begin{itemize}
+        \item \textbf{Input:} Untrimmed video sequence.
+        \item \textbf{Output:} For each person, a spatio-temporal tube (bounding boxes across frames) and an activity label.
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Example: AVA Dataset} \\
+    The AVA (Atomic Visual Actions) dataset annotates 15-minute movie clips with person bounding boxes and labels from a vocabulary of 80 atomic actions, on keyframes sampled at 1 Hz (Gu et al., CVPR 2018).
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_40_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 89]}
+    \end{figure}
+\end{frame}
+% ---- sections/video/advanced-video-understanding/ego4d ----
+\subsection{Ego4D}
+\begin{frame}[allowframebreaks]{Ego4D: New Large-Scale Video Dataset}
+    \textbf{Ego4D} is a large-scale dataset designed to advance the understanding of egocentric (first-person) video. It consists of over 3,670 hours of egocentric video footage captured using head-mounted cameras.
+
+    \begin{itemize}
+        \item \textbf{Long Videos:} Each video ranges from \textit{1 to 10 hours} in length.
+        \item \textbf{Diversity:} Data collected by \textit{14 teams} across \textit{9 countries}, \textit{74 locations}, involving \textit{931 unique camera wearers}.
+        \item \textbf{Natural-Language Narrations:} Contains \textit{3.85 million} sentences of narrations.
+        \item \textbf{Rich Annotations:} Supports \textit{5 different tasks}:
+        \begin{itemize}
+            \setlength{\itemsep}{-0.5em}
+            \item Episodic Memory
+            \item Hands and Objects
+            \item Audio-Visual Diarization
+            \item Social Interactions
+            \item Forecasting
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \textbf{Key Features of Ego4D:}
+    \begin{itemize}
+        \item \textbf{First-Person Perspective:} Captures videos from the viewpoint of the person wearing the camera, providing a unique perspective on human activities.
+        \item \textbf{Large Scale:} 3,670 hours of video data, making it one of the largest datasets for egocentric video understanding.
+        \item \textbf{Diverse Activities and Participants:} Wide range of activities and a large, varied set of camera wearers, reflecting real-world scenarios.
+        \item \textbf{Comprehensive Annotations:} Natural-language narrations and support for multiple tasks enable comprehensive model training and evaluation.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_42_1_img.jpg}
+        \caption*{\tiny [Source: UMich EECS 498 (2022), Lecture 24: Videos, slide 90]}
+    \end{figure}
+\end{frame}
+    % ---- sections/video/advanced-video-understanding/self-supervision ----
+\subsection{Self-Supervision in Videos}
+\begin{frame}[allowframebreaks]{Self-Supervision in Videos}
+    \begin{itemize}
+        \item \textbf{Temporal Order:} Learning to predict or verify the correct temporal sequence of video frames as a self-supervised task.
+        \item \textbf{Learning Correspondence:} Matching patches across frames, learned from unlabeled video, as a signal for tracking and segmentation.
+        \item \textbf{Cycle Consistency:} Enforcing that matches made forward in time can be traced back to their starting point, ensuring consistency in learned representations.
+        \item \textbf{Video Speedup:} Training models to recognize videos played at different speeds, encouraging temporal understanding.
+    \end{itemize}
+\end{frame}% ---- sections/video/advanced-video-understanding/frame-reordering ----
+\subsection{Frame Reordering}
+\begin{frame}[allowframebreaks]{Frame Reordering}
+    \textbf{Training data:} Shuffled video frames, original video frames
+
+    \textbf{Pretext task:} Predict if the frames are in the correct temporal order (binary classification task).
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.6\textheight,keepaspectratio]{images/video/slide_44_1_img.jpg}
+        \caption*{\tiny [Misra et al., Shuffle and Learn: Unsupervised Learning using Temporal Order Verification, ECCV 2016]}
+    \end{figure}
+\framebreak
+    \textbf{Objective:} Learn temporal dependencies and motion patterns in videos.
+    \begin{itemize}
+        \item Given a sequence of video frames, randomly shuffle the order of frames.
+        \item The model receives either the original or shuffled sequence.
+        \item The objective is to classify whether the input sequence is temporally correct or not.
+        \item This encourages the model to learn temporal dependencies and motion patterns in videos.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.82\textheight,keepaspectratio]{images/video/slide_45_1_img.jpg}
+        \caption*{\tiny [Misra et al., Shuffle and Learn: Unsupervised Learning using Temporal Order Verification, ECCV 2016]}
+    \end{figure}
+\framebreak
+    \textbf{Transfer Learning:} Fine-tune spatial stream for video classification.
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.8\textheight,keepaspectratio]{images/video/slide_46_1_img.jpg}
+    \end{figure}
+    {\footnotesize [Misra et al., Shuffle and Learn: Unsupervised Learning using Temporal Order Verification, ECCV 2016]}
+
+\vspace{\baselineskip}
+
+\framebreak
+    \textbf{Benefits:}
+    \begin{itemize}
+        \item No need for labeled data, as the task is self-supervised.
+        \item Helps the model learn temporal dynamics and motion patterns in videos.
+        \item Can be used as a pre-training step before fine-tuning on specific video tasks.
+    \end{itemize}
+\end{frame}% ---- sections/video/advanced-video-understanding/learning-correspondence ----
+\subsection{Learning correspondence}
+\begin{frame}[allowframebreaks]{Learning correspondence}
+    \textbf{Training data:} Unlabeled video \\[1em]
+
+    \textbf{Pretext task:} Track a patch backward in time and then forward again; failing to return to the starting point is the training loss (the cycle-consistency of time). \\[1em]
+    \textbf{Learning Correspondence:}
+
+    \begin{itemize}
+        \item Match patches across frames using the learned features
+        \item Applications: tracking, video object segmentation, correspondence learning
+    \end{itemize}
+\framebreak
+    \textbf{Ultimate Goal:} Correspondence
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.7\textheight,keepaspectratio]{images/video/slide_47_1_img.png}
+    \end{figure}
+    {\footnotesize [Wang et al., Learning Correspondence from the Cycle-Consistency of Time, CVPR 2019]}
+\end{frame}% ---- sections/video/advanced-video-understanding/temporal-cyclic-consistency ----
+\subsection{Temporal cycle consistency}
+\begin{frame}[allowframebreaks]{Temporal cycle consistency}
+    \textbf{Temporal Cycle Consistency} is a self-supervised learning approach that uses the temporal structure of video itself as supervision: correct correspondences form cycles that return to where they started.
+
+    \begin{itemize}
+        \item \textbf{Cycle Consistency:} Match a patch or frame forward to another point in time and back again; the training loss penalizes cycles that fail to return to the starting frame.
+        \item \textbf{Across Videos:} The same idea aligns two videos of the same action, matching each frame to its nearest neighbour in the other video's embedding space and back.
+        \item \textbf{Applications:} Video alignment, tracking, and correspondence learning.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.7\textheight,keepaspectratio]{images/video/slide_48_1_img.jpg}
+    \end{figure}
+    {\footnotesize [Dwibedi et al., Temporal Cycle-Consistency Learning, CVPR 2019; Jabri et al., Space-Time Correspondence as a Contrastive Random Walk, NeurIPS 2020]}
+\end{frame}
+% ---- sections/video/advanced-video-understanding/learning-speediness ----
+\subsection{Learning the Speediness in Videos}
+\begin{frame}[allowframebreaks]{Learning the Speediness in Videos}
+    \textbf{Learning Speediness} is a self-supervised learning approach that focuses on understanding the temporal dynamics of videos by learning to recognize whether a video is played at its natural speed.
+
+    \begin{itemize}
+        \item \textbf{Pretext Task:} A binary classifier predicts whether a clip plays at normal speed or artificially sped up, which forces the network to attend to motion cues.
+        \item \textbf{Applications:} Useful for tasks like action recognition, video summarization, and adaptive video speedup.
+    \end{itemize}
+\framebreak
+    \textbf{Ultimate Goal:} Watch video content faster by adaptively speeding up the video
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.7\textheight,keepaspectratio]{images/video/slide_49_1_img.jpg}
+    \end{figure}
+    {\footnotesize [Benaim et al., SpeedNet: Learning the Speediness in Videos, CVPR 2020]}
+\end{frame}% ---- sections/video/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Learning from Videos: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Key Takeaways}
+    \large
+    \begin{itemize}
+        \item Video understanding evolves from single-frame analysis to capturing global context using convolution, recurrence, and attention mechanisms.
+        \item Temporal modeling is essential for tasks like action recognition and future prediction.
+        \item Self-supervised learning reduces the need for extensive manual annotation.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations and Open Problems}
+    \begin{itemize}
+        \item \textbf{Computational cost:} 3D convolutions are expensive (C3D: 39.5 GFLOP per clip), and full spatio-temporal attention grows quadratically with sequence length.
+        \item \textbf{Short clips:} Most models see only 16--64 frames at a time; structure spanning minutes still relies on sparse sampling, recurrence, or external memory.
+        \item \textbf{Annotation cost:} Frame-level labels are expensive, and self-supervised pretext tasks do not transfer equally well to every downstream task.
+        \item \textbf{Appearance shortcuts:} Models can classify many actions from scene appearance alone while ignoring motion, which is why motion is evaluated separately.
+        \item \textbf{Open problems:} Efficient architectures for long videos, learning from egocentric and streaming video, and scaling self-supervision to unlabeled video at internet scale.
+    \end{itemize}
+\end{frame}% ---- sections/video/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Learning from Videos: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \small
+    \begin{thebibliography}{18}
+        \bibitem{tran2015c3d}
+        D. Tran, L. Bourdev, R. Fergus, L. Torresani, and M. Paluri,
+        \newblock ``Learning Spatiotemporal Features with 3D Convolutional Networks,''
+        \newblock in \emph{ICCV}, 2015.
+        \newblock \href{https://arxiv.org/abs/1412.0767}{arxiv.org/abs/1412.0767}
+
+        \bibitem{wu2015shapenets}
+        Z. Wu, S. Song, A. Khosla, F. Yu, L. Zhang, X. Tang, and J. Xiao,
+        \newblock ``3D ShapeNets: A Deep Representation for Volumetric Shapes,''
+        \newblock in \emph{CVPR}, 2015.
+        \newblock \href{https://arxiv.org/abs/1406.5670}{arxiv.org/abs/1406.5670}
+
+        \bibitem{simonyan2014twostream}
+        K. Simonyan and A. Zisserman,
+        \newblock ``Two-Stream Convolutional Networks for Action Recognition in Videos,''
+        \newblock in \emph{NIPS}, 2014.
+        \newblock \href{https://arxiv.org/abs/1406.2199}{arxiv.org/abs/1406.2199}
+
+        \bibitem{wang2016tsn}
+        L. Wang, Y. Xiong, Z. Wang, Y. Qiao, D. Lin, X. Tang, and L. Van Gool,
+        \newblock ``Temporal Segment Networks: Towards Good Practices for Deep Action Recognition,''
+        \newblock in \emph{ECCV}, 2016.
+        \newblock \href{https://arxiv.org/abs/1608.00859}{arxiv.org/abs/1608.00859}
+
+        \bibitem{ballas2016delving}
+        N. Ballas, L. Yao, C. Pal, and A. Courville,
+        \newblock ``Delving Deeper into Convolutional Networks for Learning Video Representations,''
+        \newblock in \emph{ICLR}, 2016.
+        \newblock \href{https://arxiv.org/abs/1511.06432}{arxiv.org/abs/1511.06432}
+
+        \bibitem{carreira2017i3d}
+        J. Carreira and A. Zisserman,
+        \newblock ``Quo Vadis, Action Recognition? A New Model and the Kinetics Dataset,''
+        \newblock in \emph{CVPR}, 2017.
+        \newblock \href{https://arxiv.org/abs/1705.07750}{arxiv.org/abs/1705.07750}
+
+        \bibitem{wang2018nonlocal}
+        X. Wang, R. Girshick, A. Gupta, and K. He,
+        \newblock ``Non-local Neural Networks,''
+        \newblock in \emph{CVPR}, 2018.
+        \newblock \href{https://arxiv.org/abs/1711.07971}{arxiv.org/abs/1711.07971}
+
+        \bibitem{feichtenhofer2019slowfast}
+        C. Feichtenhofer, H. Fan, J. Malik, and K. He,
+        \newblock ``SlowFast Networks for Video Recognition,''
+        \newblock in \emph{ICCV}, 2019.
+        \newblock \href{https://arxiv.org/abs/1812.03982}{arxiv.org/abs/1812.03982}
+
+        \bibitem{bertasius2021timesformer}
+        G. Bertasius, H. Wang, and L. Torresani,
+        \newblock ``Is Space-Time Attention All You Need for Video Understanding?''
+        \newblock in \emph{ICML}, 2021.
+        \newblock \href{https://arxiv.org/abs/2102.05095}{arxiv.org/abs/2102.05095}
+
+        \bibitem{arnab2021vivit}
+        A. Arnab, M. Dehghani, G. Heigold, C. Sun, M. Lu\v{c}i\'c, and C. Schmid,
+        \newblock ``ViViT: A Video Vision Transformer,''
+        \newblock in \emph{ICCV}, 2021.
+        \newblock \href{https://arxiv.org/abs/2103.15691}{arxiv.org/abs/2103.15691}
+
+        \bibitem{neimark2021vtn}
+        D. Neimark, O. Bar, M. Zohar, and D. Asselmann,
+        \newblock ``Video Transformer Network,''
+        \newblock \emph{arXiv preprint arXiv:2102.00719}, 2021.
+        \newblock \href{https://arxiv.org/abs/2102.00719}{arxiv.org/abs/2102.00719}
+
+        \bibitem{fan2021mvit}
+        H. Fan, B. Xiong, K. Mangalam, Y. Li, Z. Yan, J. Malik, and C. Feichtenhofer,
+        \newblock ``Multiscale Vision Transformers,''
+        \newblock in \emph{ICCV}, 2021.
+        \newblock \href{https://arxiv.org/abs/2104.11227}{arxiv.org/abs/2104.11227}
+
+        \bibitem{li2022mvitv2}
+        Y. Li, C.-Y. Wu, H. Fan, K. Mangalam, B. Xiong, J. Malik, and C. Feichtenhofer,
+        \newblock ``MViTv2: Improved Multiscale Vision Transformers for Classification and Detection,''
+        \newblock in \emph{CVPR}, 2022.
+        \newblock \href{https://arxiv.org/abs/2112.01526}{arxiv.org/abs/2112.01526}
+
+        \bibitem{yang2022tubedetr}
+        A. Yang, A. Miech, J. Sivic, I. Laptev, and C. Schmid,
+        \newblock ``TubeDETR: Spatio-Temporal Video Grounding with Transformers,''
+        \newblock in \emph{CVPR}, 2022.
+        \newblock \href{https://arxiv.org/abs/2203.16434}{arxiv.org/abs/2203.16434}
+
+        \bibitem{gu2018ava}
+        C. Gu, C. Sun, D. A. Ross, et al.,
+        \newblock ``AVA: A Video Dataset of Spatio-temporally Localized Atomic Visual Actions,''
+        \newblock in \emph{CVPR}, 2018.
+        \newblock \href{https://arxiv.org/abs/1705.08421}{arxiv.org/abs/1705.08421}
+
+        \bibitem{grauman2022ego4d}
+        K. Grauman et al.,
+        \newblock ``Ego4D: Around the World in 3,000 Hours of Egocentric Video,''
+        \newblock in \emph{CVPR}, 2022.
+        \newblock \href{https://ego4d-data.org/}{ego4d-data.org}
+
+        \bibitem{misra2016shuffle}
+        I. Misra, C. L. Zitnick, and M. Hebert,
+        \newblock ``Shuffle and Learn: Unsupervised Learning using Temporal Order Verification,''
+        \newblock in \emph{ECCV}, 2016.
+        \newblock \href{https://arxiv.org/abs/1603.08561}{arxiv.org/abs/1603.08561}
+
+        \bibitem{wang2019cycletime}
+        X. Wang, A. Jabri, and A. A. Efros,
+        \newblock ``Learning Correspondence from the Cycle-Consistency of Time,''
+        \newblock in \emph{CVPR}, 2019.
+        \newblock \href{https://arxiv.org/abs/1903.07593}{arxiv.org/abs/1903.07593}
+
+        \bibitem{dwibedi2019tcc}
+        D. Dwibedi, Y. Aytar, J. Tompson, P. Sermanet, and A. Zisserman,
+        \newblock ``Temporal Cycle-Consistency Learning,''
+        \newblock in \emph{CVPR}, 2019.
+        \newblock \href{https://arxiv.org/abs/1904.07846}{arxiv.org/abs/1904.07846}
+
+        \bibitem{jabri2020walk}
+        A. Jabri, A. Owens, and A. A. Efros,
+        \newblock ``Space-Time Correspondence as a Contrastive Random Walk,''
+        \newblock in \emph{NeurIPS}, 2020.
+        \newblock \href{https://arxiv.org/abs/2006.14613}{arxiv.org/abs/2006.14613}
+
+        \bibitem{benaim2020speednet}
+        S. Benaim, A. Ephrat, O. Lang, I. Mosseri, W. T. Freeman, M. Rubinstein, M. Irani, and T. Dekel,
+        \newblock ``SpeedNet: Learning the Speediness in Videos,''
+        \newblock in \emph{CVPR}, 2020.
+        \newblock \href{https://arxiv.org/abs/2004.06130}{arxiv.org/abs/2004.06130}
+
+        \bibitem{cs231n}
+        F.-F. Li, Y. Li, and R. Gao,
+        \newblock ``Stanford CS231n: Deep Learning for Computer Vision,''
+        \newblock \href{https://cs231n.stanford.edu/}{cs231n.stanford.edu}
+
+        \bibitem{waicdl4cv}
+        A. Shocher, S. Bagon, M. Galun, and T. Dekel,
+        \newblock ``WAIC DL4CV: Deep Learning for Computer Vision: Fundamentals and Applications,''
+        \newblock \href{https://dl4cv.github.io/}{WAIC-DL4CV}
+
+        \bibitem{umichdlcv}
+        J. Johnson,
+        \newblock ``UMich EECS 498.008/598.008: Deep Learning for Computer Vision,''
+        \newblock \href{https://web.eecs.umich.edu/~justincj/teaching/eecs498/WI2022/}{UMich DL4CV}
+    \end{thebibliography}
+\end{frame}
+
+
+
+
+\end{document} 

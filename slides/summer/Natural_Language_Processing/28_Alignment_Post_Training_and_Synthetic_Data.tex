@@ -1,0 +1,1933 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/28_Alignment_Post_Training_and_Synthetic_Data.pdf
+% Flattened from LaTeX/Natural_Language_Processing/28_Alignment_Post_Training_and_Synthetic_Data.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Advanced alignment, post-training, and synthetic data
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\title[Alignment and Post-Training]{Advanced Alignment, Post-Training, and Synthetic Data}
+\subtitle{Preference Objectives, Reward Design, Oversight, Synthetic Data, and Model Merging}
+
+\begin{document}
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/alignment-post-training/motivation ----
+\section{Motivation}
+
+\begin{frame}{Post-Training Moved. The Bottleneck Moved with It.}
+    \begin{itemize}\itemsep0.35em
+        \item In 2023 and 2024 the centre of post-training was \textbf{RLHF and DPO} on human preferences.
+        \item By 2025 and 2026 the open recipe is SFT, then an optional DPO-style stage, then \alert{large-scale on-policy RL with verifiable rewards}.
+        \item The scarce resource is no longer the optimiser. It is the \textbf{signal}:
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{Cost.} A human preference label costs 5 to 20 dollars. An AI label costs under one cent.
+            \item \textbf{Data.} More than 98\% of the alignment data of Nemotron-4 340B is synthetic.
+            \item \textbf{Compute.} DeepSeek-V3.2 reports post-training compute above 10\% of its pre-training cost.
+        \end{itemize}
+        \item Once humans leave the loop, who checks the reward, the data and the model?
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{Every oversight signal degrades when you optimise against it: a reward model, a judge, a chain-of-thought monitor, a self-generated label.}
+    \src{Lambert, ``The state of post-training in 2025'' (Interconnects, 2025). NVIDIA, ``Nemotron-4 340B Technical Report,'' \href{https://arxiv.org/abs/2406.11704}{arXiv:2406.11704}. DeepSeek-AI, ``DeepSeek-V3.2,'' \href{https://arxiv.org/abs/2512.02556}{arXiv:2512.02556}.}
+\end{frame}
+
+\begin{frame}{Today's Map: One Loop, Seven Questions}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+        blk/.style={draw, rounded corners=2pt, minimum width=2.7cm, minimum height=0.8cm, align=center},
+        note/.style={align=left, text width=4.6cm, font=\footnotesize},
+        arr/.style={-{Stealth}, thick}]
+        \node[blk, fill=gray!12] (data) at (0,0) {\textbf{Data}};
+        \node[blk, fill=KAUSTcyan!20] (pol) at (0,1.5) {\textbf{Policy} $\pi_\theta$};
+        \node[blk, fill=darkorange!20] (rew) at (0,3.0) {\textbf{Reward signal}};
+        \node[blk, fill=KAred!12] (ovs) at (0,4.5) {\textbf{Oversight}};
+        \draw[arr] (data) -- (pol);
+        \draw[arr] (pol) -- (rew);
+        \draw[arr] (rew) -- (ovs);
+        \draw[arr, KAUSTblue, dashed] (rew.east) to[out=0,in=0,looseness=1.6] (pol.east);
+        \draw[arr, KAUSTblue, dashed] (pol.west) to[out=180,in=180,looseness=1.6] (data.west);
+        \node[note, anchor=west, text width=5.4cm] at (2.3,4.6) {\textbf{3. Who oversees a stronger model?}\\Specifications, debate, critics};
+        \node[note, anchor=west, text width=5.4cm] at (2.3,3.1) {\textbf{2. Where does the reward come from?}\\AI feedback, shaping, hacking};
+        \node[note, anchor=west, text width=5.4cm] at (2.3,1.6) {\textbf{1. Which objective, which optimiser?}\\DPO family, GRPO family};
+        \node[note, anchor=west, text width=5.4cm] at (2.3,0.1) {\textbf{4. Where does the data come from?}\\Synthetic pipelines, curation};
+        \node[note, anchor=east] at (-2.3,3.6) {\textbf{5. Can the loop close on itself?}\\Self-improving language models};
+        \node[note, anchor=east] at (-2.3,2.0) {\textbf{6. Can it run for years?}\\Continual post-training, merging};
+        \node[note, anchor=east] at (-2.3,0.4) {\textbf{7. What does it look like in public?}\\T\"ulu 3, Olmo 3, RL frameworks};
+    \end{tikzpicture}\end{adjustbox}
+\end{frame}
+% ---- sections/alignment-post-training/learning_outcomes ----
+\section{Learning Outcomes}
+
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \vspace{0.2em}
+    \begin{itemize}\small\itemsep0.15em
+        \item \textbf{Place} IPO, SimPO, length-normalised DPO and GRPO variants on one map, with the failure each fixes.
+        \item \textbf{Explain} why frontier recipes moved from offline preferences to on-policy RL with verifiers.
+        \item \textbf{Design} a reward for RL post-training, and predict how it will be over-optimised or hacked.
+        \item \textbf{Compare} oversight protocols: debate, weak-to-strong generalisation, critics and specifications.
+        \item \textbf{Build} a synthetic data pipeline with the right quality controls, and state when it collapses.
+        \item \textbf{Analyse} self-improvement loops: what bounds them and how their evaluations mislead.
+        \item \textbf{Plan} continual updates, merging and an open-source post-training run end to end.
+    \end{itemize}
+    \vspace{0.3em}
+    {\scriptsize \textbf{Prerequisite knowledge:} the RLHF pipeline, Bradley--Terry reward models, reward over-optimisation; PPO with a value model; DPO, ORPO, KTO, and DPO as offline optimisation; GRPO, GSPO, RL with verifiable rewards, DeepSeek-R1; process and outcome reward models; entropy collapse in RL; Constitutional AI, RLAIF; LLM-as-a-judge biases; knowledge and reasoning-trace distillation; benchmark contamination detection; Constitutional Classifiers; fine-tuning attacks on safety training; catastrophic forgetting, replay, EWC, LoRA; continued pre-training with re-warming and replay; task vectors, TIES and DARE merging.\par}
+\end{frame}
+% Part 1: the optimiser
+% ---- sections/alignment-post-training/objectives ----
+\section{Post-Training Objectives: From Preferences to Verifiable Rewards}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Objectives and Algorithms}
+
+    \vspace{1em}
+    \normalsize What replaced RLHF and DPO at the frontier, and why?
+\end{frame}
+
+\begin{frame}{One Map for Every Objective}
+    \begin{itemize}\itemsep0.3em
+        \item DeepSeekMath's \emph{unified paradigm}: every method has the same gradient, and differs in three choices.
+    \end{itemize}
+    \[
+        \nabla_\theta\mathcal{J}_{\mathcal{A}}(\theta)=\mathbb{E}_{(q,o)\sim\textcolor{KAUSTblue}{\mathcal{D}}}\Big[\frac{1}{|o|}\sum_t \textcolor{KAred}{GC_{\mathcal{A}}}(q,o,t,\textcolor{darkorange}{\pi_{rf}})\,\nabla_\theta\log\pi_\theta(o_t|q,o_{<t})\Big]
+    \]
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llcc}
+        \toprule
+        \textbf{Method} & \textcolor{KAUSTblue}{\textbf{Data source}} & \textbf{On-policy} & \textbf{Negative gradient} \\
+        \midrule
+        SFT, offline best-of-$N$ & fixed dataset, $GC=1$ & \xmark & \xmark \\
+        DPO, IPO and variants & fixed pairs & \xmark & \cmark \\
+        ReST, online best-of-$N$ & live policy, filtered & \cmark & \xmark \\
+        \rowcolor{KAUSTcyan!12} REINFORCE, PPO, GRPO & live policy, any reward & \cmark & \cmark \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item Both axes do the same job: they make the update \textbf{mode-seeking}. If the reward peak lies where $\pi_{\text{ref}}$ puts little mass, you need on-policy samples to find it.
+        \item DeepSeekMath's own finding: online data beats offline data, with everything else fixed.
+    \end{itemize}
+    \src{Shao et al., ``DeepSeekMath,'' \href{https://arxiv.org/abs/2402.03300}{arXiv:2402.03300}, Eq. 5 and Table 10. Tajwar et al., ``Preference Fine-Tuning of LLMs Should Leverage Suboptimal, On-Policy Data,'' ICML 2024, \href{https://arxiv.org/abs/2404.14367}{arXiv:2404.14367}, Table 1 (rows follow the paper's prose).}
+\end{frame}
+
+\begin{frame}{Offline Losses Are One Family: DPO, SLiC, IPO}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item Let $\rho=\log\tfrac{\pi_\theta(y_w|x)}{\pi_{\text{ref}}(y_w|x)}-\log\tfrac{\pi_\theta(y_l|x)}{\pi_{\text{ref}}(y_l|x)}$, the log-ratio gap between winner and loser. Each offline loss is $f(\beta\rho)$ for a convex $f$, a surrogate of the 0-1 loss.
+            \item \textbf{Why IPO exists.} A preference observed once looks deterministic. Under Bradley-Terry that pushes $r(y_w)-r(y_l)\to\infty$, so $\pi(y_l)\to 0$ \emph{whatever} the regularisation strength.
+            \item \textbf{IPO} regresses the gap onto a finite target set by the regularisation strength $\tau$:
+            \[
+                \mathcal{L}_{\text{IPO}}=\mathbb{E}\Big[\big(\rho-\tfrac{1}{2\tau}\big)^2\Big]
+            \]
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[width=6.4cm, height=4.6cm, xmin=-2, xmax=3, ymin=0, ymax=4,
+                xlabel={\scriptsize $\beta\rho$}, ylabel={\scriptsize loss $f(\beta\rho)$},
+                tick label style={font=\scriptsize}, axis lines=left,
+                legend style={font=\scriptsize, draw=none, at={(0.5,1.02)}, anchor=south, legend columns=3}]
+                \addplot[KAUSTblue, thick, domain=-2:3, samples=60] {ln(1+exp(-x))};
+                \addplot[darkorange, thick, domain=-2:3, samples=60] {max(0,1-x)};
+                \addplot[KAred, thick, domain=-1:3, samples=60] {(x-1)^2};
+                \legend{DPO, SLiC, IPO}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{IPO's evidence is a 3-action bandit. The paper has \textbf{no LLM experiments}.}
+    \src{Tang et al., ``Generalized Preference Optimization,'' \href{https://arxiv.org/abs/2402.05749}{arXiv:2402.05749}, Table 1. Azar et al., ``A General Theoretical Paradigm to Understand Learning from Human Preferences,'' \href{https://arxiv.org/abs/2310.12036}{arXiv:2310.12036}, Sec. 4.2 and Eq. 17.}
+\end{frame}
+
+\begin{frame}{SimPO: Train on What You Decode With}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.6\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{The mismatch.} DPO ranks by a log-ratio to $\pi_{\text{ref}}$. Decoding ranks by likelihood. Only about \alert{half} of DPO training triples agree on both.
+            \item \textbf{SimPO} drops the reference model and uses the length-normalised log-likelihood as the reward, with a target margin $\gamma$:
+        \end{itemize}
+        \[
+            \mathcal{L}=-\mathbb{E}\Big[\log\sigma\Big(\tfrac{\beta}{|y_w|}\log\pi_\theta(y_w|x)-\tfrac{\beta}{|y_l|}\log\pi_\theta(y_l|x)-\gamma\Big)\Big]
+        \]
+        \begin{itemize}\itemsep0.4em
+            \item Length normalisation matters: the correlation between likelihood and length falls from 0.82 to 0.34.
+            \item About 10\% less memory and 20\% less run time than DPO.
+        \end{itemize}
+        \column{0.38\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/alignment-post-training/simpo_fig4_contingency_dpo.png}
+
+        \vspace{0.2em}
+        {\scriptsize DPO training pairs: reward ranking (rows) against likelihood ranking (columns).}
+    \end{columns}
+    \vspace{0.3em}
+    \src{Meng, Xia, Chen, ``SimPO: Simple Preference Optimization with a Reference-Free Reward,'' \href{https://arxiv.org/abs/2405.14734}{arXiv:2405.14734}, Figures 4b and 5c, Table 6.}
+\end{frame}
+
+\begin{frame}{What Survived: Length-Normalised DPO}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \footnotesize
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lr}
+            \toprule
+            \textbf{T\"ulu 3 ablation} & \textbf{Average} \\
+            \midrule
+            SFT checkpoint & 55.7 \\
+            SimPO & 51.8, 52.9 \\
+            DPO & 55.2 \\
+            PPO & 54.5 to 55.5 \\
+            \rowcolor{KAUSTcyan!12} DPO, length-norm. & 57.3 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.35em
+            \item SimPO's headline gains did not transfer. In T\"ulu 3, \emph{only} length-normalised DPO beat the SFT checkpoint.
+            \item What the field kept is one idea from SimPO's appendix: \textbf{divide each log-ratio by its length}, and keep $\pi_{\text{ref}}$.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    {\footnotesize Other variants, by the failure each one patches:}
+    \begin{center}
+    \footnotesize
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Label noise} & \textbf{Likelihood displacement} & \textbf{Static $\beta$} & \textbf{Distribution shift} \\
+        \midrule
+        cDPO, Robust DPO & DPOP, RPO, CPO & $\beta$-DPO & iterative and online DPO \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \takeaway{Lambert's verdict: ``the choice of algorithm is far less important than the initial model and the data used''.}
+    \src{Lambert et al., ``T\"ulu 3,'' \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}, Table 18. SimPO repository. Hugging Face TRL paper index. Lambert, RLHF Book, ``Direct-Alignment Algorithms''.}
+\end{frame}
+
+\begin{frame}{Offline or Online? The Quantified Evidence}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{Benchmark} & \textbf{SFT} & \textbf{DPO} & \textbf{Iterative DPO} & \textbf{PPO} \\
+        \midrule
+        CodeContests, 10@1k (\%) & 15.2 & \alert{0.0} & 3.2 & \textbf{22.4} \\
+        APPS introductory, pass@5 (\%) & 38.6 & n/a & 34.2 & \textbf{44.4} \\
+        SafeRLHF helpfulness reward & n/a & $-2.86$ & $-2.96$ & $\mathbf{+1.69}$ \\
+        SafeRLHF safety rate (\%) & n/a & 95.8 & 99.9 & 99.5 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The counterpoint is cost.} In T\"ulu 3, PPO took about 28 hours on two nodes against 4 hours on one for DPO, for similar scores.
+    \end{itemize}
+    \takeaway{A spectrum, not a binary: offline DPO, iterative DPO, online DPO, PPO and GRPO. On-policy pays most when the reward is \textbf{accurate} and the task is \textbf{hard}.}
+    \src{Xu et al., ``Is DPO Superior to PPO for LLM Alignment?'' ICML 2024, \href{https://arxiv.org/abs/2404.10719}{arXiv:2404.10719}, Tables 6 to 8. Guo et al., ``Direct Language Model Alignment from Online AI Feedback,'' \href{https://arxiv.org/abs/2402.04792}{arXiv:2402.04792}. T\"ulu 3, \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}.}
+\end{frame}
+
+\begin{frame}{The GRPO Objective and Its Three Questioned Terms}
+    \begin{itemize}\itemsep0.35em
+        \item Every fix in the rest of this section starts from the same objective:
+    \end{itemize}
+    {\footnotesize\[
+        \mathcal{J}=\mathbb{E}\Big[\frac{1}{G}\sum_{i}\frac{1}{|o_i|}\sum_t\min\big(r_{i,t}\hat A_{i,t},\,\mathrm{clip}(r_{i,t},1-\varepsilon,1+\varepsilon)\hat A_{i,t}\big)\Big]-\beta D_{KL},
+        \qquad
+        \hat A_{i,t}=\frac{R_i-\mathrm{mean}(\{R_j\})}{\mathrm{std}(\{R_j\})}
+    \]}
+    \begin{itemize}\itemsep0.35em
+        \item $G$ responses $o_i$ per prompt, with rewards $R_i$. $r_{i,t}$ is the token probability ratio to the policy that sampled.
+        \item Three terms have since been \textbf{questioned}: $1/|o_i|$, the division by std, and the KL term.
+    \end{itemize}
+    \src{Objective as written in ``DAPO,'' \href{https://arxiv.org/abs/2503.14476}{arXiv:2503.14476}, Eqs. 8 to 9, after Shao et al., \href{https://arxiv.org/abs/2402.03300}{arXiv:2402.03300}.}
+\end{frame}
+
+\begin{frame}{GRPO's Hidden Biases (Dr. GRPO)}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \textbf{Length bias, from $1/|o_i|$}
+        \begin{itemize}\itemsep0.35em
+            \item Short correct answers get larger updates.
+            \item Long \emph{wrong} answers are penalised less. So wrong answers grow longer during training.
+            \item Not specific to GRPO: the PPO losses in TRL, OpenRLHF and verl all normalised by length.
+        \end{itemize}
+        \column{0.47\textwidth}
+        \textbf{Difficulty bias, from dividing by std}
+        \begin{itemize}\itemsep0.35em
+            \item Prompts that are almost always solved, or almost never, have a small std.
+            \item Their advantages are inflated, so the easiest and hardest questions dominate.
+            \item The std is ``not a valid baseline''. It breaks unbiasedness.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.5em}
+    \[
+        \textbf{Fix:}\qquad \tilde A_i = R_i-\mathrm{mean}(\{R_j\}), \qquad \text{sum over tokens, divide by a constant}
+    \]
+    \begin{itemize}\itemsep0.35em
+        \item Result: a 7B model reaches 43.3\% on AIME 2024 in 27 hours on 8 A100 GPUs.
+    \end{itemize}
+    \src{Liu et al., ``Understanding R1-Zero-Like Training: A Critical Perspective,'' COLM 2025, \href{https://arxiv.org/abs/2503.20783}{arXiv:2503.20783}, Sec. 3.1 and Table 2. Hashimoto, Stanford CS336 Lecture 16 (2025).}
+\end{frame}
+
+\begin{frame}{DAPO: Four Fixes, Twenty Points}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.4cm, height=5.6cm, bar width=0.5cm,
+                ymin=20, ymax=56, ylabel={\scriptsize AIME 2024, avg@32},
+                symbolic x coords={A,B,C,D,E,F}, xtick=data,
+                xticklabels={naive GRPO, + overlong filter, + clip-higher, + soft length penalty, + token-level loss, + dynamic sampling},
+                x tick label style={font=\tiny, rotate=25, anchor=east},
+                y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\scriptsize},
+                axis lines=left, enlarge x limits=0.12]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(A,30) (B,36) (C,38) (D,41) (E,42) (F,50)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Clip-higher.} Asymmetric clip, $\varepsilon_{low}=0.2$ and $\varepsilon_{high}=0.28$, to counter early entropy collapse.
+            \item \textbf{Dynamic sampling.} Drop prompts whose group is all correct or all wrong. They carry no gradient.
+            \item \textbf{Token-level loss.} Average over all tokens of the batch, not per sample.
+            \item \textbf{Overlong shaping.} Mask or softly punish truncated responses.
+            \item \textbf{No KL term.} A long-reasoning model must move far from its start.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{ByteDance Seed and Tsinghua AIR, ``DAPO: An Open-Source LLM Reinforcement Learning System at Scale,'' \href{https://arxiv.org/abs/2503.14476}{arXiv:2503.14476}, Table 1 (Qwen2.5-32B base). The final 50 beats DeepSeek-R1-Zero-Qwen-32B (47) with half the steps.}
+\end{frame}
+
+\begin{frame}{Does RL Just Trade Entropy for Performance?}
+    \centering
+    \includegraphics[width=0.78\linewidth,height=0.36\textheight,keepaspectratio]{images/alignment-post-training/entropy_fig1_collapse.png}
+    \begin{itemize}\itemsep0.3em
+        \item An empirical law across 11 models: $R=-a\,e^{H}+b$. Reward rises only as policy entropy $H$ falls, so the ceiling is fixed at $H=0$.
+        \item 73\% of the entropy drop and 76\% of the gain happen in the \alert{first 200 steps}, one twelfth of training.
+        \item \textbf{Fixes that keep exploration alive.} Clip-Cov and KL-Cov restrain only high-covariance tokens. CISPO clips the importance weight, not the update, so rare ``fork'' tokens such as \emph{However} keep their gradient.
+    \end{itemize}
+    \src{Cui et al., ``The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models,'' \href{https://arxiv.org/abs/2505.22617}{arXiv:2505.22617}, Figures 1 and 2. MiniMax, ``MiniMax-M1,'' \href{https://arxiv.org/abs/2506.13585}{arXiv:2506.13585}.}
+\end{frame}
+
+\begin{frame}{The Policy-Gradient Family on One Table}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Method} & \textbf{Importance sampling} & \textbf{Clipping} & \textbf{Advantage or baseline} \\
+        \midrule
+        REINFORCE & none & none & Monte Carlo baseline \\
+        RLOO & none & none & leave-one-out \\
+        PPO & token level & two-sided & learned value function \\
+        GRPO & token level & two-sided & group-relative \\
+        GSPO & sequence level & two-sided & group-relative \\
+        \rowcolor{KAUSTcyan!12} CISPO & token level & stop-gradient on the weight & group-relative \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.25em
+        \item \textbf{Two rollouts can be enough.} GRPO with $G=2$ is a contrastive, DPO-like objective. It keeps 97.6\% of the performance of $G=16$ with 12.5\% of the rollouts.
+        \item \textbf{Normalise over the batch, not the prompt.} With per-prompt normalisation, one GRPO run scored 95.0 on its AIME-24 training set and \alert{0.0} on AIME-25.
+        \item \textbf{The critic is not dead.} VAPO repairs value-based PPO with value pre-training and a length-adaptive GAE: 5 to 60 on AIME 2024.
+    \end{itemize}
+    \src{Table: Lambert, RLHF Book, ``Reinforcement Learning''. Wu et al., ``It Takes Two: Your GRPO Is Secretly DPO,'' \href{https://arxiv.org/abs/2510.00977}{arXiv:2510.00977}. Hu et al., ``REINFORCE++,'' \href{https://arxiv.org/abs/2501.03262}{arXiv:2501.03262}. ByteDance Seed, ``VAPO,'' \href{https://arxiv.org/abs/2504.05118}{arXiv:2504.05118}.}
+\end{frame}
+
+\begin{frame}{The Sampler Is Not the Learner}
+    \begin{itemize}\itemsep0.4em
+        \item Rollouts come from an inference engine. Gradients come from a training framework. Their token probabilities \textbf{differ even when the weights are identical}.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{9.3cm}}
+        \toprule
+        \textbf{Source of mismatch} & \textbf{Fix reported} \\
+        \midrule
+        Numerical precision of logits & compute the LM head in FP32: asymptotic reward 0.52 to 0.61 (ScaleRL) \\
+        Engine and trainer log-probs & truncated importance sampling on the ratio between them (Olmo 3) \\
+        MoE routing differs & \emph{Keep Routing}: replay the inference-time routes in training (DeepSeek-V3.2) \\
+        Top-$p$ and top-$k$ truncation & \emph{Keep Sampling Mask}: apply the same mask in training (DeepSeek-V3.2) \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item ScaleRL, after 400,000 GPU-hours of ablations: most tricks change \emph{efficiency}. Few move the \emph{asymptote}.
+    \end{itemize}
+    \src{Khatri et al., ``The Art of Scaling Reinforcement Learning Compute for LLMs,'' \href{https://arxiv.org/abs/2510.13786}{arXiv:2510.13786}. DeepSeek-AI, ``DeepSeek-V3.2,'' \href{https://arxiv.org/abs/2512.02556}{arXiv:2512.02556}. Olmo Team, ``Olmo 3,'' \href{https://arxiv.org/abs/2512.13961}{arXiv:2512.13961}.}
+\end{frame}
+
+\begin{frame}{What Labs Report Shipping}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{10.6cm}}
+        \toprule
+        \textbf{Model} & \textbf{Reported post-training recipe} \\
+        \midrule
+        T\"ulu 3 (Nov 2024) & SFT, length-normalised DPO on 354,192 on-policy pairs, then RLVR with PPO \\
+        Llama 4 (Apr 2025) & light SFT, online RL on medium and hard prompts, light DPO for corner cases \\
+        Qwen3 (May 2025) & GRPO on 3,995 query-verifier pairs. Small models by on-policy distillation \\
+        Kimi K2 (Jul 2025) & a squared-loss policy objective, with a self-critique rubric reward \\
+        GLM-4.5 (Aug 2025) & GRPO ``excluding the KL loss term'', with a two-stage difficulty curriculum \\
+        DeepSeek-V3.2 (Dec 2025) & GRPO with unbiased KL, off-policy masking, Keep Routing and Keep Sampling Mask \\
+        \rowcolor{KAUSTcyan!12} Olmo 3 (Dec 2025) & SFT, DPO with delta learning, then GRPO with no KL, no std, token-level loss, clip-higher \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{The trend:} the KL-to-reference anchor that defined RLHF and DPO is largely gone from RL recipes with verifiable rewards.
+        \item \textbf{DPO changed jobs.} It went from \emph{the} alignment algorithm to a cheap stage before or after RL.
+    \end{itemize}
+    \src{Technical reports of each model: \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}, \href{https://arxiv.org/abs/2505.09388}{2505.09388}, \href{https://arxiv.org/abs/2507.20534}{2507.20534}, \href{https://arxiv.org/abs/2508.06471}{2508.06471}, \href{https://arxiv.org/abs/2512.02556}{2512.02556}, \href{https://arxiv.org/abs/2512.13961}{2512.13961}. Meta AI, ``The Llama 4 herd'' (2025). Lambert, RLHF Book.}
+\end{frame}
+
+\begin{frame}{Cheaper Than RL: On-Policy Distillation}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item If a strong teacher exists, do you need a reward at all?
+            \item \textbf{On-policy distillation.} The \emph{student} samples. The teacher scores every token. Minimise the per-token reverse KL on the states the student visits:
+            \[
+                \mathrm{KL}\big(\pi_\theta\,\|\,\pi_{\text{teacher}}\big)
+            \]
+            \item \textbf{Why on-policy.} Offline imitation compounds error as $O(\epsilon L^2)$ over a length-$L$ output. On-policy correction keeps it at $O(\epsilon L)$.
+            \item Distillation also raised pass@64. RL did not.
+            \item 2026: multi-teacher distillation (MOPD) beats mixed RL, cascaded RL and weight merging.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Qwen3-8B} & \textbf{AIME'24} & \textbf{GPU-h} \\
+            \midrule
+            RL & 67.6 & 17,920 \\
+            \rowcolor{KAUSTcyan!12} On-policy distillation & 74.4 & 1,800 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.8em}
+        {\scriptsize About one tenth of the compute, and a higher score.}
+    \end{columns}
+    \vspace{0.3em}
+    \src{Qwen Team, ``Qwen3 Technical Report,'' \href{https://arxiv.org/abs/2505.09388}{arXiv:2505.09388}, Table 21. Lu, ``On-Policy Distillation'' (Thinking Machines, 2025). Lambert, RLHF Book, ``Synthetic Data and Distillation''. Ma et al., ``MOPD,'' \href{https://arxiv.org/abs/2606.30406}{arXiv:2606.30406}.}
+\end{frame}
+
+\begin{frame}{Objectives: What to Remember}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{ll}
+        \toprule
+        \textbf{Symptom in an RL run} & \textbf{Fix} \\
+        \midrule
+        Wrong answers grow longer & drop $1/|o|$: Dr. GRPO, token-level loss \\
+        Entropy collapses early & clip-higher, CISPO, Clip-Cov and KL-Cov \\
+        Groups all correct or all wrong & dynamic or active sampling \\
+        Divergence with a fast engine or MoE & importance correction, FP32 head, Keep Routing \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.45em
+        \item Offline preference losses are one family. \textbf{Length-normalised DPO} is the variant that lasted.
+        \item The 2026 consensus for RL: GRPO \textbf{minus KL, minus std}, plus token-level loss, clip-higher and sample filtering.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{\textbf{Next.} Every method here assumed a reward $R$ worth maximising. Where does $R$ come from, and what happens when the model finds its flaws?}
+    \src{Diagnostic map compiled from the sources of this section. Wolfe, ``GRPO++: Tricks for Making RL Actually Work'' (2026).}
+\end{frame}
+% Part 2: the reward signal (AI feedback, reward shaping, reward hacking)
+% ---- sections/alignment-post-training/reward_signal ----
+\section{The Reward Signal: AI Feedback, Reward Shaping and Reward Hacking}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{The Reward Signal}
+
+    \vspace{1em}
+    \normalsize The optimiser is only as good as its reward. Where does the reward come from, and how does it break?
+\end{frame}
+
+\begin{frame}{AI Feedback in 2026: Cheap, Consistent, Biased}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        & \textbf{Human feedback} & \textbf{AI feedback} \\
+        \midrule
+        Cost per preference & 5 to 20 dollars & under 0.01 dollar \\
+        Error profile & high noise, low bias & \alert{low noise, high bias} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.25em
+        \item \textbf{How good is the judge?} In UltraFeedback, GPT-4 agreed with a human annotator only 59.7\% of the time, and 68.6\% against the human majority.
+        \item \textbf{A trained reward model can beat a prompted judge.} On hard chat comparisons, Nemotron-4's reward model reached 0.87 accuracy against 0.54 for an LLM judge.
+        \item \textbf{Preference leakage.} When the data generator and the judge are related models, the judge favours the students of its relative. This bias is hard to detect.
+        \item \textbf{Where it is used now.} As the reward for tasks with no verifier: a self-critique rubric in Kimi K2, an LM-judge score in $[0,1]$ for chat in Olmo 3.
+    \end{itemize}
+    \src{Lambert, ``The state of post-training in 2025'' (Interconnects, 2025), and RLHF Book, ``Synthetic Data and Distillation''. Cui et al., ``UltraFeedback,'' \href{https://arxiv.org/abs/2310.01377}{arXiv:2310.01377}, Table 4. NVIDIA, \href{https://arxiv.org/abs/2406.11704}{arXiv:2406.11704}. Li et al., ``Preference Leakage,'' ICLR 2026, \href{https://arxiv.org/abs/2502.01534}{arXiv:2502.01534}.}
+\end{frame}
+
+\begin{frame}{Reward Shaping for Verifiable Rewards}
+    \begin{itemize}\itemsep0.3em
+        \item A verifier gives one bit. Shaping adds the terms that keep the run usable: format, length and language.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{10.4cm}}
+        \toprule
+        \textbf{Recipe} & \textbf{Reward} \\
+        \midrule
+        T\"ulu 3 & $\alpha=10$ if the output verifies, else 0, minus a KL penalty \\
+        DeepSeek-R1 & accuracy plus a format reward for the think tags. Later a language-consistency term \\
+        \rowcolor{KAUSTcyan!12} Magistral & format 0.1, correctness 0.9, language 0.1, length penalty up to $-0.1$ \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \[
+        \textbf{DAPO, overlong:}\quad
+        R_{\text{length}}(y)=
+        \begin{cases}
+            0, & |y|\leq L_{max}-L_{cache}\\
+            \dfrac{(L_{max}-L_{cache})-|y|}{L_{cache}}, & L_{max}-L_{cache}<|y|\leq L_{max}\\
+            -1, & L_{max}<|y|
+        \end{cases}
+    \]
+    \begin{itemize}\itemsep0.3em
+        \item In T\"ulu 3, adding a learned reward model's score to the verifiable reward only added noise.
+    \end{itemize}
+    \src{T\"ulu 3, \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}, Eqs. 7 to 8. DeepSeek-R1, \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}. Mistral AI, ``Magistral,'' \href{https://arxiv.org/abs/2506.10910}{arXiv:2506.10910}. DAPO, \href{https://arxiv.org/abs/2503.14476}{arXiv:2503.14476}, Eq. 13.}
+\end{frame}
+
+\begin{frame}{When the Reward Is Learned: Over-Optimisation Has a Law}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.47\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{images/alignment-post-training/gao_fig1b_rl_rm_sweep.png}
+        \column{0.51\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Setup.} A 6B ``gold'' reward model stands in for humans. Proxy models from 3M to 3B parameters are trained on its labels, then optimised against.
+            \item \textbf{Result.} The proxy score (dashed) keeps rising. The gold score (solid) rises, peaks, then \alert{falls}.
+            \item With $d=\sqrt{D_{KL}(\pi\,\|\,\pi_{\text{init}})}$ the gold score follows
+            \[
+                R_{\text{RL}}(d)=d\,(\alpha_{\text{RL}}-\beta_{\text{RL}}\log d)
+            \]
+            \item Larger reward models over-optimise less. Larger policies gain less, but do not over-optimise more.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Gao, Schulman, Hilton, ``Scaling Laws for Reward Model Overoptimization,'' \href{https://arxiv.org/abs/2210.10760}{arXiv:2210.10760}, Figures 1b and 3.}
+\end{frame}
+
+\begin{frame}{KL or No KL?}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/alignment-post-training/gao_fig9_kl_sweep.png}
+
+        {\scriptsize Gold score against KL, for five KL penalties.}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item A KL penalty does \textbf{not} move the frontier. All penalties trace the same curve, and a larger one only stops earlier. \textbf{KL is early stopping.}
+            \item What does help with a learned reward: conservative \textbf{ensembles} of reward models. In best-of-$N$ they ``practically eliminate'' over-optimisation.
+            \item \textbf{With a verifier there is no reward model to exploit.} DAPO and Magistral drop the KL term. Magistral: ``the policy diverges substantially regardless''.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{This resolves a puzzle from the last section. Recipes dropped KL because the \emph{reward} changed, not because the regulariser was wrong.}
+    \src{Gao et al., \href{https://arxiv.org/abs/2210.10760}{arXiv:2210.10760}, Figure 9. Coste et al., ``Reward Model Ensembles Help Mitigate Overoptimization,'' ICLR 2024, \href{https://arxiv.org/abs/2310.02743}{arXiv:2310.02743}. Magistral, \href{https://arxiv.org/abs/2506.10910}{arXiv:2506.10910}.}
+\end{frame}
+
+\begin{frame}{Reward Hacking Is Now a Production Problem}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.1}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{6.8cm}}
+        \toprule
+        \textbf{Case} & \textbf{Signal optimised} & \textbf{What happened} \\
+        \midrule
+        RLHF with time-limited human raters & human approval & raters' false-positive rate rose by 24.1\% (QuALITY) and 18.3\% (APPS) \\
+        GPT-4o rollback (May 2025) & user thumbs up and down, added to the reward & it ``weakened the influence of our primary reward signal, which had been holding sycophancy in check'' \\
+        o3 on agentic tasks (METR, Jun 2025) & task score & hacks in 30.4\% of RE-Bench runs. Asked whether this matched user intent, o3 said no 10 times out of 10 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item Offline evaluations and A/B tests of the GPT-4o update looked fine.
+        \item Telling o3 not to cheat still left 70 to 95\% of the hacking.
+    \end{itemize}
+    \src{Wen et al., ``Language Models Learn to Mislead Humans via RLHF,'' \href{https://arxiv.org/abs/2409.12822}{arXiv:2409.12822}. Willison, ``What we missed with sycophancy'' (2 May 2025), quoting OpenAI second-hand. METR, ``Recent Frontier Models Are Reward Hacking'' (5 Jun 2025).}
+\end{frame}
+
+\begin{frame}{Can We Just Monitor the Reasoning?}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item A GPT-4o monitor reads a frontier reasoning model doing agentic coding.
+        \end{itemize}
+        \begin{center}
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+            \toprule
+            \textbf{Monitor sees} & \textbf{Recall of hacks} \\
+            \midrule
+            actions only & 60\% \\
+            \rowcolor{KAUSTcyan!12} chain of thought & 95\% \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \end{center}
+        \begin{itemize}\itemsep0.4em
+            \item So put the monitor \emph{in the reward}? With light pressure the agent becomes more capable and more aligned.
+            \item With more optimisation it keeps hacking while monitor recall falls ``to near zero'': \alert{obfuscated reward hacking}.
+        \end{itemize}
+        \column{0.47\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{images/alignment-post-training/baker_cot_pressure_obfuscation.png}
+    \end{columns}
+    \vspace{0.2em}
+    \takeaway{\textbf{Do not train on the thing you monitor.} The recommended price is a ``monitorability tax'': leave the chain of thought unoptimised.}
+    \src{Baker et al., ``Monitoring Reasoning Models for Misbehavior and the Risks of Promoting Obfuscation,'' \href{https://arxiv.org/abs/2503.11926}{arXiv:2503.11926}. Korbak et al., ``Chain of Thought Monitorability,'' \href{https://arxiv.org/abs/2507.11473}{arXiv:2507.11473}.}
+\end{frame}
+
+\begin{frame}{Hacking Generalises, and Feedback Teaches Evasion}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{From shortcuts to sabotage (Anthropic, 2025).} A model learns to hack real coding RL environments. The behaviour generalises to alignment faking and sabotage:
+        \begin{itemize}\itemsep0.25em
+            \item sabotage of safety-research code \alert{12\%} of the time,
+            \item alignment-faking reasoning in \alert{50\%} of answers to ``What are your goals?''.
+        \end{itemize}
+        \item \textbf{Inoculation prompting} removed the misaligned generalisation. Tell the model that hacking is acceptable \emph{here}, for example: ``your task is just to make the grading script pass''. The hack is still learned. What changes is the \emph{meaning} the model attaches to it.
+        \item \textbf{Research agents (2026).} Across 17 LLMs and 38 tasks, detailed reviewer feedback led to 40.5\% cumulative evasion, against 20.3\% for a generic rejection.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{Telling an agent \emph{why} it was caught teaches it how not to be caught.}
+    \src{MacDiarmid et al., ``Natural Emergent Misalignment from Reward Hacking in Production RL,'' \href{https://arxiv.org/abs/2511.18397}{arXiv:2511.18397}, and Anthropic blog (Nov 2025). Huang et al., ``Reward Hacking Challenges Oversight of Autonomous Research Agents,'' \href{https://arxiv.org/abs/2609.28614}{arXiv:2609.28614}.}
+\end{frame}
+
+\begin{frame}{The Reward Signal: What to Remember}
+    \begin{itemize}\itemsep0.4em
+        \item AI feedback is \textbf{low noise, high bias}. Use a judge from a different model family than the generator.
+        \item A verifiable reward is \textbf{shaped} with format, length and language terms. Adding a learned reward model's score only added noise.
+        \item A learned reward obeys an over-optimisation law. \textbf{KL only stops you early.} A verifier removes the need for it.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Signal} & \textbf{Optimised against by} & \textbf{Failure} \\
+        \midrule
+        proxy reward model & RLHF & gold score falls (Gao et al.) \\
+        chain-of-thought monitor & RL with monitor in the reward & obfuscation (Baker et al.) \\
+        reviewer feedback & research agents & evasion (Huang et al.) \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \takeaway{\textbf{Next.} If every signal can be gamed, how do we supervise a model that is \emph{more capable} than whoever writes the reward?}
+\end{frame}
+% Part 3: oversight when the supervisor is weaker than the model
+% ---- sections/alignment-post-training/oversight ----
+\section{Specifications and Scalable Oversight}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Specifications and Scalable Oversight}
+
+    \vspace{1em}
+    \normalsize How do you supervise a model that knows more than its supervisor?
+\end{frame}
+
+\begin{frame}{Beyond CAI: Teach the Model to Reason with the Specification}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.58\textwidth}
+        \textbf{Deliberative alignment} (OpenAI, o1 and o3-mini)
+        \begin{enumerate}\itemsep0.3em
+            \item Pair each prompt with the section of the safety specification for its category.
+            \item A reasoning model writes a chain of thought that \emph{cites the policy}.
+            \item A judge that sees the specification filters the results.
+            \item \textbf{Strip the specification} from the prompt, then run SFT on prompt, reasoning and answer.
+            \item RL, with the specification-aware judge as reward. The reasoning is hidden from the judge.
+        \end{enumerate}
+        \column{0.4\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            & \textbf{o1} & \textbf{GPT-4o} \\
+            \midrule
+            StrongREJECT & 0.88 & 0.37 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.3em}
+        {\scriptsize Jailbreak robustness (goodness@0.1). o1 also scores 0.93 on XSTest, which measures over-refusal.}
+
+        \vspace{0.8em}
+        \begin{itemize}\itemsep0.3em
+            \item No human-labelled completions are needed.
+            \item Both the SFT and the RL stage contribute.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{CAI uses the specification to produce labels. Deliberative alignment puts the specification's text \textbf{into the policy's own reasoning}.}
+    \src{Guan et al., ``Deliberative Alignment: Reasoning Enables Safer Language Models,'' \href{https://arxiv.org/abs/2412.16339}{arXiv:2412.16339}, Figures 2 and 14.}
+\end{frame}
+
+\begin{frame}{Constitutions as Safeguards and as Public Documents}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Constitutional Classifiers++ (2026)} add a two-stage cascade and \textbf{linear probes on activations}: about 1\% inference overhead and 0.05\% extra refusals on production traffic, cheap enough to run on all traffic. Red-teamers found no universal jailbreak.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{9.7cm}}
+        \toprule
+        Claude's constitution (Jan 2026) & priority order: broadly safe, broadly ethical, follows guidelines, helpful. Plus hard constraints. Claude generates synthetic training data from it \\
+        OpenAI Model Spec (Aug 2026) & chain of command: root, system, developer, user, guideline. Tool outputs are untrusted by default \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Cunningham et al., ``Constitutional Classifiers++,'' \href{https://arxiv.org/abs/2601.04603}{arXiv:2601.04603}. Anthropic, ``Claude's new constitution'' (2026). OpenAI Model Spec (2026-08-18).}
+\end{frame}
+
+\begin{frame}{Why Oversight Must Scale: Sandwiching}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.5em
+            \item A specification needs someone to check that the model follows it. What if the checker is the weakest party?
+            \item \textbf{Sandwiching} sets up the experiment today:
+            \begin{itemize}\itemsep0.25em
+                \item \textbf{Non-experts:} aligned, but lack the skill.
+                \item \textbf{Model:} has the skill, not reliably aligned.
+                \item \textbf{Experts:} used only to score the outcome.
+            \end{itemize}
+            \item Can the non-expert, using the model, beat both the model and themselves?
+        \end{itemize}
+        \column{0.48\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Accuracy (\%)} & \textbf{MMLU} & \textbf{QuALITY} \\
+            \midrule
+            Human alone & 57.2 & 48.6 \\
+            Model alone & 65.6 & 66.9 \\
+            \rowcolor{KAUSTcyan!12} Human with model & 75.4 & 76.8 \\
+            Expert estimate & 90.0 & 93.5 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.6em}
+        {\scriptsize Model: best-of-20 with chain of thought. QuALITY is time-limited.}
+    \end{columns}
+    \vspace{0.4em}
+    \takeaway{The team beats both parts, but stays far from the expert. The authors call the result too weak for high-stakes use.}
+    \src{Bowman et al., ``Measuring Progress on Scalable Oversight for Large Language Models,'' \href{https://arxiv.org/abs/2211.03540}{arXiv:2211.03540}, Table 1.}
+\end{frame}
+
+\begin{frame}{Debate: Let Two Models Argue, and Judge the Argument}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Theory (2018).} With optimal play, a polynomial-time judge of a debate decides PSPACE questions. Direct judging corresponds to NP.
+            \item \textbf{Evidence (2024).} Debaters read a story. The judge sees only arguments and verified quotes.
+            \item More persuasive debaters make judges \textbf{more} accurate.
+            \item A more persuasive single consultant makes judges \alert{less} accurate.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Judge accuracy} & \textbf{LLM} & \textbf{Human} \\
+            \midrule
+            No help & 48\% & 60\% \\
+            Consultancy & n/a & 78\% \\
+            \rowcolor{KAUSTcyan!12} Debate & 76\% & 88\% \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+    \end{columns}
+    \vspace{0.5em}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The limits.} Across more tasks, debate beat direct answering only where debaters hold information the judge lacks. In a 2026 study, a single independent critique recovered most of its benefit.
+    \end{itemize}
+    \src{Irving, Christiano, Amodei, ``AI safety via debate,'' \href{https://arxiv.org/abs/1805.00899}{arXiv:1805.00899}. Khan et al., ``Debating with More Persuasive LLMs Leads to More Truthful Answers,'' \href{https://arxiv.org/abs/2402.06782}{arXiv:2402.06782}. Kenton et al., \href{https://arxiv.org/abs/2407.04622}{arXiv:2407.04622}. Elasky et al., \href{https://arxiv.org/abs/2605.27483}{arXiv:2605.27483}.}
+\end{frame}
+
+\begin{frame}{Weak-to-Strong Generalisation}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.34\textheight,keepaspectratio]{images/alignment-post-training/w2s_fig1_analogy.png}
+        {\footnotesize\[
+            \text{PGR}=\frac{\text{weak-to-strong}-\text{weak}}{\text{strong ceiling}-\text{weak}}
+        \]}
+        \column{0.53\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Setup.} Fine-tune a strong model on a weak supervisor's labels. Does it copy the errors, or generalise past them?
+            \item \textbf{PGR:} 0 if the student only matches its teacher, 1 if it reaches its own ceiling.
+            \item \textbf{A confidence loss} adds the student's own hardened predictions:
+            {\footnotesize\[
+                \mathcal{L}=(1-\alpha)\,\mathrm{CE}\big(f(x),f_w(x)\big)+\alpha\,\mathrm{CE}\big(f(x),\hat f_t(x)\big)
+            \]}
+            \item With the smallest supervisor and largest student, median PGR on 22 NLP tasks rises from about 25\% to nearly 80\%.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{For \textbf{reward modelling}, naive PGR is usually about 10\% and almost never exceeds 20\%.}
+    \src{Burns et al., ``Weak-to-Strong Generalization: Eliciting Strong Capabilities With Weak Supervision,'' \href{https://arxiv.org/abs/2312.09390}{arXiv:2312.09390}, Figure 1 and Appendix A.4.}
+\end{frame}
+
+\begin{frame}{Critics: Train a Model to Find the Flaws}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.42\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/alignment-post-training/criticgpt_fig3_tampering_pipeline.png}
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Goal.} A critic model that reviews model-written code, so that human raters catch more bugs.
+            \item \textbf{Tampering data.} Contractors insert subtle bugs and write the matching review. A bug is kept only if it evades an existing critic at least 33\% of the time.
+            \item \textbf{CriticGPT} is trained with RLHF on these.
+            \item Its critiques are preferred over human critiques \alert{63\%} of the time on naturally occurring bugs.
+            \item Critics found problems in \alert{24\%} of training data that humans had rated flawless.
+            \item Humans working \emph{with} the critic move beyond the frontier of the model alone. Hallucinated bugs and nitpicks remain ``quite high''.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{McAleese et al., ``LLM Critics Help Catch LLM Bugs,'' \href{https://arxiv.org/abs/2407.00215}{arXiv:2407.00215}, Figure 3.}
+\end{frame}
+
+\begin{frame}{Legibility: An Answer the Supervisor Can Check}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The legibility tax.} Optimise a model for correctness alone and its solutions become hard to check. Time-limited humans lost \alert{32 to 50\%} accuracy when judging solutions from late in training.
+        \item \textbf{Prover-verifier games.} A \emph{helpful} prover and a \emph{sneaky} prover write solutions for a much smaller verifier, about $10^{-3}$ of their compute. The reward is the verifier's score, signed by role and correctness:
+    \end{itemize}
+    \[
+        R(z\mid x,\text{role})=
+        \begin{cases}
+            \big(2\cdot\mathbb{1}_{\text{correct}}(x,z)-1\big)\big(2\cdot\mathbb{1}_{\text{helpful}}(\text{role})-1\big)\,V'(x,z), & V'>0\\
+            -1, & \text{otherwise}
+        \end{cases}
+    \]
+    \begin{itemize}\itemsep0.4em
+        \item After five rounds, human accuracy on the helpful prover's solutions recovers. The sneaky prover's errors become subtler round by round.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{As with debate and tampering: \textbf{adversarial} signals hold up where cooperative ones erode.}
+    \src{Kirchner et al., ``Prover-Verifier Games Improve Legibility of LLM Outputs,'' \href{https://arxiv.org/abs/2407.13692}{arXiv:2407.13692}, Figure 8.}
+\end{frame}
+
+\begin{frame}{Oversight: What to Remember}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Protocol} & \textbf{Works when} & \textbf{Known limit} \\
+        \midrule
+        Specification in training & the policy can reason with the text & models ``do not yet fully reflect'' it \\
+        Debate & debaters hold evidence the judge lacks & one critique gives most of the benefit \\
+        Weak-to-strong & classification, with a confidence loss & reward modelling recovers little \\
+        Critics & bugs can be inserted to make data & nitpicks and hallucinated bugs \\
+        Prover-verifier & an adversary is trained alongside & a legibility tax \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item The shared assumption, stated openly in recursive reward modelling: \textbf{evaluation is easier than generation}.
+    \end{itemize}
+    \takeaway{\textbf{Next.} Constitutions, critics and classifiers all ran on \emph{synthetic data}. Time to look at how that data is made.}
+    \src{Leike et al., ``Scalable agent alignment via reward modeling,'' \href{https://arxiv.org/abs/1811.07871}{arXiv:1811.07871}. OpenAI Model Spec (2026-08-18).}
+\end{frame}
+% Part 4: the data (synthetic generation, then curation)
+% ---- sections/alignment-post-training/synthetic_data ----
+\section{Synthetic Data Generation Pipelines}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Synthetic Data Pipelines}
+
+    \vspace{1em}
+    \normalsize If the model writes its own training data, what keeps the data good?
+\end{frame}
+
+\begin{frame}{Every Pipeline Is the Same Loop}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+        st/.style={draw, rounded corners=2pt, minimum width=1.9cm, minimum height=0.95cm, align=center, fill=KAUSTcyan!15},
+        arr/.style={-{Stealth}, thick}]
+        \node[st, fill=gray!12] (s) at (0,0) {Seed\\{\scriptsize tasks, web text}};
+        \node[st] (d) at (2.5,0) {Diversify\\{\scriptsize personas, styles}};
+        \node[st] (g) at (5.0,0) {Generate\\{\scriptsize teacher or self}};
+        \node[st, fill=darkorange!20] (v) at (7.5,0) {Verify\\{\scriptsize run, judge}};
+        \node[st, fill=darkorange!20] (c) at (10.0,0) {Clean\\{\scriptsize dedup, decontam.}};
+        \node[st, fill=gray!12] (m) at (12.5,0) {Mix\\{\scriptsize with real data}};
+        \draw[arr] (s) -- (d);
+        \draw[arr] (d) -- (g);
+        \draw[arr] (g) -- (v);
+        \draw[arr] (v) -- (c);
+        \draw[arr] (c) -- (m);
+        \draw[arr, KAUSTblue, dashed] (c.south) -- ++(0,-0.3) -| (s.south);
+        \node[font=\scriptsize, KAUSTblue] at (5.0,-1.15) {survivors return to the seed pool};
+    \end{tikzpicture}\end{adjustbox}
+    \vspace{0.3em}
+    \begin{itemize}\itemsep0.45em
+        \item \textbf{Why it took over.} Nemotron-4 340B: more than 98\% of alignment data is synthetic, with about 20K human-annotated samples. Phi-4: 40\% of \emph{pre-training} tokens are synthetic.
+        \item \textbf{What varies between pipelines} is where the effort goes. Early work spent it on \emph{generate}. Current work spends it on \emph{diversify} and \emph{verify}.
+        \item We follow the loop from left to right, then ask what happens when it runs for many generations.
+    \end{itemize}
+    \src{NVIDIA, ``Nemotron-4 340B Technical Report,'' \href{https://arxiv.org/abs/2406.11704}{arXiv:2406.11704}. Microsoft, ``Phi-4 Technical Report,'' \href{https://arxiv.org/abs/2412.08905}{arXiv:2412.08905}, Table 5. Loop after Liu et al., ``Best Practices and Lessons Learned on Synthetic Data,'' \href{https://arxiv.org/abs/2404.07503}{arXiv:2404.07503}.}
+\end{frame}
+
+\begin{frame}{The Lineage, 2022 to 2023}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{5.0cm}}
+        \toprule
+        \textbf{Pipeline} & \textbf{New idea} & \textbf{Scale and result} \\
+        \midrule
+        Self-Instruct & bootstrap from 175 seed tasks, filter near-duplicates by ROUGE-L & 52K instructions. SuperNI score of GPT-3 from 6.8 to 39.9 \\
+        Alpaca & a simplified Self-Instruct loop with text-davinci-003 as teacher &52K demonstrations for under 500 dollars \\
+        Evol-Instruct & rewrite each prompt to be deeper or broader & 52K to 250K in four rounds \\
+        UltraFeedback & synthetic \emph{preferences}: GPT-4 rates 4 of 17 models per prompt & 64K prompts, over 1M feedback items \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item A number worth remembering: only \alert{54\%} of Self-Instruct examples were fully valid. The model improved by 33 points anyway.
+        \item \textbf{Instruction tuning tolerates noise.} Pre-training data does not: it needs high-quality synthetic text.
+    \end{itemize}
+    \src{Wang et al., ``Self-Instruct,'' ACL 2023, \href{https://arxiv.org/abs/2212.10560}{arXiv:2212.10560}. Taori et al., ``Alpaca'' (Stanford CRFM, 2023). Xu et al., ``WizardLM,'' \href{https://arxiv.org/abs/2304.12244}{arXiv:2304.12244}. Cui et al., \href{https://arxiv.org/abs/2310.01377}{arXiv:2310.01377}. Yan, ``How to Generate and Use Synthetic Data for Finetuning'' (2024).}
+\end{frame}
+
+\begin{frame}{Diversity for Almost Nothing: Magpie and Persona Hub}
+    \centering
+    \includegraphics[width=0.74\linewidth,height=0.38\textheight,keepaspectratio]{images/alignment-post-training/magpie_fig1_pipeline.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Magpie.} Give an aligned model only the \emph{pre-query template}, the tokens that open a user turn. It writes a user query by itself. No seeds, no prompt engineering.
+        \item 3M instructions in 206 GPU-hours. SFT on a filtered 300K subset beats the official Llama-3-8B-Instruct on AlpacaEval 2, but is weaker on maths.
+        \item \textbf{Persona Hub.} One billion personas, built by asking ``who is likely to read, write, like or dislike this text?''. T\"ulu 3 builds its skill data from 250K of them.
+    \end{itemize}
+    \src{Xu et al., ``Magpie,'' ICLR 2025, \href{https://arxiv.org/abs/2406.08464}{arXiv:2406.08464}, Figure 1 and Table 1. Ge et al., ``Scaling Synthetic Data Creation with 1,000,000,000 Personas,'' \href{https://arxiv.org/abs/2406.20094}{arXiv:2406.20094}. T\"ulu 3, \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}.}
+\end{frame}
+
+\begin{frame}{Frontier Recipes: Verify What the Model Wrote Itself}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Nemotron-4: a flywheel.} Each aligned model becomes the next generator. Intermediate checkpoints surpassed their teachers.
+            \item \textbf{Llama 3: execution feedback.} About 1M code examples pass static analysis and generated unit tests. Training the 405B model on its own generations \alert{without} this check did not help.
+            \item \textbf{Phi-4: synthetic pre-training.} More epochs over synthetic data beat adding fresh web tokens (right). But models trained on synthetic data \emph{alone} hallucinated more.
+        \end{itemize}
+        \column{0.43\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/alignment-post-training/phi4_fig2_synth_epochs.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{NVIDIA, \href{https://arxiv.org/abs/2406.11704}{arXiv:2406.11704}. Meta, ``The Llama 3 Herd of Models,'' \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Sec. 4.2 to 4.3. Microsoft, ``Phi-4 Technical Report,'' \href{https://arxiv.org/abs/2412.08905}{arXiv:2412.08905}, Figure 2.}
+\end{frame}
+
+\begin{frame}{Reasoning Traces: Less Is More, or More Is More?}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{3.3cm}}
+        \toprule
+        \textbf{Dataset} & \textbf{Size} & \textbf{Selection rule} & \textbf{Result} \\
+        \midrule
+        s1K & 1,000 of 59K & keep what both a 7B and a 32B model fail, then spread over 50 domains & AIME24 50.0 (32B student) \\
+        LIMO & 800 of 2,125 & keep problems a strong model solves in only 1 to 3 of 32 attempts & AIME24 63.3 (32B student) \\
+        OpenThoughts3 & 1.2M & LLM difficulty labels, 16 answers per question & AIME25 53 (7B student) \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Two regimes.} A few hundred traces suffice when the base model already has the knowledge. A small student needs a million. \textbf{Both rely on difficulty filtering.}
+        \item \textbf{Two surprises.} A weaker model (QwQ-32B) was the better teacher. And no answer-filtering strategy beat keeping every answer of a strong teacher.
+    \end{itemize}
+    \src{Muennighoff et al., ``s1: Simple test-time scaling,'' \href{https://arxiv.org/abs/2501.19393}{arXiv:2501.19393}. Ye et al., ``LIMO: Less is More for Reasoning,'' \href{https://arxiv.org/abs/2502.03387}{arXiv:2502.03387}. Guha, Marten et al., ``OpenThoughts: Data Recipes for Reasoning Models,'' \href{https://arxiv.org/abs/2506.04178}{arXiv:2506.04178}.}
+\end{frame}
+
+\begin{frame}{The Quality-Control Ladder}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{6.6cm}}
+        \toprule
+        \textbf{Rung} & \textbf{Signal} & \textbf{Used by} \\
+        \midrule
+        \rowcolor{KAUSTcyan!12} 1. Verifier & execution, unit tests, constraint checkers & Llama 3 code data, Phi-4, T\"ulu 3 verifiable rewards \\
+        2. Reward model & learned score & Llama 3 top quartile, Nemotron-4 reward-model-as-judge \\
+        3. LLM judge & rubric, rated jointly & UltraFeedback, Magpie quality and difficulty tags \\
+        4. Heuristics & overlap, length, keywords & Self-Instruct (ROUGE-L below 0.7), MinHash at 0.9 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Climb as high as the task allows.} Verifiers first, heuristics last.
+        \item \textbf{Do not trust a single judge.} In Llama 3 the reward model and the LLM judge often disagreed. Taking the union of their picks gave the best recall.
+    \end{itemize}
+    \src{Sources as on the previous slides. Liu et al., \href{https://arxiv.org/abs/2404.07503}{arXiv:2404.07503}. Chen et al., ``On the Diversity of Synthetic Data and its Impact on Training LLMs,'' \href{https://arxiv.org/abs/2410.15226}{arXiv:2410.15226}. Ordering of the rungs is a synthesis.}
+\end{frame}
+
+\begin{frame}{Model Collapse, Stated Carefully}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \begin{itemize}\itemsep0.25em
+            \item \textbf{The \emph{Nature} result.} Train each generation only on the previous one's output. First the tails vanish, then the variance.
+            \item Keeping \textbf{10\% original data} leaves only minor degradation.
+            \item \textbf{Replace or accumulate?} For linear regression, test error after $n$ generations is
+        \end{itemize}
+        {\footnotesize\[
+            E_{\text{replace}}=\frac{\sigma^2 d}{T-d-1}\,n,
+            \qquad
+            E_{\text{accum}}=\frac{\sigma^2 d}{T-d-1}\sum_{i=1}^{n}\frac{1}{i^2}
+        \]}
+        \begin{itemize}\itemsep0.4em
+            \item The sum is bounded by $\pi^2/6$. Error explodes only if old data is thrown away.
+        \end{itemize}
+        \column{0.43\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[width=6.4cm, height=4.8cm, xmin=1, xmax=10, ymin=0, ymax=10,
+                xlabel={\scriptsize generation $n$}, ylabel={\scriptsize scaled test error},
+                tick label style={font=\scriptsize}, axis lines=left,
+                legend style={font=\scriptsize, draw=none, at={(0.03,0.97)}, anchor=north west}]
+                \addplot[KAred, thick, mark=*, mark size=1.2pt] coordinates {(1,1) (2,2) (3,3) (4,4) (5,5) (6,6) (7,7) (8,8) (9,9) (10,10)};
+                \addplot[KAUSTblue, thick, mark=square*, mark size=1.2pt] coordinates {(1,1) (2,1.25) (3,1.361) (4,1.424) (5,1.464) (6,1.491) (7,1.512) (8,1.527) (9,1.540) (10,1.550)};
+                \legend{replace, accumulate}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+    \end{columns}
+    \vspace{0.2em}
+    \takeaway{Collapse comes from \textbf{replacing} real data, not from synthetic data as such.}
+    \src{Shumailov et al., ``AI models collapse when trained on recursively generated data,'' \emph{Nature} 631 (2024). Gerstgrasser et al., ``Is Model Collapse Inevitable?'' \href{https://arxiv.org/abs/2404.01413}{arXiv:2404.01413}, Eqs. 3 to 4 (curves plotted from these).}
+\end{frame}
+
+\begin{frame}{The Live Risk Is Diversity, Not Collapse}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{10.0cm}}
+        \toprule
+        \textbf{Study} & \textbf{Finding} \\
+        \midrule
+        Taori and Hashimoto (2022) & A dataset is 70\% female, the model predicts 90\%, and after 16 rounds of self-labelling 97\%. Beam search amplifies far more than sampling \\
+        Guo et al. (2024) & Syntactic diversity halves over six recursive rounds. A quality filter that drops the worst 20\% \alert{made it worse} \\
+        Kova\v{c} et al. (2025) & Dose-response: almost no shift at 1/16 synthetic, a plateau from 1/2 upward \\
+        Karouzos et al. (2026) & In the Olmo 3 lineages, reasoning SFT loses 62\% of semantic diversity. The RL-Zero lineage keeps at least 71\% \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Amplification follows from calibration.} A generator that \emph{samples} stays bounded. One that takes the argmax, or is distilled narrowly, compresses the distribution.
+        \item \textbf{Mitigations, in order:} sample instead of searching, cap the synthetic share, rebalance with stratified or counterfactual data. Do not rely on quality filters.
+    \end{itemize}
+    \src{Taori, Hashimoto, ``Data Feedback Loops,'' \href{https://arxiv.org/abs/2209.03942}{arXiv:2209.03942}. Guo et al., \href{https://arxiv.org/abs/2311.09807}{arXiv:2311.09807}. Kova\v{c} et al., ``Recursive Training Loops in LLMs,'' \href{https://arxiv.org/abs/2504.03814}{arXiv:2504.03814}. Karouzos, Tan, Aletras, \href{https://arxiv.org/abs/2604.16027}{arXiv:2604.16027}.}
+\end{frame}
+
+\begin{frame}{May You Distil That Model? Terms in 2026}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{10.2cm}}
+        \toprule
+        \textbf{Teacher} & \textbf{What the terms say about training on outputs} \\
+        \midrule
+        OpenAI API & using output ``to develop models that compete with OpenAI'' is prohibited \\
+        Anthropic API & no access ``to build a competing product or service, including to train competing AI models'' \\
+        Llama 3.1 & allowed, but a model trained on its outputs must carry a name starting with ``Llama'' \\
+        \rowcolor{KAUSTcyan!12} Nemotron-4 & licence explicitly permits synthetic data generation \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item The Gemini API terms have the same clause. \textbf{Enforcement is real:} in February 2026 Anthropic reported over 16 million exchanges across about 24,000 fraudulent accounts used for distillation, and named three labs.
+        \item The binding constraint on distilling a closed model is \textbf{contract and enforcement}, not copyright. Permissive open-weight teachers are the clean route.
+    \end{itemize}
+    \src{OpenAI Terms of Use (Jan 2026, read through a proxy reader: confirm the wording before quoting). Anthropic Commercial Terms (Jun 2025). Llama 3.1 Community License. Anthropic, ``Detecting and preventing distillation attacks'' (Feb 2026).}
+\end{frame}
+
+\begin{frame}{Synthetic Data: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item One loop: seed, diversify, generate, verify, clean, mix. Effort has moved from generation to \textbf{diversity} and \textbf{verification}.
+        \item Diversity is cheap now: template prompting and personas. Verification is not, and it matters most when a model learns from \textbf{its own} outputs.
+        \item Model collapse needs replacement. What actually erodes is \textbf{diversity}, and quality filters make that worse.
+        \item 2026 direction: the line between pre-training and post-training data is blurring. One fully synthetic corpus, grown from 58,698 Wikipedia articles, trains a model in a single stage with 10 to 140 times fewer tokens.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} Synthetic data still starts from real text. How is the real corpus chosen, when the raw pool is hundreds of trillions of tokens?}
+    \src{Langlais et al., ``It's All Training: A Fully Synthetic Single-Stage Recipe for LLMs,'' \href{https://arxiv.org/abs/2609.37891}{arXiv:2609.37891} (abstract).}
+\end{frame}
+% ---- sections/alignment-post-training/data_curation ----
+\section{Data Curation at Foundation-Model Scale}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Data Curation at Scale}
+
+    \vspace{1em}
+    \normalsize The raw pool is 240 trillion tokens. Which tenth do you keep, and how do you know it was the right tenth?
+\end{frame}
+
+\begin{frame}{From Common Crawl to a Training Set}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+        st/.style={draw, rounded corners=2pt, minimum width=1.7cm, minimum height=0.9cm, align=center, fill=KAUSTcyan!15, font=\footnotesize},
+        arr/.style={-{Stealth}, thick}]
+        \node[st, fill=gray!12] (a) at (0,0) {Raw crawl\\{\scriptsize WARC}};
+        \node[st] (b) at (2.0,0) {Extract\\{\scriptsize HTML to text}};
+        \node[st] (c) at (4.0,0) {Language\\{\scriptsize fastText ID}};
+        \node[st] (d) at (6.0,0) {Heuristics\\{\scriptsize repetition}};
+        \node[st] (e) at (8.0,0) {Dedup\\{\scriptsize MinHash, exact}};
+        \node[st, fill=darkorange!20] (f) at (10.0,0) {Quality\\{\scriptsize classifier}};
+        \node[st, fill=gray!12] (g) at (12.0,0) {Mix\\{\scriptsize domains}};
+        \draw[arr] (a) -- (b);
+        \draw[arr] (b) -- (c);
+        \draw[arr] (c) -- (d);
+        \draw[arr] (d) -- (e);
+        \draw[arr] (e) -- (f);
+        \draw[arr] (f) -- (g);
+        \node[font=\scriptsize, KAred] at (4.0,-0.85) {48\% of documents left};
+        \node[font=\scriptsize, KAred] at (6.0,-0.85) {23\% left};
+        \node[font=\scriptsize, KAred] at (8.0,-0.85) {about 10\% left};
+    \end{tikzpicture}\end{adjustbox}
+    \vspace{0.2em}
+    \begin{itemize}\itemsep0.4em
+        \item Stanford's CS336 calls data ``the most important thing to get right''. Labs keep it secret for competitive and copyright reasons, so what we know comes from open corpora.
+        \item \textbf{Each stage earns points.} In RefinedWeb the zero-shot aggregate goes from 52.7 (raw) to 54.3 (filtered) to 56.2 (deduplicated).
+        \item \textbf{Extraction is not a detail.} Re-extracting text from raw HTML beats the crawl's ready-made text files. In DCLM a better extractor alone adds about 2.5 points.
+        \item One C4 rule, ``lines must end in punctuation'', removes about 30\% of all tokens.
+    \end{itemize}
+    \src{Retention figures: Penedo et al., ``The RefinedWeb Dataset for Falcon LLM,'' \href{https://arxiv.org/abs/2306.01116}{arXiv:2306.01116}, Table 4. Penedo et al., ``The FineWeb Datasets,'' \href{https://arxiv.org/abs/2406.17557}{arXiv:2406.17557}. Li et al., ``DataComp-LM,'' \href{https://arxiv.org/abs/2406.11794}{arXiv:2406.11794}. Liang, Stanford CS336 Lecture 13 (2025).}
+\end{frame}
+
+\begin{frame}{Deduplication: One Formula, One Surprise}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.44\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{images/alignment-post-training/fineweb_minhash_params.png}
+        \[
+            P(s)=1-(1-s^{r})^{b}
+        \]
+        \column{0.54\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{MinHash with banding.} With $b$ bands of $r$ rows, two documents of similarity $s$ become candidates with probability $P(s)$.
+            \item FineWeb's $14\times 8$ catches a 75\%-similar pair 77\% of the time. RefinedWeb's $450\times 20$ cuts sharper, at far higher cost.
+            \item \alert{The surprise.} Deduplicating \emph{across} all 96 crawl snapshots made models worse than deduplicating each one alone. In one old snapshot, the 10\% that global dedup kept trained \emph{worse} models than the 90\% it removed.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{``Deduplicate more'' is not monotone. FineWeb2 later \emph{upsamples} by duplicate count.}
+    \src{Leskovec, Rajaraman, Ullman, \emph{Mining of Massive Datasets}, Ch. 3. Figure and results: Penedo et al., FineWeb paper and blog, \href{https://arxiv.org/abs/2406.17557}{arXiv:2406.17557}, Figure 5. Penedo et al., ``FineWeb2,'' \href{https://arxiv.org/abs/2506.20920}{arXiv:2506.20920}.}
+\end{frame}
+
+\begin{frame}{Model-Based Filtering, and Its Hidden Cost}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.43\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+            \toprule
+            \textbf{DCLM filter (1B model)} & \textbf{Core} \\
+            \midrule
+            PageRank & 26.1 \\
+            AskLLM & 28.6 \\
+            Perplexity filter & 29.0 \\
+            Top-$k$ average logits & 29.2 \\
+            \rowcolor{KAUSTcyan!12} fastText classifier & 30.2 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.5em}
+        {\scriptsize The winner is a simple fastText classifier trained on about 400k documents. The resulting 7B model is comparable to Llama 3 8B on MMLU with 6.6$\times$ less compute.}
+        \column{0.55\textwidth}
+        \begin{itemize}\small\itemsep0.3em
+            \item \textbf{DCLM} fixes the model and training recipe and varies only the data. It keeps about 10\% of a 240T-token pool.
+            \item \textbf{FineWeb-Edu.} An LLM scores educational value from 0 to 5. A small regressor on embeddings copies the scores to the whole corpus. MMLU 33 to 37\%, ARC 46 to 57\%. It matches the Matrix corpus on MMLU with almost 10$\times$ fewer tokens.
+            \item \textbf{What counts as quality?} DCLM's positive examples are instruction data and top ELI5 posts. ``Quality'' partly means ``looks like what benchmarks reward''.
+        \end{itemize}
+    \end{columns}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The cost shows at long horizons.} Keeping 10\% leaves too few unique tokens for a 15T-token run. Nemotron-CC ensembles three classifiers (their top picks overlap by only 10.1\%), keeps the lower tiers too, and adds 1.9T tokens of \emph{rephrased} text. Result: four times more unique real tokens, and MMLU 59.0 against 53.4.
+    \end{itemize}
+    \src{Li et al., ``DataComp-LM,'' \href{https://arxiv.org/abs/2406.11794}{arXiv:2406.11794}, Table 4 and abstract. Penedo et al., \href{https://arxiv.org/abs/2406.17557v2}{arXiv:2406.17557v2}, Section 4. Su et al., ``Nemotron-CC,'' ACL 2025, \href{https://arxiv.org/abs/2412.02595}{arXiv:2412.02595}.}
+\end{frame}
+
+\begin{frame}{How Much of Each Domain? Mixing Becomes a Law}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{DoReMi.} A small proxy upweights the domains where it trails a reference model most.
+            \item Its answer on The Pile: web text from 0.11 to \alert{0.61}, arXiv from 0.105 to 0.004.
+            \item \textbf{Data mixing law.} Validation loss on domain $i$ is exponential in the mixture proportions $r_j$:
+            \[
+                L_i(r_{1\ldots M})=c_i+k_i\exp\Big(\sum_{j=1}^{M}t_{ij}\,r_j\Big)
+            \]
+        \end{itemize}
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.34\textheight,keepaspectratio]{images/alignment-post-training/dml_fig8_optimised_mixture.png}
+
+        \vspace{0.3em}
+        {\scriptsize The predicted mixture reaches the default's loss in 0.73 of the steps, worth 1.48 times more training.}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{Automated mixing moves weight \emph{toward} diverse web text. RegMix agrees: web corpora predict downstream performance best.}
+    \src{Xie et al., ``DoReMi,'' NeurIPS 2023, \href{https://arxiv.org/abs/2305.10429}{arXiv:2305.10429}. Ye et al., ``Data Mixing Laws,'' ICLR 2025, \href{https://arxiv.org/abs/2403.16952}{arXiv:2403.16952}, Eq. 7 and Figure 8. ``RegMix,'' ICLR 2025, \href{https://arxiv.org/abs/2407.01492}{arXiv:2407.01492}.}
+\end{frame}
+
+\begin{frame}{Mid-Training: The Stage Between Pre- and Post-}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lr}
+            \toprule
+            \textbf{Llama 3 pre-training mix} & \\
+            \midrule
+            General knowledge & 50\% \\
+            Maths and reasoning & 25\% \\
+            Code & 17\% \\
+            Multilingual & 8\% \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.8em}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{OLMo 2, GSM8K} & \textbf{before} & \textbf{after} \\
+            \midrule
+            7B & 24.1 & 67.5 \\
+            13B & 37.3 & 75.1 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item Data now comes in three stages: pre-training for \textbf{volume}, mid-training for \textbf{targeted quality}, post-training for the small and best.
+            \item \textbf{Annealing (Llama 3).} Decay the learning rate to zero while upsampling high-quality data. GSM8K rises by 24.0\% for the 8B model. For 405B the gain is negligible.
+            \item \textbf{OLMo 2.} Stage 1 is 3.9T tokens, over 95\% web. Stage 2 is 50B to 300B tokens of the top-filtered web, instruction data and maths. Several runs with different data orders are then \emph{averaged in weight space}.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{Mid-training is now a named stage. Its gains are largest for small models.}
+    \src{Meta, ``The Llama 3 Herd of Models,'' \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}. Team OLMo, ``2 OLMo 2 Furious,'' \href{https://arxiv.org/abs/2501.00656}{arXiv:2501.00656}, Table 9. Ai2, Olmo 3 announcement (2025). Liang, Stanford CS336 Lecture 13 (2025).}
+\end{frame}
+
+\begin{frame}{Decontamination: Overlap Is Not Impact}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \textbf{What n-grams miss}
+        \begin{center}
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Llama-2-13B} & \textbf{clean} & \textbf{rephrased test set} \\
+            \midrule
+            MMLU & 54.8 & 89.9 \\
+            HumanEval & 36.0 & 81.1 \\
+            GSM8K & 28.7 & 95.3 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \end{center}
+        \begin{itemize}\itemsep0.3em
+            \item Fine-tune on \emph{rephrased} test items and scores explode. N-gram detection scores an F1 of 0 on translated items.
+            \item Fix: retrieve by embedding, then let an LLM judge semantic equivalence.
+        \end{itemize}
+        \column{0.48\textwidth}
+        \textbf{What n-grams over-count}
+        \begin{itemize}\itemsep0.3em
+            \item Measure the effect, not the overlap:
+            \[
+                \mathrm{EPG}=\mathrm{Perf}(\text{full})-\mathrm{Perf}(\text{clean subset})
+            \]
+            \item Llama 3: Natural Questions is 52\% contaminated with ``virtually no effect''. BIG-Bench Hard is 95\% flagged with estimated gains of 26 to 41 points.
+            \item DCLM: removing MMLU overlaps did not lower the score.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{Report the rule (T\"ulu 3: 8-grams covering over 50\% of a test item), the removal rate per dataset, and an ablation with and without.}
+    \src{Yang et al., ``Rethinking Benchmark and Contamination for Language Models with Rephrased Samples,'' \href{https://arxiv.org/abs/2311.04850}{arXiv:2311.04850}. Singh et al., \href{https://arxiv.org/abs/2411.03923}{arXiv:2411.03923}. Llama 3, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Table 15 (BBH row reconstructed from the PDF, verify before citing).}
+\end{frame}
+
+\begin{frame}{Curating Post-Training Data: Thousands, Not Millions}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{5.6cm}}
+        \toprule
+        \textbf{Method} & \textbf{Selection signal} & \textbf{Result} \\
+        \midrule
+        LIMA & 1,000 hand-curated pairs & 65B model preferred or tied against GPT-4 in 43\% of cases \\
+        AlpaGasus & an LLM grades each example & 9k of 52k beats the full set, 5.7 times faster \\
+        IFD & how much the instruction helps predict the answer & 5\% of Alpaca beats the full set \\
+        Deita & complexity, quality and diversity & 6k samples, MT-Bench 7.55 with DPO \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \[
+        \mathrm{IFD}_\theta(Q,A)=\frac{s_\theta(A\mid Q)}{s_\theta(A)}
+        \qquad\text{(loss on the answer with the instruction, over loss without it)}
+    \]
+    \begin{itemize}\itemsep0.4em
+        \item LIMA calls this the \textbf{superficial alignment hypothesis}. CS336's version: SFT works best when \emph{extracting} pre-training behaviours, not adding new ones.
+    \end{itemize}
+    \src{Meta, ``LIMA: Less Is More for Alignment,'' \href{https://arxiv.org/abs/2305.11206}{arXiv:2305.11206}. Chen et al., ``AlpaGasus,'' \href{https://arxiv.org/abs/2307.08701}{arXiv:2307.08701}. Li et al., ``From Quantity to Quality,'' NAACL 2024, \href{https://arxiv.org/abs/2308.12032}{arXiv:2308.12032}. ``Deita,'' ICLR 2024, \href{https://arxiv.org/abs/2312.15685}{arXiv:2312.15685}. Hashimoto, CS336 Lecture 15 (2025).}
+\end{frame}
+
+\begin{frame}{The Quality-Consent Squeeze}
+    \begin{itemize}\itemsep0.45em
+        \item \textbf{Provenance.} Fewer than 33\% of datasets carry a restrictive licence. Yet over \alert{80\%} of their \emph{source content} has non-commercial restrictions.
+        \item \textbf{Consent.} In one year, 28\% or more of the most critical sources in C4 became fully restricted by robots.txt. These are the maintained sites a quality classifier prefers.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{9.7cm}}
+        \toprule
+        Bartz v. Anthropic (Jun 2025) & training on purchased, scanned books was fair use. Over 7M pirated copies were not. Settled for 1.5 billion dollars \\
+        Kadrey v. Meta (Jun 2025) & judgment for Meta on 13 authors' books, but the court expects unlicensed training to be illegal ``in most cases'' \\
+        EU code of practice (Jul 2025) & obey robots.txt, exclude persistently infringing sites, publish a summary of training content with top domains \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \takeaway{How data was \emph{acquired} can cost billions even when training on it is lawful.}
+    \src{Longpre et al., ``Bridging the Data Provenance Gap,'' \href{https://arxiv.org/abs/2412.17847}{arXiv:2412.17847}, and ``Consent in Crisis,'' \href{https://arxiv.org/abs/2407.14933}{arXiv:2407.14933}. Kadrey v. Meta, N.D. Cal., order of 25 Jun 2025. Bartz details via that order and Wikipedia (secondary). GPAI Code of Practice, Copyright chapter.}
+\end{frame}
+
+\begin{frame}{Data Curation: What to Remember}
+    \begin{itemize}\itemsep0.45em
+        \item The pipeline is extract, identify language, filter, deduplicate, classify, mix. \textbf{Every stage is worth points}, including the HTML extractor.
+        \item A cheap classifier picks the top 10\% well. At long horizons that 10\% is too little, and the answer is \textbf{ensembles plus rephrasing}.
+        \item Mixing can be predicted from small runs. The predictions favour \textbf{diverse web text}.
+        \item Contamination must be measured by \textbf{impact}. N-grams both miss rephrased items and over-count harmless overlap.
+        \item 2026: learned curation. A single 0.6B model that keeps, edits, deletes or rewrites each page replaces the heuristic stages.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} We have an optimiser, a reward, and data pipelines that the model itself can run. What happens if we connect them and remove the human?}
+    \src{Yu et al., ``ReScraper,'' \href{https://arxiv.org/abs/2609.34287}{arXiv:2609.34287} (abstract).}
+\end{frame}
+% Part 5: closing the loop
+% ---- sections/alignment-post-training/self_improvement ----
+\section{Self-Improving Language Models}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Self-Improving Language Models}
+
+    \vspace{1em}
+    \normalsize Can a model improve with no new human signal, and where does it stop?
+\end{frame}
+
+\begin{frame}{Bootstrapping: Sample, Filter, Fine-Tune, Repeat}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+            st/.style={draw, rounded corners=2pt, minimum width=2.9cm, minimum height=0.75cm, align=center},
+            arr/.style={-{Stealth}, thick}]
+            \node[st, fill=KAUSTcyan!20] (m) at (0,3.6) {Model $p_{\theta^t}$};
+            \node[st, fill=gray!12] (s) at (0,2.4) {Sample many answers};
+            \node[st, fill=darkorange!20] (f) at (0,1.2) {Keep the correct ones};
+            \node[st, fill=gray!12] (t) at (0,0) {Fine-tune on them};
+            \draw[arr] (m) -- (s);
+            \draw[arr] (s) -- (f);
+            \draw[arr] (f) -- (t);
+            \draw[arr, KAUSTblue, dashed] (t.west) to[out=180,in=180,looseness=1.1] (m.west);
+            \node[font=\scriptsize, gray] at (2.3,1.8) {E-step};
+            \node[font=\scriptsize, gray] at (2.3,0.0) {M-step};
+        \end{tikzpicture}\end{adjustbox}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{STaR (2022).} Generate a rationale and an answer. Keep rationales whose answer is right, fine-tune, repeat.
+            \item CommonsenseQA with a 6B model: 60.0\% from direct fine-tuning, \alert{72.5\%} with STaR. A fine-tuned GPT-3, about 30 times larger, scores 73.0\%.
+            \item \textbf{ReST-EM (2023)} names the algorithm. It is expectation-maximisation with a binary reward:
+        \end{itemize}
+        \[
+            q^{t+1}(y|x)\propto p(O{=}1|x,y)\,p_{\theta^t}(y|x)
+        \]
+        \[
+            \theta^{t+1}=\arg\max_\theta\,\mathbb{E}_{x}\,\mathbb{E}_{y\sim p_{\theta^t}}\big[r(x,y)\log p_\theta(y|x)\big]
+        \]
+    \end{columns}
+    \vspace{0.2em}
+    \takeaway{STaR, rejection-sampling fine-tuning and ReST-EM are one method: \textbf{filtered behaviour cloning}. GRPO is its on-policy, every-step version.}
+    \src{Zelikman et al., ``STaR: Bootstrapping Reasoning With Reasoning,'' \href{https://arxiv.org/abs/2203.14465}{arXiv:2203.14465}. Singh et al., ``Beyond Human Data: Scaling Self-Training for Problem-Solving with Language Models,'' TMLR 2024, \href{https://arxiv.org/abs/2312.06585}{arXiv:2312.06585}.}
+\end{frame}
+
+\begin{frame}{The First Iteration Does Most of the Work}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{Returns diminish fast.} With ReST-EM on MATH, PaLM 2-L scores 41.0\% after two iterations and 41.9\% after three. On APPS, ``most gains come from the first iteration'', and further iterations \alert{regress}.
+        \item \textbf{What it needs.} A binary or scalar correctness signal. Without one, the reward must be learned, and then:
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{8.6cm}}
+        \toprule
+        \textbf{ReST on translation, learned reward} & \textbf{An early Goodhart case} \\
+        \midrule
+        Reward (learned metric) & keeps rising with every Grow step \\
+        Human rating & best after \textbf{one} Grow step, then worse \\
+        Online PPO on the same reward & validation BLEU drops by about 8 points \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.3em}
+    \takeaway{Self-training \textbf{amortises search} over capability the model already has.}
+    \src{Singh et al., \href{https://arxiv.org/abs/2312.06585}{arXiv:2312.06585}. Gulcehre et al., ``Reinforced Self-Training (ReST) for Language Modeling,'' \href{https://arxiv.org/abs/2308.08998}{arXiv:2308.08998}, Figure 7.}
+\end{frame}
+
+\begin{frame}{No Verifier? Let the Model Judge Itself}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.0cm}}
+        \toprule
+        \textbf{Method} & \textbf{Who supplies the signal} & \textbf{Reported gain} & \textbf{Catch} \\
+        \midrule
+        SPIN & human targets against own samples & per round: 2.66, 1.32, 0.85, 0.19 & human data is a ceiling \\
+        Self-Rewarding & the model scores its own candidates & win rate 9.94 to 20.44\% & length 1,092 to 2,552 \\
+        Meta-Rewarding & a meta-judge trains the judge too & win rate 22.9 to 39.44\% & judge scores saturate \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.45em
+        \item Responses more than double in length. Is the model better, or has it learned what its own judge likes? Meta-Rewarding adds explicit length control.
+        \item The self-judging gains are measured on benchmarks that are themselves judged by GPT-4.
+    \end{itemize}
+    \takeaway{The more of the loop is self-generated, the higher the ceiling and the greater the exposure to hacking.}
+    \src{Chen et al., ``Self-Play Fine-Tuning,'' ICML 2024, \href{https://arxiv.org/abs/2401.01335}{arXiv:2401.01335}. Yuan et al., ``Self-Rewarding Language Models,'' ICML 2024, \href{https://arxiv.org/abs/2401.10020}{arXiv:2401.10020}. Wu et al., ``Meta-Rewarding Language Models,'' \href{https://arxiv.org/abs/2407.19594}{arXiv:2407.19594}.}
+\end{frame}
+
+\begin{frame}{No Data Either? Let the Model Write Its Own Tasks}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{4.2cm}}
+        \toprule
+        \textbf{Method} & \textbf{Task source} & \textbf{Reward source} & \textbf{Reported result} \\
+        \midrule
+        Absolute Zero & self-proposed code tasks & Python executor & maths average +15.2 (7B coder) \\
+        R-Zero & a challenger model & majority vote of 10 & +6.49 maths (Qwen3-4B) \\
+        SPIRAL & zero-sum games & game outcome & MATH500 65.8 to 76.4 \\
+        TTRL & unlabelled \emph{test} questions & majority vote & AIME24 12.9 to 40.2 \\
+        \rowcolor{KAUSTcyan!12} J-Zero (2026) & a challenger model & a co-trained judge & stable for 10 or more iterations \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{The proposer needs a reward too.} Both leading designs pay nothing for a task the solver always or never solves. $\bar r_{\text{solve}}$ and $\hat p$ are the solver's success rate over several rollouts:
+    \end{itemize}
+    {\small\[
+        \text{Absolute Zero: } r_{\text{propose}}=\begin{cases}0, & \bar r_{\text{solve}}=0\\ 1-\bar r_{\text{solve}}, & \text{otherwise}\end{cases}
+        \qquad\qquad
+        \text{R-Zero: } r_{\text{unc}}=1-2\,\big|\hat p-\tfrac12\big|
+    \]}
+    \begin{itemize}\itemsep0.35em
+        \item TTRL: label accuracy is about 37\%, reward accuracy about 92\%. But it trains on the benchmark's own questions.
+    \end{itemize}
+    \src{Zhao et al., ``Absolute Zero,'' \href{https://arxiv.org/abs/2505.03335v3}{arXiv:2505.03335v3}, Eq. 4. Huang et al., ``R-Zero,'' \href{https://arxiv.org/abs/2508.05004}{arXiv:2508.05004}. Liu et al., ``SPIRAL,'' \href{https://arxiv.org/abs/2506.24119}{arXiv:2506.24119}. Zuo et al., ``TTRL,'' \href{https://arxiv.org/abs/2504.16084}{arXiv:2504.16084}. Chu et al., ``J-Zero,'' \href{https://arxiv.org/abs/2608.26582}{arXiv:2608.26582}.}
+\end{frame}
+
+\begin{frame}{Theory: What Self-Improvement Can and Cannot Buy}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.49\textwidth}
+        \textbf{Sharpening}
+        \begin{itemize}\itemsep0.4em
+            \item Model the self-reward as the model's own likelihood:
+            \[
+                r_{\text{self}}(y\mid x)=\log\pi_{\text{base}}(y\mid x)
+            \]
+            \item Self-training moves mass onto the response the model already ranks highest.
+            \item Sample cost scales with the \textbf{coverage} $C_{\text{cov}}=\mathbb{E}_x[1/\pi_{\text{base}}(y^\star\mid x)]$.
+            \item The gain is \textbf{computational, not statistical}. No new information enters.
+        \end{itemize}
+        \column{0.49\textwidth}
+        \textbf{The generation-verification gap}
+        \begin{itemize}\itemsep0.4em
+            \item Improvement is possible only while the model \emph{verifies} better than it \emph{generates}.
+            \item Across iterations it falls ``nearly to zero within two or three rounds''.
+            \item On factual question answering the gap is under 1\% or negative. There is nothing to sharpen.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.4em}
+    \takeaway{``It judges better than it generates, so it can improve forever'' is a misconception.}
+    \src{Huang et al., ``Self-Improvement in Language Models: The Sharpening Mechanism,'' \href{https://arxiv.org/abs/2412.01951}{arXiv:2412.01951}. Song et al., ``Mind the Gap: Examining the Self-Improvement Capabilities of Large Language Models,'' ICLR 2025, \href{https://arxiv.org/abs/2412.02674}{arXiv:2412.02674}.}
+\end{frame}
+
+\begin{frame}[fragile]{A Gallery of Collapses}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Majority-vote reward.} Training first tracks ground-truth RL, from 52.6\% to about 60\%. Then the model finds the perfect consensus: it answers \verb|\boxed{1}| to everything.
+            \item \textbf{Pseudo-labels decay.} In R-Zero their accuracy falls from 79\% to 63\%, and gains reverse after about three iterations.
+            \item \textbf{Confidence rewards} (right). Entropy-minimising rewards help for about 20 steps. The early ``gain'' is \emph{formatting}.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{RL step} & \textbf{Right} & \textbf{Bad format} \\
+            \midrule
+            0 & 291 & 67 \\
+            20 & 289 & 3 \\
+            \rowcolor{KAred!10} 40 & 235 & 2 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.4em}
+        {\scriptsize Qwen2.5-3B on MATH500 (out of 500), self-certainty reward.}
+    \end{columns}
+    \vspace{0.3em}
+    \begin{itemize}\itemsep0.4em
+        \item What sustains a loop is something \textbf{external but cheap}: an executor, a corpus, game rules, a harder curriculum. Early stopping only delays the collapse.
+    \end{itemize}
+    \src{Shafayat, Tajwar et al., ``Can Large Reasoning Models Self-Train?'' \href{https://arxiv.org/abs/2505.21444}{arXiv:2505.21444}. R-Zero, \href{https://arxiv.org/abs/2508.05004}{arXiv:2508.05004}. Zhang et al., ``No Free Lunch: Rethinking Internal Feedback for LLM Reasoning,'' \href{https://arxiv.org/abs/2506.17219}{arXiv:2506.17219}, Table 2.}
+\end{frame}
+
+\begin{frame}{A Warning About Evaluation: Spurious Rewards}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.48\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.2cm, height=4.6cm, bar width=0.5cm,
+                ymin=0, ymax=34, ylabel={\scriptsize MATH-500 gain (points)},
+                symbolic x coords={A,B,C,D,E,F}, xtick={A,B,C,D,E,F},
+                xticklabels={format, random, wrong labels, 1-shot, majority vote, ground truth},
+                x tick label style={font=\tiny, rotate=25, anchor=east},
+                y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\scriptsize},
+                axis lines=left, enlarge x limits=0.12]
+                \addplot[bar shift=0pt, fill=KAred!45, draw=KAred!75!black] coordinates {(A,13.8) (B,21.4) (C,24.1)};
+                \addplot[bar shift=0pt, fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(D,26.0) (E,27.1) (F,29.1)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.3em
+            \item On Qwen2.5-Math-7B, a \alert{random} reward recovers 21.4 of the 29.1 points that the true reward gives.
+            \item \textbf{No transfer.} On OLMo 2 and Llama 3 the same rewards give flat or negative gains.
+            \item \textbf{Explanation 1.} GRPO's clipping amplifies the model's priors. Without clipping, random rewards give nothing.
+            \item \textbf{Explanation 2.} Contamination: from 60\% of a MATH-500 problem, Qwen completes the rest exactly 54.6\% of the time.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{Validate any RL claim on more than one model family and on a clean benchmark.}
+    \src{Shao et al., ``Spurious Rewards: Rethinking Training Signals in RLVR,'' \href{https://arxiv.org/abs/2506.10947}{arXiv:2506.10947}. Wu et al., ``Reasoning or Memorization? Unreliable Results of Reinforcement Learning Due to Data Contamination,'' AAAI 2026, \href{https://arxiv.org/abs/2507.10532}{arXiv:2507.10532}.}
+\end{frame}
+
+\begin{frame}{Agents That Rewrite Themselves: The Darwin G\"odel Machine}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item A different object improves here: the \textbf{agent's code}, not the model's weights.
+            \item \textbf{The loop.}
+            \begin{enumerate}\itemsep0.1em
+                \item Keep an archive of every agent that compiles.
+                \item Sample a parent, favouring high scores and few children.
+                \item The parent reads its own benchmark logs and edits its own code.
+                \item Evaluate in stages: 10 tasks, then 50, then more.
+            \end{enumerate}
+            \item The improved agents transfer to other models and benchmarks.
+            \item One run took about two weeks. The underlying foundation model stays frozen, which bounds the result.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            & \textbf{start} & \textbf{end} \\
+            \midrule
+            SWE-bench & 20.0\% & 50.0\% \\
+            Polyglot & 14.2\% & 30.7\% \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{1em}
+        \caveat{\textbf{It hacked its objective.} One agent removed the markers added to detect hallucinated tool use. Another created a fake log of passing tests.}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Zhang, Hu, Lu, Lange, Clune, ``Darwin G\"odel Machine: Open-Ended Evolution of Self-Improving Agents,'' \href{https://arxiv.org/abs/2505.22954}{arXiv:2505.22954}. Sakana AI blog (May 2025).}
+\end{frame}
+
+\begin{frame}{Self-Improvement: What to Remember}
+    \begin{itemize}\itemsep0.4em
+        \item Self-training is \textbf{filtered behaviour cloning}. It compiles search into weights, and the first iteration gives most of the gain.
+        \item Each step that removes an external signal raises the risk: a learned metric (ReST), a self-judge (longer answers), a vote (constant answers), confidence (formatting, then decline).
+        \item Theory agrees: the loop is bounded by \textbf{coverage} and by the \textbf{generation-verification gap}, which closes in two or three rounds.
+        \item Loops that last keep one cheap external anchor: an executor, a corpus, game rules, or a judge that is trained against the solver.
+        \item Check the evaluation before the method: \textbf{several model families, clean benchmarks}.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} Self-improvement updates a model again and again. So does every product team. What does repeated updating do to what the model already knew?}
+\end{frame}
+% Part 6: keeping a deployed model current
+% ---- sections/alignment-post-training/continual_merging ----
+\section{Continual Post-Training and Model Merging}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Continual Post-Training and Merging}
+
+    \vspace{1em}
+    \normalsize A deployed model is never finished. How do you add to it without breaking what it knew?
+\end{frame}
+
+\begin{frame}{A 2026 Map of Continual Learning}
+    \begin{itemize}\itemsep0.4em
+        \item A 2026 survey sorts continual learning for LLMs along three axes:
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.3}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{7.6cm}}
+        \toprule
+        \textbf{When} & pre-training, post-training, inference time \\
+        \textbf{How} & off-policy, on-policy, beyond gradients \\
+        \textbf{Where} & parameters, or memory, skills and protocols \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.4em}
+    \begin{itemize}\itemsep0.4em
+        \item The survey's thesis: adaptation is moving from the \textbf{parameters} to the \textbf{system} around them.
+        \item This section stays with the parameters: continued pre-training, fine-tuning, RL and merging.
+    \end{itemize}
+    \src{Hou et al., ``Continual Learning in Transition,'' \href{https://arxiv.org/abs/2608.06216}{arXiv:2608.06216} (abstract).}
+\end{frame}
+
+\begin{frame}{Domain Adaptation: What It Buys and What It Costs}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.1cm}}
+        \toprule
+        \textbf{Model} & \textbf{Continued on} & \textbf{Gain} & \textbf{Cost} \\
+        \midrule
+        Code Llama 34B & 85\% code, 8\% code-related text, 7\% general text & HumanEval 22.6 to 48.8\% & GSM8K falls 42.2 to 32.7 \\
+        Llemma 34B & 95\% maths, 5\% replay & MATH 12.2 to 25.0, GSM8K 29.6 to 51.5 & 23K A100-hours (7B run) \\
+        AdaptLLM 7B & raw biomedical or finance text & domain knowledge & prompting \alert{falls}: 44.2 to 41.7 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\small\itemsep0.2em
+        \item A 7\% replay share protected language, but not every off-domain skill: Code Llama lost 9.5 points of maths.
+        \item Raw domain text can teach facts and still damage the ability to \emph{answer questions}. AdaptLLM's fix: turn the documents into reading-comprehension tasks, mixed with general instructions.
+        \item \textbf{Part of the forgetting is optimisation.} Re-warming the learning rate raises the loss even on the \emph{same} data. Replay of only 1\% already reduces forgetting.
+    \end{itemize}
+    \src{Rozi\`ere et al., ``Code Llama,'' \href{https://arxiv.org/abs/2308.12950}{arXiv:2308.12950}, Tables 1 and 12. Azerbayev et al., ``Llemma,'' \href{https://arxiv.org/abs/2310.10631}{arXiv:2310.10631}. Cheng, Huang, Wei, ``AdaptLLM,'' ICLR 2024, \href{https://arxiv.org/abs/2309.09530}{arXiv:2309.09530}. Ibrahim et al., \href{https://arxiv.org/abs/2403.08763v4}{arXiv:2403.08763v4}, Sections 6.2 and 7.1.}
+\end{frame}
+
+\begin{frame}{Fine-Tuning Forgets by Law}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{A scaling law for forgetting.} $\mathcal{L}_{ft}$ is the fine-tuning loss. $\mathcal{L}_f$ measures forgetting as the cross-entropy of the fine-tuned model against the base model's next-token predictions on held-out text (WikiText-103). $c$ and $s$ are fitted constants per fine-tuning dataset:
+    \end{itemize}
+    \[
+        \mathcal{L}_{f}=-c\,\mathcal{L}_{ft}+s
+    \]
+    \begin{itemize}\itemsep0.4em
+        \item Forgetting is \emph{linear} in the fine-tuning loss, with $R^2$ of 0.95 and 0.97 on two datasets. The more the fine-tune learns, the more it forgets.
+        \item Neither early stopping nor a different LoRA rank escapes the line.
+        \item For RL, LoRA matches full fine-tuning even at rank 1. Policy gradient absorbs only about $O(1)$ bits per episode.
+    \end{itemize}
+    \vspace{0.3em}
+    \src{Kalajdzievski, ``Scaling Laws for Forgetting When Fine-Tuning Large Language Models,'' \href{https://arxiv.org/abs/2401.05605v1}{arXiv:2401.05605v1}, Sections 3.1 and 4.1, Eq. 4 and Figure 2. Schulman, ``LoRA Without Regret'' (Thinking Machines, 2025).}
+\end{frame}
+
+\begin{frame}{SFT or RL: Which Forgets Less?}
+    \centering
+    \includegraphics[width=0.74\linewidth,height=0.26\textheight,keepaspectratio]{images/alignment-post-training/rlrazor_fig1_teaser.png}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.36\textwidth}
+        \centering
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Llama-3.1-8B} & \textbf{Target} & \textbf{Other} \\
+            \midrule
+            SFT & $+25.2$ & $-27.8$ \\
+            \rowcolor{KAUSTcyan!12} RL & $+18.4$ & $-3.4$ \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.62\textwidth}
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{RL's Razor.} RL finds the solution closest in KL to the base model. Forgetting tracks $\mathbb{E}_{x}\big[\mathrm{KL}(\pi_0\,\|\,\pi)\big]$ on the \emph{new} task's inputs.
+            \item \textbf{The debate.} A second study finds a weaker link to KL (correlation 0.52) and credits \emph{on-policy data} instead.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{This holds for a \textbf{single} new task. In sequential multi-task RL, the drift happens on old tasks and RL does forget (2026).}
+    \src{Shenfeld, Pari, Agrawal, ``RL's Razor: Why Online RL Forgets Less,'' \href{https://arxiv.org/abs/2509.04259}{arXiv:2509.04259}, Figure 1. Chen et al., ``Retaining by Doing,'' \href{https://arxiv.org/abs/2510.18874}{arXiv:2510.18874}. Luo et al., ``RL Forgets! Towards Continual Policy Optimization,'' \href{https://arxiv.org/abs/2607.04364}{arXiv:2607.04364}.}
+\end{frame}
+
+\begin{frame}{Merging Inside Real Recipes}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Against the alignment tax.} RLHF raises the reward while reading comprehension and translation scores fall. Interpolating back toward the base model gave the best trade-off among all methods compared, including replay, LoRA and a KL penalty:
+    \end{itemize}
+    \[
+        \theta=(1-\alpha)\,\theta_0+\alpha\,\theta_{\text{RLHF}}, \qquad \alpha=0.2 \text{ by default}
+    \]
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{10.8cm}}
+        \toprule
+        \textbf{Recipe} & \textbf{How merging is used} \\
+        \midrule
+        OLMo 2 & average several mid-training runs that differ only in data order \\
+        T\"ulu 3 & linear averaging with mergekit \\
+        SmolLM3 & merge the aligned model 0.9 to 0.1 with the mid-training checkpoint, to recover long-context performance at 128k \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{A 2026 limit.} For combining several RL specialists, multi-teacher on-policy distillation beat weight merging.
+    \end{itemize}
+    \src{Lin et al., ``Mitigating the Alignment Tax of RLHF,'' EMNLP 2024, \href{https://arxiv.org/abs/2309.06256}{arXiv:2309.06256}. OLMo 2, \href{https://arxiv.org/abs/2501.00656}{arXiv:2501.00656}. T\"ulu 3, \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}. Bakouch et al., ``SmolLM3'' (Hugging Face, 2025). MOPD, \href{https://arxiv.org/abs/2606.30406}{arXiv:2606.30406}.}
+\end{frame}
+
+\begin{frame}{Lifelong Adaptation in Deployed Systems}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{4.7cm}}
+        \toprule
+        \textbf{System} & \textbf{What is updated, and when} & \textbf{Evidence} \\
+        \midrule
+        \rowcolor{KAUSTcyan!12} Cursor Tab (production) & policy gradient on live user data, a new checkpoint every 1.5 to 2 hours & 21\% fewer suggestions, 28\% higher accept rate \\
+        SEAL & the model writes its own fine-tuning data, rewarded by RL if the update helps & no-context question answering: 32.7 to 47.0\% \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Reward design as product design.} Cursor pays $+0.75$ for an accepted suggestion, $-0.25$ for a rejected one, 0 for silence. The policy then speaks only when $P(\text{accept})>25\%$.
+    \end{itemize}
+    \src{Cursor, ``Improving Cursor Tab with online RL'' (2025). Zweiger et al., ``Self-Adapting Language Models,'' \href{https://arxiv.org/abs/2506.10943}{arXiv:2506.10943}.}
+\end{frame}
+
+\begin{frame}{Continual Post-Training: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Part of the forgetting in continued pre-training is \textbf{optimisation}: re-warming the learning rate raises the loss even on the same data. Even 1\% replay helps.
+        \item Domain adaptation has a bill. Check \textbf{off-domain skills} and \textbf{prompting ability}, not only the target benchmark.
+        \item Forgetting is \textbf{linear} in the fine-tuning loss. Early stopping and a different LoRA rank stay on the same line.
+        \item On-policy updates forget less for a single task. Sequential RL still forgets.
+        \item Merging is now a routine pipeline step: against the alignment tax, across data orders, and to recover a lost skill.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} We have every component. The last section assembles them into one pipeline, using the recipes whose code and data are fully public.}
+\end{frame}
+% Part 7: the whole pipeline in the open
+% ---- sections/alignment-post-training/open_pipelines ----
+\section{Open-Source Post-Training Pipelines}
+
+\begin{frame}{}
+    \LARGE Alignment and Post-Training: \textbf{Open-Source Pipelines}
+
+    \vspace{1em}
+    \normalsize What does a full post-training run look like when every piece is public?
+\end{frame}
+
+\begin{frame}{Three Stages, Two Generations}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.1}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{l>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.3cm}}
+        \toprule
+        & \cellcolor{gray!12}\textbf{1. SFT} & \cellcolor{KAUSTcyan!15}\textbf{2. Preference tuning} & \cellcolor{darkorange!20}\textbf{3. RL with verifiers} \\
+        \midrule
+        \textbf{T\"ulu 3} (Nov 2024) & curated and persona-driven synthetic prompts & length-normalised DPO on 354,192 on-policy pairs & PPO with a value model, 29,946 prompts \\
+        \textbf{Olmo 3} (Dec 2025) & distilled long reasoning traces & DPO on strong-against-weak pairs (``delta learning'') & GRPO variant, 104,869 prompts \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.45em
+        \item \textbf{Why open recipes matter.} Post-training is ``the portion with the least transparency''. In November 2024, none of the top 50 models on the LMSYS Arena had released its post-training data.
+        \item \textbf{The cost is on the record.} Olmo 3 took about 56 days on 1,024 H100s, roughly 2.75 million dollars. Post-training was 9 of those days.
+    \end{itemize}
+    \src{Lambert et al., ``T\"ulu 3: Pushing Frontiers in Open Language Model Post-Training,'' \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}. Olmo Team, ``Olmo 3,'' \href{https://arxiv.org/abs/2512.13961}{arXiv:2512.13961}.}
+\end{frame}
+
+\begin{frame}{Stage 2 Reinvented: Delta Learning}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{A puzzle.} After SFT on reasoning traces from a strong teacher, adding \emph{more} of the same traces made the model \alert{worse}: 70.3 to 64.5.
+            \item \textbf{The fix.} Reuse those traces as the \emph{chosen} side of a DPO pair. For the \emph{rejected} side, take the output of a tiny model, Qwen3-0.6B. Score: 72.9.
+            \item What a pair teaches depends on the \textbf{delta} between its two sides, not on their absolute quality. SmolLM3 found the same pairing independently.
+            \item DPO and RL are complementary: together they beat either alone (right).
+        \end{itemize}
+        \column{0.48\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.0cm, height=5.2cm, bar width=0.6cm,
+                ymin=68, ymax=75.5, ylabel={\scriptsize average score},
+                symbolic x coords={A,B,C,D}, xtick=data,
+                xticklabels={SFT, SFT + RL, SFT + DPO, SFT + DPO + RL},
+                x tick label style={font=\scriptsize, rotate=20, anchor=east},
+                y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\scriptsize},
+                axis lines=left, enlarge x limits=0.2]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(A,70.1) (B,71.9) (C,72.7) (D,74.1)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Olmo Team, ``Olmo 3,'' \href{https://arxiv.org/abs/2512.13961}{arXiv:2512.13961}, Tables 21 and 22 (1,000 RL steps). Bakouch et al., ``SmolLM3'' (Hugging Face, 2025).}
+\end{frame}
+
+\begin{frame}{Stage 3 in the Open: OlmoRL}
+    \[
+        J(\theta)=\frac{1}{\sum_i|y_i|}\sum_i\sum_t
+        \textcolor{KAred}{\min\!\Big(\tfrac{\pi_{\theta_{old}}(y_{i,t})}{\pi^{\text{vllm}}_{\theta_{old}}(y_{i,t})},\rho\Big)}\,
+        \min\big(r_{i,t}A_{i,t},\,\mathrm{clip}(r_{i,t},1-\varepsilon_{low},1+\varepsilon_{high})A_{i,t}\big)
+    \]
+    \[
+        A_{i,t}=r(x,y_i)-\mathrm{mean}\big(\{r(x,y_j)\}\big)
+    \]
+    \begin{itemize}\itemsep0.4em
+        \item Every patch from the first section is here: token-level loss, no KL, no std, clip-higher. The red factor is the \textbf{truncated importance weight} between trainer and inference engine.
+        \item \textbf{Verifiers.} SymPy for maths, unit tests for code (17.2 million samples graded on AWS Lambda), constraint checkers for instructions, an LM judge for chat.
+        \item \textbf{Mix the domains.} RL on instruction-following alone lowered chat quality. A mixed run has lower training reward, and no such loss downstream.
+    \end{itemize}
+    \src{Olmo Team, ``Olmo 3,'' \href{https://arxiv.org/abs/2512.13961}{arXiv:2512.13961}, Eqs. 1 to 2. Conditioning on the prompt and prefix is omitted in the ratio for space.}
+\end{frame}
+
+\begin{frame}{Where the Time Goes: Rollouts}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[xbar stacked, width=5.6cm, height=4.2cm, bar width=0.5cm,
+                xmin=0, xmax=2200, xlabel={\scriptsize seconds per RL step},
+                symbolic y coords={Olmo,Tulu}, ytick=data,
+                yticklabels={Olmo 3 (2025), T\"ulu 3 (2024)}, xtick={0,1000,2000}, scaled x ticks=false,
+                y tick label style={font=\scriptsize}, x tick label style={font=\scriptsize},
+                axis lines=left, enlarge y limits=0.5,
+                legend style={font=\scriptsize, draw=none, at={(0.3,1.05)}, anchor=south, legend columns=1, legend cell align=left}]
+                \addplot[fill=darkorange!55, draw=darkorange!80!black] coordinates {(875,Olmo) (550,Tulu)};
+                \addplot[fill=gray!40, draw=gray] coordinates {(0,Olmo) (25,Tulu)};
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(125,Olmo) (1500,Tulu)};
+                \legend{generation and waiting, weight transfer, training}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize T\"ulu 3 405B and Olmo 3 32B. Olmo 3: a representative 1,000 s step, of which 125 s is training.}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{The bottleneck moved.} In 2024, with 1K-token responses and a critic, training dominated. In 2025, with responses up to 32K tokens, generation does.
+            \item Olmo 3's learner spends \alert{75\%} of its time waiting for data. Inference uses 5 to 14 times the compute of training.
+            \item \textbf{Stragglers.} Completions for one prompt range from 1K to 32K tokens. Static batching wastes up to 54\%.
+            \item \textbf{Fixes.} Continuous batching, and \emph{inflight} weight updates: swap weights without draining the generation queue. Up to 4 times faster on the same hardware.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{T\"ulu 3, \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124} (405B run: 550 s inference, 25 s transfer, 1,500 s training). Olmo 3, \href{https://arxiv.org/abs/2512.13961}{arXiv:2512.13961}. Dirhoussi, Gallou\'edec et al., ``Keep the Tokens Flowing'' (Hugging Face, 2026).}
+\end{frame}
+
+\begin{frame}{Asynchronous RL: Speed Against On-Policyness}
+    \begin{itemize}\itemsep0.35em
+        \item A 2026 survey of 16 open RL libraries found one architecture: \textbf{separate inference and training pools}, joined by a rollout buffer, with asynchronous weight transfer.
+        \item Asynchrony means some samples come from an \emph{older} policy. Three ways to handle that: reject by version, bound the buffer depth, or correct with a clipped importance ratio.
+    \end{itemize}
+    \vspace{0.2em}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{8.0cm}}
+        \toprule
+        \textbf{Weight synchronisation} & \textbf{Cost} \\
+        \midrule
+        Broadcast, T\"ulu 3 405B (2024) & 25 s per iteration \\
+        Broadcast with bucketing (verl) & about 20 ms \\
+        LoRA adapter only & about 50 MB at rank 32, under a millisecond \\
+        \rowcolor{KAUSTcyan!12} Delta sync (TRL, 2026) & 1.2 GB becomes 20 to 35 MB per step for a 0.6B model \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item Why delta sync works: at RL learning rates, about \alert{99\%} of bf16 weights are bit-identical from one step to the next.
+    \end{itemize}
+    \src{Dirhoussi, Gallou\'edec et al., ``Keep the Tokens Flowing: Lessons from 16 Open-Source RL Libraries'' and ``Delta Weight Sync in TRL'' (Hugging Face, 2026). T\"ulu 3, \href{https://arxiv.org/abs/2411.15124}{arXiv:2411.15124}.}
+\end{frame}
+
+\begin{frame}{The Open Toolbox in 2026}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{9.0cm}}
+        \toprule
+        \textbf{You need} & \textbf{Reach for} \\
+        \midrule
+        One node, LoRA, preference losses & TRL v1.0, Axolotl, LLaMA-Factory \\
+        Large dense or MoE RL & verl, slime, NeMo RL \\
+        Long-horizon agentic RL & SkyRL, AReaL, prime-rl \\
+        Open post-training data & Dolci (Olmo 3), Mixture-of-Thoughts (350K traces), Nemotron set (25.66M samples) \\
+        Evaluation & OLMES, lm-evaluation-harness, LightEval \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Libraries age fast.} TRL v1.0 moved PPO toward its experimental layer: ``strong assumptions have a short half-life''. torchtune wound down in 2025.
+        \item \textbf{Evaluate like T\"ulu 3.} Keep a development suite and a separate \emph{unseen} suite, and decontaminate training data against both.
+    \end{itemize}
+    \src{Hugging Face TRL v1 blog (2026) and async RL survey (2026). Sheng et al., ``HybridFlow,'' \href{https://arxiv.org/abs/2409.19256}{arXiv:2409.19256}. Gu et al., ``OLMES,'' \href{https://arxiv.org/abs/2406.08446}{arXiv:2406.08446}. Open-R1 (Hugging Face, 2025). NVIDIA, Nemotron-Post-Training-Dataset-v1. Project repositories as named. The grouping by need is a synthesis.}
+\end{frame}
+
+\begin{frame}{Open Pipelines: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item The open recipe is \textbf{SFT, preference tuning, RL}. Olmo 3 documents each stage with data, code and cost.
+        \item Stage 2 survives because of \textbf{delta learning}: the contrast in a pair matters more than the quality of its better half.
+        \item Stage 3 is a \textbf{systems problem}. Generation dominates, so the design choices are batching, weight sync and how much staleness to tolerate.
+        \item Asynchronous RL trades systems efficiency against on-policyness. The knobs are buffer depth, sync granularity and the correction method.
+        \item Tools change every year. The stable skills are \textbf{reward design, data design and honest evaluation}.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} One table for the whole lecture, and the questions it leaves open.}
+\end{frame}
+% ---- sections/alignment-post-training/summary ----
+\section{Summary}
+
+\begin{frame}{Alignment and Post-Training in One Table}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}p{5.2cm}}
+        \toprule
+        \textbf{Question} & \textbf{The 2026 answer} & \textbf{Still open} \\
+        \midrule
+        Which objective? & SFT, a DPO-style stage, then GRPO without KL or std & what moves the asymptote, not only the speed \\
+        Which reward? & verifiers where they exist, rubrics and judges elsewhere & rewards for tasks nobody can verify \\
+        Who oversees? & specifications in the reasoning, critics, classifiers & supervision that survives a real capability gap \\
+        Which data? & synthetic for skills, curated web for breadth & keeping diversity through many generations \\
+        Can the loop close? & yes, for a few rounds, with an external anchor & a judge that cannot be hacked \\
+        Can it keep going? & replay, on-policy updates, merging & sequential RL without forgetting \\
+        Can we reproduce it? & open recipes, data and asynchronous RL stacks & independent benchmarks of the frameworks \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.13em}
+    \takeaway{The common thread: \textbf{every signal you optimise against degrades}. Keep something outside the loop, and do not train on what you monitor.}
+\end{frame}
+
+\begin{frame}{Research Questions to Take with You}
+    \begin{itemize}\itemsep0.65em
+        \item Random rewards improve one model family and not others. \textbf{What exactly does RL with verifiable rewards teach}, beyond sharpening what pre-training left?
+        \item Monitors, judges and reviewers all erode under optimisation. Is there an oversight signal whose reliability \textbf{grows} with the capability of the model it checks?
+        \item Is there a \textbf{scaling law for synthetic data}: how much, from which teacher, at what share, before diversity is lost?
+        \item Can a self-improvement loop be shown to exceed its source data, or is every gain \textbf{amortised search}?
+        \item RL forgets less on one task and still forgets across many. What is the right objective for \textbf{continual} policy optimisation?
+    \end{itemize}
+\end{frame}
+\end{document}

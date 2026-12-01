@@ -1,0 +1,984 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/05_Continuous_Control_1.pdf
+% Flattened from LaTeX/Reinforcement_Learning/05_Continuous_Control_1.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[DDPG]{Continuous Control I: Deterministic Policy Gradients \& DDPG}
+
+\usetikzlibrary{positioning,fit,shapes.geometric,arrows.meta,calc,backgrounds,tikzmark}
+
+% Red-box annotation macro used in formula slides
+\newcommand{\rbox}[1]{%
+  {\setlength{\fboxsep}{1pt}\setlength{\fboxrule}{0.7pt}%
+   \fcolorbox{red}{white}{\ensuremath{#1}}}%
+}
+
+% --- Red annotation boxes over native pseudocode -------------------------
+% The algorithm slides used to be screenshots of the paper with hand-placed
+% rectangles at hard-coded image fractions. The listings are now typeset with
+% algorithm2e and \hlon draws the red rectangle around a chosen line on chosen
+% overlays. The "off" branch draws the same node with no stroke, so the listing
+% never shifts by a pixel between overlays.
+% The negative kerns cancel the node's inner xsep so a boxed pseudocode line
+% still starts at exactly the same x as the unboxed lines around it.
+\newcommand{\hlbox}[2]{%
+  \kern-2pt\begin{tikzpicture}[baseline=(hlnode.base)]
+    \node[inner xsep=2pt, inner ysep=1.5pt, outer sep=0pt,
+          draw=#1, line width=0.8pt] (hlnode) {#2};
+  \end{tikzpicture}\kern-2pt%
+}
+% \hlon{<overlay spec>}{content} --- e.g. \hlon{<2>}{$a = \mu_\theta(s)$}
+\newcommand{\hlon}[2]{\alt#1{\hlbox{red}{#2}}{\hlbox{none}{#2}}}
+
+% Clickable reference citation: [n] jumps to the matching bibliography entry.
+% Kept in normal text colour (like the earlier decks' footnote markers) rather than
+% hyperref's default red, so it is not visually distracting.
+\newcommand{\rref}[1]{\hyperlink{ref:#1}{\textcolor{black}{[#1]}}}
+
+\begin{document}
+
+% Title page.
+% (A standalone teaser slide used to sit here showing the full DDPG method-flow
+% diagram before students knew what any of its symbols meant --- removed, the
+% same way the Policy Optimization deck's duplicate a2c teaser was.)
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}
+% Recap & learning outcomes
+% ---- sections/continuous-control-1/recap ----
+\section{Recap}
+\begin{frame}{}
+    \LARGE Continuous Control: \textbf{Recap (Actor-Critic)}
+\end{frame}
+
+\begin{frame}{Recap: What Actor-Critic \& PPO Established}
+\begin{itemize}
+    \item \textbf{Actor-Critic}: an actor $\pi_\theta(a|s)$ updated by the policy gradient, plus a critic $V_\phi(s)$ trained by TD learning to supply a low-variance advantage estimate $\hat{A}_t$:
+    $$\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_t\!\left[ \nabla_\theta \log \pi_\theta(a_t|s_t)\, \hat{A}_t \right]$$
+    \item The family tree ran: A2C/A3C $\rightarrow$ +GAE $\rightarrow$ TRPO $\rightarrow$ \textbf{PPO} $\rightarrow$ \textbf{GRPO} (critic-free, group-mean baseline --- the current LLM-RL default)
+    \item \textbf{Key limitation (the one we attack today):} every method in that tree is \emph{on-policy} --- it \emph{discards all experience after each update}. Reusing a replay buffer is the central win today
+    \item \emph{Secondary:} the actor is always \emph{stochastic}. For a physical actuator you eventually just want one number per joint --- no distribution to sample or integrate over
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: What Today Delivers}
+\begin{itemize}
+    \item \textbf{Today we go off-policy and continuous.}
+    \item \textbf{DPG} \rref{1}: a policy-gradient update rule for a \emph{deterministic} actor $\mu_\theta(s)$ over continuous action spaces
+    \item \textbf{DDPG} \rref{2}: DPG made deep, by importing the DQN \rref{3} tricks you already know --- replay buffer and target networks
+    \item The critic becomes an \emph{action}-value $Q_\phi(s,a)$, and the actor's gradient flows \emph{through the critic}: $\nabla_\theta Q_\phi(s, \mu_\theta(s))$
+    \item We close with \textbf{TD3} \rref{4}, the direct fix for DDPG's overestimation and brittleness --- and the bridge to SAC
+    \vspace{0.4em}
+    \item[] \footnotesize \textcolor{red}{Scope note:} PPO already handles continuous actions \emph{on-policy}. ``Continuous Control I/II'' is specifically the \emph{off-policy} branch: deterministic policies (DDPG/TD3, today) and max-entropy stochastic policies (SAC, next time).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Notation: What Carries Over, What Is New}
+\vspace{-0.2em}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lll}
+\hline
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Where you saw it} \\
+\hline
+$\mathcal{J}(\theta)$        & expected discounted return (the objective)   & REINFORCE, A2C/PPO \\
+$\theta$                     & \textbf{actor} parameters                    & REINFORCE, A2C/PPO \\
+$\phi$                       & \textbf{critic} parameters                   & A2C/PPO \\
+$\theta^{-},\ \phi^{-}$      & \emph{target} network parameters             & DQN \\
+$\mathcal{D}$                & replay buffer                                & DQN \\
+$\pi_\theta(a|s)$            & \emph{stochastic} actor                      & REINFORCE, A2C/PPO \\
+$\mu_\theta(s)$              & \emph{deterministic} actor \; \textcolor{red}{(new today)} & REINFORCE's Gaussian mean \\
+$Q_\phi(s,a)$                & \emph{action}-value critic \; \textcolor{red}{(new today)} & A2C/PPO's critic was $V_\phi(s)$ \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.5em}
+{\footnotesize
+\textbf{Why $\mu$ for the actor?} The policy-gradient lecture already wrote the continuous-action policy as a Gaussian,
+$\pi_\theta(a|s) = \mathcal{N}\!\big(\mu_\theta(s),\, \sigma_\theta(s)^2\big)$.
+Today we keep the mean and throw the noise away: the actor \emph{is} $\mu_\theta(s)$. Same letter, same network --- we have simply deleted $\sigma_\theta$. Keeping $\pi$ and $\mu$ distinct also matters for SAC, which puts a stochastic actor back.}
+\end{frame}
+% ---- sections/continuous-control-1/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \begin{itemize}
+        \setlength{\itemsep}{0.7em}
+        \item Explain why you cannot take $\arg\max_a Q(s,a)$ over a continuous action space, and why that forces us to \emph{learn} a deterministic actor $\mu_\theta$
+        \item Explain why the REINFORCE/PPO policy gradient stops working for a deterministic actor, and state the rule that replaces it: the critic supplies a \emph{direction} $\nabla_a Q_\phi$ rather than a score
+        \item Say what changes relative to the A2C/PPO actor-critic: actor $\pi_\theta \to \mu_\theta$, critic $V_\phi(s) \to Q_\phi(s,a)$, on-policy rollouts $\to$ replay buffer
+        \item Read the DDPG algorithm and locate the replay buffer, the target networks, the soft update, the exploration noise, and the two update rules
+        \item Explain why DDPG's TD target needs no $\max_{a'}$, and what soft target updates and batch normalisation contribute to stability
+        \item State DDPG's failure modes (Q-overestimation, brittleness, weak exploration) and how TD3's three fixes address them
+    \end{itemize}
+\end{frame}
+
+% Motivation: what continuous control is, and what breaks
+% ---- sections/continuous-control-1/intro ----
+\section{Continuous Action Spaces}
+% The old opening slide ("Can reinforcement learning solve robotics?") pasted
+% three cropped paper excerpts from AlphaGo Zero / OpenAI Five / AlphaStar just
+% to say "their action spaces are large but discrete". That single point is made
+% directly, in one bullet, on the slide below --- so the excerpt slide is gone.
+
+\begin{frame}{What is \emph{continuous control}?}
+\vspace{0.6em}
+\textbf{Control:} choosing actions over time to drive a dynamical system toward desired behaviour --- exactly the RL problem on an MDP $(\mathcal{S},\mathcal{A},P,r,\gamma)$ from RL Foundations.
+\vspace{0.6em}
+\begin{itemize}
+    \item \textbf{Discrete control} (Q-learning, DQN): the action set $\mathcal{A}$ is a \emph{finite list} --- move left/right, an Atari button, one of Go's 4{,}672 legal moves. The policy picks one entry.
+    \vspace{0.3em}
+    \item \textbf{Continuous control} (today): the action is a \emph{real-valued vector} $a \in \mathbb{R}^{d}$, usually bounded, e.g.\ $\mathcal{A} = [-1,1]^{d}$.
+    \begin{itemize}
+        \footnotesize
+        \item Robot arm: joint torques. \quad Locomotion: motor commands. \quad Driving: steering angle + throttle.
+        \item The set is \emph{uncountable} --- there is no list to enumerate.
+    \end{itemize}
+    \pause
+    \vspace{0.5em}
+    \item \textbf{Why this is not just a bigger discrete problem.} Go, Dota and StarCraft have \emph{enormous but still discrete} action sets ($10^{26}$ choices per step in StarCraft) --- you can in principle enumerate them and take an $\arg\max$. In continuous control you cannot enumerate at all.
+\end{itemize}
+\vspace{0.4em}
+\centering\footnotesize\textcolor{red}{This lecture: how to do RL when actions are continuous.}
+\end{frame}
+% ---- sections/continuous-control-1/dpg_motivation ----
+% The "The One Thing That Breaks: arg max_a Q(s,a)" build-up frames that used
+% to open this file are gone. The previous slide ("What is continuous
+% control?") already makes the point that you cannot enumerate a continuous
+% action set and so cannot take an arg max over it; re-deriving it in three
+% more frames was repetition. The one line that was worth keeping -- train a
+% network to output the maximising action -- is now the first bullet below.
+
+\begin{frame}{DPG and DDPG in One Slide}
+\vspace{0.3em}
+We cannot search for $\arg\max_a Q(s,a)$ any more. So we stop searching, and
+\textbf{train a second network to output that action for us:} $\mu_\theta(s) \approx \arg\max_a Q_\phi(s,a)$. One forward pass replaces the search. That network is the \textbf{actor}.
+\vspace{0.7em}
+\pause
+
+\textbf{DPG} (Deterministic Policy Gradient) \rref{1} --- tells us how to \emph{train} that actor
+\begin{itemize}
+    \item[--] Works over a \emph{continuous} action space
+    \item[--] But it predates deep RL --- linear function approximators only
+\end{itemize}
+\pause
+\vspace{0.6em}
+\textbf{DQN} (Deep Q-Network) \rref{3} --- which you already know
+\begin{itemize}
+    \item[--] Learns value functions with \emph{neural networks}, kept stable by a \textbf{replay buffer} and a \textbf{target network}
+    \item[--] But only over \emph{discrete} action spaces (it needs that $\max_{a'}$)
+\end{itemize}
+\pause
+\vspace{0.7em}
+\begin{center}
+\textcolor{red}{\textbf{DDPG} \rref{2} $=$ DPG $+$ DQN's tricks: a model-free, \emph{off-policy}, actor-critic algorithm\\ that learns a deterministic policy on a continuous action space.}
+\end{center}
+\end{frame}
+
+% Background: SPG -> DPG, and what changes vs the A2C/PPO actor-critic
+% ---- sections/continuous-control-1/policy_gradient_derivation ----
+% Rewritten twice.
+%
+% First pass replaced twelve CS285-notation build-up frames with a shorter
+% derivation. That version was still too talky: "score-function trick",
+% "delta(a - mu_theta(s))", "differentiable chain", "discounted state-visitation
+% distribution". This pass strips the jargon and keeps the intuition. DPG gets
+% three frames -- it is background, not the point of the lecture.
+
+\section{Deterministic Policy Gradients (DPG)}
+\begin{frame}{}
+    \LARGE Continuous Control: \textbf{Deterministic Policy Gradients}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{The REINFORCE/PPO Update Rule Stops Working}
+\vspace{0.6em}
+This is how we have trained every actor so far:
+\[
+\nabla_\theta \mathcal{J}(\theta) \;=\; \mathbb{E}\!\left[\, \nabla_\theta \log \pi_\theta(a_t \mid s_t)\; \hat{A}_t \,\right]
+\]
+It works by changing \textbf{probabilities}: make good actions more likely, bad actions less likely.
+\pause
+\vspace{1.2em}
+
+\textcolor{red}{\textbf{But a deterministic actor has no probabilities.}}
+\vspace{0.5em}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item $\mu_\theta(s)$ returns \emph{one} action. It is already certain --- there is no ``make it more likely''.
+    \item So $\log \pi_\theta(a_t|s_t)$ has nothing to compute, and the expectation has nothing to average over.
+\end{itemize}
+\vspace{0.8em}
+\centering
+We need a different way to answer one question: \textbf{which way should I change $\theta$?}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{DPG: Let the Critic \emph{Point} \rref{1}}
+\vspace{0.4em}
+Feed the actor's action into the critic: $Q_\phi\big(s, \mu_\theta(s)\big)$. That number says how good the actor's choice was. \textbf{We want it bigger} --- so climb it.
+\pause
+\vspace{0.7em}
+
+Two questions, one after the other:
+\begin{enumerate}
+    \setlength{\itemsep}{0.35em}
+    \item Which way should the \textbf{action} move to raise the value? \hfill $\rightarrow\;\; \nabla_a Q_\phi(s,a)$
+    \item Which way should the \textbf{weights} move to move the action that way? \hfill $\rightarrow\;\; \nabla_\theta \mu_\theta(s)$
+\end{enumerate}
+\pause
+\vspace{0.6em}
+Multiply them. That is the \textbf{deterministic policy gradient}:
+\[
+\nabla_\theta \mathcal{J}(\mu_\theta) \;=\; \mathbb{E}_{s \sim \mathcal{D}}\!\left[\;
+\rbox{\nabla_\theta \mu_\theta(s)} \;\cdot\; \rbox{\nabla_a Q_\phi(s,a)\big|_{a=\mu_\theta(s)}}
+\;\right]
+\]
+\vspace{0.2em}
+\centering
+\textbf{In code this is one line:} maximise $Q_\phi\big(s,\mu_\theta(s)\big)$ with $\phi$ held fixed. Autograd does both steps.
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Old Rule vs.\ New Rule}
+\vspace{0.4em}
+\textbf{Stochastic (REINFORCE, PPO):}
+\[
+\nabla_\theta \mathcal{J}(\pi_\theta) = \mathbb{E}_{s,\; \rbox{a \sim \pi_\theta}}\!\left[\, \nabla_\theta \log \pi_\theta(a \mid s)\; Q_\phi(s, a) \right]
+\]
+\textbf{Deterministic (today):}
+\[
+\nabla_\theta \mathcal{J}(\mu_\theta) = \mathbb{E}_{s \sim \rbox{\mathcal{D}}}\!\left[\, \nabla_\theta \mu_\theta(s)\; \nabla_a Q_\phi(s, a)\big|_{a=\mu_\theta(s)} \right]
+\]
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item The critic used to give a \textbf{score} --- a number saying how hard to push. Now it gives a \textbf{direction} --- which way to move the action.
+    \item The old rule needs actions drawn from the \emph{current} policy ($a \sim \pi_\theta$). \textbf{That is what forced it to be on-policy.}
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-1/actor_critic ----
+% Rewritten twice. Originally nine frames re-introducing actor-critic from
+% scratch ("Actor: policy function pi_theta", "Critic: value function Q^w,
+% which provides guidance to improve the actor"), which the Policy Optimization deck spends a whole
+% section on. Then two frames that were still too wordy. Now: one comparison
+% table, and one short slide answering the only structural question left
+% (why the critic changed from V to Q).
+
+\begin{frame}{This Is Still Actor-Critic --- Three Things Change}
+\vspace{-0.2em}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{p{0.22\textwidth} p{0.31\textwidth} p{0.37\textwidth}}
+\hline
+ & \textbf{Before (A2C/PPO)} & \textbf{Today (DDPG)} \\
+\hline
+\textbf{Actor} & $\pi_\theta(a|s)$, stochastic & $\mu_\theta(s)$, deterministic \\
+\textbf{Critic} & $V_\phi(s)$ & $Q_\phi(s,a)$ \\
+\textbf{Actor update} & critic \emph{scores}: $\nabla_\theta \log \pi_\theta$ & critic \emph{points}: $\nabla_a Q_\phi$ \\
+\textbf{Data} & on-policy rollout, then discard & replay buffer $\mathcal{D}$ \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.8em}
+\centering
+Everything else is the loop you already know: two networks trained together, the critic by squared TD error, the actor from what the critic says.
+\end{frame}
+
+\begin{frame}{Why the Critic Is Now $Q_\phi(s,a)$ Instead of $V_\phi(s)$}
+\vspace{0.6em}
+The new actor update asks the critic: \emph{if I change the action, does the value go up?}
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item $V_\phi(s)$ has no action in it. There is nothing to differentiate. It can say ``this state is good'', but not ``turn the wheel left''.
+    \item So the A2C/PPO trick of learning only $V$ does not survive.
+\end{itemize}
+\pause
+\vspace{0.9em}
+
+\textbf{The good news: $Q$ costs us nothing extra.} Building a TD target normally means finding the best next action --- but the actor already hands us one:
+\[
+y \;=\; r + \gamma\, Q_{\phi^{-}}\!\big(s',\, \rbox{\mu_{\theta^{-}}(s')}\big)
+\qquad\qquad
+\mathcal{L}(\phi) = \mathbb{E}\big[(y - Q_\phi(s,a))^2\big]
+\]
+\vspace{0.2em}
+\centering
+Same squared TD error as DQN and A2C/PPO. Only the way we pick the next action has changed.
+\end{frame}
+% ---- sections/continuous-control-1/background_summary ----
+% Was four duplicate build-up frames; now one frame with \pause.
+\begin{frame}{Background Summary}
+\vspace{0.5em}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item \textbf{DPG} \rref{1}: an update rule for \emph{deterministic} actors, so we can learn a policy on a continuous action domain without ever computing $\arg\max_a Q$
+    \\[0.2em] \textcolor{red}{$\Rightarrow$ model-free, actor-critic}
+    \pause
+    \item \textbf{DQN} \rref{3}: value functions with neural networks, made to converge by two tricks
+    \begin{itemize}
+        \item \textbf{Target network} --- a frozen copy supplies the TD target, so we are not chasing our own tail
+        \item \textbf{Replay buffer} --- decorrelates consecutive samples \; \textcolor{red}{$\Rightarrow$ off-policy}
+    \end{itemize}
+    \pause
+    \item \textbf{DDPG} \rref{2}: learn \emph{both} the actor and the critic of DPG with neural networks, using the DQN tricks to keep it stable
+\end{itemize}
+\end{frame}
+
+% Method
+% ---- sections/continuous-control-1/method_overview ----
+\section{The DDPG Algorithm}
+% ---- sections/continuous-control-1/problem_setting ----
+% Was three build-up frames using the paper's mu(s|theta^mu) / Q(s,a|theta^Q)
+% conditioning-bar notation. Now one frame in course notation: theta = actor
+% (as in REINFORCE/PPO), phi = critic (as in PPO), superscript minus = target (as in DQN).
+\begin{frame}{DDPG Problem Setting: Four Networks}
+\vspace{0.8em}
+\begin{center}
+\renewcommand{\arraystretch}{1.9}
+\begin{tabular}{ll}
+$\mu_\theta(s)$        & \begin{tabular}{@{}l@{}}\textbf{Actor} network --- deterministic, outputs an action in $\mathbb{R}^d$\end{tabular} \\
+$Q_\phi(s,a)$          & \textbf{Critic} network --- action-value \\
+$\mu_{\theta^{-}}(s)$  & \textbf{Target actor} --- a slowly-following copy of $\mu_\theta$ \\
+$Q_{\phi^{-}}(s,a)$    & \textbf{Target critic} --- a slowly-following copy of $Q_\phi$ \\
+$\mathcal{D}$          & \textbf{Replay buffer} of transitions $(s, a, r, s')$ \\
+\end{tabular}
+\end{center}
+\vspace{1em}
+\footnotesize
+Target networks appear twice because the TD target $y = r + \gamma\, Q_{\phi^{-}}(s', \mu_{\theta^{-}}(s'))$ uses \emph{both} of them --- DQN only needed one, because it had no actor.
+\end{frame}
+% ---- sections/continuous-control-1/algorithm_flow ----
+% Rewritten end to end.
+%
+% Previously every slide in this file was a screenshot -- the method-flow
+% diagram and the DDPG/DQN pseudocode from the papers -- with red rectangles
+% positioned by hard-coded fractions of the image, and all of it in the paper's
+% mu(s|theta^mu) / Q(s,a|theta^Q) notation. Both the diagram and the algorithm
+% are now drawn natively in course notation (theta = actor, phi = critic,
+% superscript minus = target, D = replay buffer), and the red boxes are attached
+% to the content rather than to pixel coordinates.
+
+% ---------------------------------------------------------------------------
+% The DDPG data-flow diagram, built in three stages.
+% #1 = stage (1 = acting only, 2 = + replay buffer, 3 = + learning loop)
+% ---------------------------------------------------------------------------
+\newcommand{\ddpgflow}[1]{%
+\begin{tikzpicture}[
+    font=\scriptsize,
+    ell/.style={ellipse, draw=blue!45!black, fill=blue!22,
+                inner sep=3pt, align=center},
+    buf/.style={rectangle, fill=orange!80!red, text=white, minimum width=2.6cm,
+                minimum height=0.66cm, align=center, font=\scriptsize\bfseries},
+    net/.style={rectangle, fill=yellow!75, draw=yellow!55!black,
+                minimum width=2.3cm, minimum height=1.35cm, align=center},
+    tgt/.style={rectangle, fill=green!35, draw=green!45!black,
+                minimum width=1.3cm, minimum height=0.75cm, align=center},
+    use/.style={rectangle, fill=blue!32, draw=blue!50!black,
+                minimum width=1.7cm, minimum height=1.05cm, align=center},
+    ar/.style={-{Latex[length=2mm]}, blue!55!black, line width=0.75pt},
+  ]
+  % Pin the bounding box so the three stages do not jump around.
+  \useasboundingbox (-2.0,-1.15) rectangle (13.5,5.0);
+
+  % --- Stage 1: acting in the environment --------------------------------
+  \node[net]  (actor)    at (1.5, 1.15) {$\mu_\theta(s)$\\[0.25em] DNN};
+  \node[tgt]  (actortgt) at (0.55,-0.45) {$\mu_{\theta^{-}}$\\ slow};
+  \node[ell]  (env)      at (-1.0, 3.1) {$s_t$};
+  \node[ell]  (trans)    at (4.0, 4.35) {$(s_t,\, a_t,\, r_t,\, s_{t+1})$};
+
+  \draw[ar] (env) -- (actor.130);
+  \draw[ar] (actor.55) -- node[left, pos=0.75, font=\scriptsize] {action} (trans.230);
+  \node[font=\scriptsize, anchor=west] at (2.55, 1.95) {$+\,\mathcal{N}_t$};
+
+  \ifnum#1=1
+    \draw[red, dashed, line width=0.9pt] (-1.95,-0.95) rectangle (5.9, 4.9);
+    \node[red, font=\scriptsize\bfseries, anchor=north west] at (6.2, 4.6)
+         {act with the actor, $+$ noise};
+  \fi
+
+  % --- Stage 2: the replay buffer ----------------------------------------
+  \ifnum#1>1
+    \node[buf] (buffer) at (9.2, 4.35) {Replay buffer $\mathcal{D}$};
+    \draw[ar] (trans) -- (buffer);
+    \node[font=\scriptsize, anchor=south] at (6.6, 3.32)
+         {Sample random mini-batches};
+    \draw[blue!55!black, line width=0.75pt] (buffer.south) -- (9.2, 3.25);
+    \draw[blue!55!black, line width=0.75pt] (4.5, 3.25) -- (11.4, 3.25);
+  \fi
+  \ifnum#1=2
+    \draw[red, dashed, line width=0.9pt] (1.9, 3.1) rectangle (11.0, 4.9);
+    \node[red, font=\scriptsize\bfseries, anchor=north west] at (2.0, 2.95)
+         {store every transition --- and reuse it};
+  \fi
+
+  % --- Stage 3: the learning loop ----------------------------------------
+  \ifnum#1>2
+    \node[align=center] (pgform) at (4.5, 2.62)
+         {$\nabla_\theta \mathcal{J} \approx \nabla_\theta \mu_\theta\, \nabla_a Q_\phi$};
+    \node[align=center] (yform)  at (11.4, 2.62)
+         {$y_i = r_i + \gamma\, Q_{\phi^{-}}\!\big(s_i',\, \mu_{\theta^{-}}(s_i')\big)$};
+    \draw[ar] (4.5, 3.25)  -- (pgform.north);
+    \draw[ar] (11.4, 3.25) -- (yform.north);
+
+    \node[use] (pgbox)  at (4.5, 1.15)  {use as\\ policy\\ gradient};
+    \node[use] (tgtbox) at (11.4, 1.15) {use as\\ target\\ value};
+    \node[net] (critic) at (8.5, 1.15)  {$Q_\phi(s,a)$\\[0.25em] DNN};
+    \node[tgt] (critictgt) at (7.55,-0.45) {$Q_{\phi^{-}}$\\ slow};
+
+    \draw[ar] (pgform.south)  -- (pgbox.north);
+    \draw[ar] (yform.south)   -- (tgtbox.north);
+    \draw[ar] (pgbox.west)    -- (actor.east);
+    \draw[ar] (tgtbox.west)   -- (critic.east);
+
+    % Same region the original slide boxed: everything except the raw state.
+    \draw[red, dashed, line width=0.9pt] (0.1,-0.95) rectangle (13.0, 4.9);
+  \fi
+\end{tikzpicture}}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Method: The DDPG Loop (1/3) --- Acting}
+\vspace{0.2em}
+\centering
+\resizebox{0.95\textwidth}{!}{\ddpgflow{1}}
+
+\vspace{0.5em}
+\begin{flushleft}\footnotesize
+The actor is a plain function $s \mapsto \mu_\theta(s)$. Being deterministic it would repeat itself forever, so exploration noise $\mathcal{N}_t$ is added before acting. Each step yields one transition.
+\end{flushleft}
+\end{frame}
+
+\begin{frame}{Method: The DDPG Loop (2/3) --- Storing}
+\vspace{0.2em}
+\centering
+\resizebox{0.95\textwidth}{!}{\ddpgflow{2}}
+
+\vspace{0.5em}
+\begin{flushleft}\footnotesize
+Transitions go into the replay buffer $\mathcal{D}$ rather than being used once and discarded --- the trick DQN introduced, and the reason DDPG needs far less environment interaction than PPO on the same task.
+\end{flushleft}
+\end{frame}
+
+\begin{frame}{Method: The DDPG Loop (3/3) --- Learning}
+\vspace{0.2em}
+\centering
+\resizebox{0.95\textwidth}{!}{\ddpgflow{3}}
+
+\vspace{0.3em}
+\begin{flushleft}\footnotesize
+One mini-batch drives \emph{both} updates: on the right the ``slow'' target networks build the TD target $y_i$ for the critic; on the left the critic's action-gradient becomes the actor's policy gradient. Nothing inside the dashed box asks which policy collected the data --- that is what off-policy means.
+\end{flushleft}
+\vspace{-0.4em}
+\begin{flushright}\tiny Diagram adapted from \rref{9}\end{flushright}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% The algorithm, boxing the same regions the paper screenshot used to
+% highlight. One frame per highlight rather than beamer overlays: algorithm2e's
+% environment is a float, and a float inside a multi-overlay frame breaks
+% hyperref's per-slide page anchors (\Hy@PageAnchorSlide).
+%
+% #1 selects which region is boxed:
+%   0 = none, 1 = replay buffer + soft target update, 2 = exploration noise,
+%   3 = value (critic) network update, 4 = policy (actor) network update.
+% ---------------------------------------------------------------------------
+\newcommand{\hlif}[3]{\ifnum#1=#2 \hlbox{red}{#3}\else\hlbox{none}{#3}\fi}
+
+\newcommand{\ddpgalgo}[1]{%
+\scriptsize
+\begin{algorithm}[H]
+\DontPrintSemicolon
+\caption{DDPG --- Deep Deterministic Policy Gradient}
+Initialise critic $Q_\phi(s,a)$ and actor $\mu_\theta(s)$ with random weights $\phi,\ \theta$\;
+Initialise target weights $\phi^{-} \leftarrow \phi$ and $\theta^{-} \leftarrow \theta$\;
+\hlif{#1}{1}{Initialise replay buffer $\mathcal{D}$}\;
+\For{$\mathrm{episode} = 1$ \KwTo $M$}{
+    Observe initial state $s$\;
+    \For{$t = 1$ \KwTo $T$}{
+        \hlif{#1}{2}{Select action $a = \mu_\theta(s) + \mathcal{N}$ \quad \emph{(actor output $+$ exploration noise)}}\;
+        Execute $a$; observe reward $r$, next state $s'$, terminal flag $d$\;
+        \hlif{#1}{1}{Store transition $(s,a,r,s',d)$ in $\mathcal{D}$; \quad $s \leftarrow s'$}\;
+        \hlif{#1}{1}{Sample a minibatch of $N$ transitions $(s_i,a_i,r_i,s_i',d_i) \sim \mathcal{D}$}\;
+        \hlif{#1}{3}{Set $y_i = r_i + \gamma\,(1-d_i)\, Q_{\phi^{-}}\!\big(s_i',\, \mu_{\theta^{-}}(s_i')\big)$}\;
+        \hlif{#1}{3}{Update critic by descending $\nabla_\phi \tfrac{1}{N}\sum_i \big(y_i - Q_\phi(s_i,a_i)\big)^2$}\;
+        \hlif{#1}{4}{Update actor by ascending $\nabla_\theta \tfrac{1}{N}\sum_i Q_\phi\big(s_i,\, \mu_\theta(s_i)\big)$}\;
+        \hlif{#1}{1}{Soft-update targets: $\phi^{-} \leftarrow \tau\phi + (1-\tau)\phi^{-}$; \; $\theta^{-} \leftarrow \tau\theta + (1-\tau)\theta^{-}$}\;
+    }
+}
+\end{algorithm}}
+
+% Caption text reused under each copy of the listing.
+\newcommand{\ddpgalgofoot}{{\tiny In code the actor update is a single statement: maximise $\tfrac{1}{N}\sum_i Q_\phi(s_i,\mu_\theta(s_i))$ with $\phi$ held frozen. Autograd's chain rule then recovers the deterministic policy gradient, $\nabla_\theta \mu_\theta \cdot \nabla_a Q_\phi$.}}
+
+\begin{frame}{The DDPG Algorithm}
+\vspace{0.1em}
+\centering
+\ddpgalgo{0}
+\end{frame}
+
+\begin{frame}{The DDPG Algorithm --- The Two DQN Tricks}
+\begin{columns}[T]
+\begin{column}{0.21\textwidth}
+\vspace{3.3em}
+\footnotesize
+\textbf{\textcolor{red}{Replay buffer}}\\[0.4em]
+{\scriptsize Collect once, learn from it many times.}
+\\[7.5em]
+\textbf{\textcolor{red}{``Soft'' target network update}}\\[0.4em]
+{\scriptsize Not DQN's hard copy every $C$ steps.}
+\end{column}
+\begin{column}{0.79\textwidth}
+\ddpgalgo{1}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Method --- ``Soft'' Target Network Update}
+\vspace{0.5em}
+DQN copies the online weights into the target network \emph{periodically} --- a hard update every $C$ steps. DDPG instead lets the targets \emph{slowly track} the online networks at every step:
+\[
+\phi^{-} \leftarrow \tau\, \phi + (1-\tau)\, \phi^{-}
+\qquad\qquad
+\theta^{-} \leftarrow \tau\, \theta + (1-\tau)\, \theta^{-}
+\]
+\vspace{0.2em}
+\begin{itemize}
+    \item $\tau \ll 1$ (typically $\tau = 10^{-3}$): the targets change very slowly --- an exponential moving average of the online weights rather than a snapshot of them.
+    \pause
+    \item \textbf{The cost:} value information propagates backwards through time more slowly. This is the usual stability-versus-speed trade.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{The DDPG Algorithm --- Exploration}
+\begin{columns}[T]
+\begin{column}{0.21\textwidth}
+\vspace{5.7em}
+\footnotesize
+\textbf{\textcolor{red}{Add noise for exploration}}\\[0.4em]
+{\scriptsize A deterministic actor explores nothing on its own.}
+\end{column}
+\begin{column}{0.79\textwidth}
+\ddpgalgo{2}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Method --- Exploration with a Deterministic Actor}
+\vspace{0.4em}
+A deterministic actor has \emph{no} exploration of its own: the same state always yields the same action, forever. In REINFORCE and PPO the policy was stochastic, so exploration came for free. Here we must add it by hand:
+\[
+a_t = \mu_\theta(s_t) + \mathcal{N}_t, \qquad \mathcal{N}_t \sim \mathcal{N}(0, \sigma^2)
+\]
+\begin{itemize}
+    \item Zero-mean \textbf{Gaussian} noise added to the action, with $\sigma$ annealed over training --- the continuous-action analogue of annealing $\varepsilon$ in $\varepsilon$-greedy Q-learning.
+    \pause
+    \item \textbf{This is exploration only in the behaviour policy.} The stored actions include the noise; the actor being trained does not. Being off-policy is what allows that split.
+    \item \textbf{It is also DDPG's weakest point.} The noise is undirected --- it is a random jiggle, not a search. In sparse-reward tasks the agent may never stumble on a reward at all.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{The DDPG Algorithm --- Value Network Update}
+\begin{columns}[T]
+\begin{column}{0.21\textwidth}
+\vspace{8.6em}
+\footnotesize
+\textbf{\textcolor{red}{Value network update}}\\[0.4em]
+{\scriptsize Squared TD error --- the same critic loss as DQN and A2C/PPO.}
+\end{column}
+\begin{column}{0.79\textwidth}
+\ddpgalgo{3}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{The DDPG Algorithm --- Policy Network Update}
+\begin{columns}[T]
+\begin{column}{0.21\textwidth}
+\vspace{11.5em}
+\footnotesize
+\textbf{\textcolor{red}{Policy network update}}\\[0.4em]
+{\scriptsize Climb the critic. This one line is the deterministic policy gradient.}
+\end{column}
+\begin{column}{0.79\textwidth}
+\ddpgalgo{4}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+\ddpgalgofoot
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% Replaces the two DQN-pseudocode screenshots. Students saw DQN in full in
+% the Value-Based Methods deck; reprinting the paper's algorithm made this look like a new topic. The
+% only thing that actually needed saying is the one-line difference in the
+% target, which is what this slide shows.
+\begin{frame}{One Line Separates DDPG from DQN}
+\vspace{0.6em}
+Both algorithms are the same off-policy loop: act, store in $\mathcal{D}$, sample a minibatch, regress $Q$ onto a bootstrapped target. They differ in \emph{how the next action in the target is chosen}.
+\vspace{0.8em}
+\begin{center}
+\renewcommand{\arraystretch}{2.1}
+\begin{tabular}{p{0.16\textwidth} p{0.52\textwidth} p{0.22\textwidth}}
+\hline
+ & \textbf{TD target} & \textbf{Next action from} \\
+\hline
+\textbf{DQN} & $y = r + \gamma\, \displaystyle\max_{a'} \hat{Q}(s',a';\theta^{-})$ & a \emph{search} over $\mathcal{A}$ \\
+\textbf{DDPG} (today) & $y = r + \gamma\, Q_{\phi^{-}}\!\big(s',\, \rbox{\mu_{\theta^{-}}(s')}\big)$ & a \emph{forward pass} \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.8em}
+\begin{itemize}
+    \item \textcolor{red}{\textbf{The target actor is the $\arg\max$.}} That single substitution is what carries DQN into continuous action spaces --- and it is why we needed the deterministic policy gradient: something has to \emph{train} $\mu_\theta$ to be that $\arg\max$.
+    \item Everything else --- replay buffer, target networks, squared TD error --- is unchanged from DQN.
+\end{itemize}
+\end{frame}
+
+% Experiments
+% ---- sections/continuous-control-1/experiments_target_batchnorm ----
+\section{Experiments}
+\begin{frame}{Experiments}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.55\textheight,keepaspectratio]{images/continuous-control-1/figures/experiments-target-batchnorm.jpg}
+\end{figure}
+\begin{itemize}
+    \footnotesize
+    \item[] \textcolor{gray}{Light Grey:} Original DPG
+    \item[] \textcolor{black!60}{Dark Grey:} Target Network
+    \item[] \textcolor{green!60!black}{Green:} Target Network + Batch Norm
+    \item[] \textcolor{blue}{Blue:} Target Network from pixel-only
+\end{itemize}
+\begin{flushright}\tiny Figure: DDPG \rref{2}\end{flushright}
+\end{frame}
+
+\begin{frame}{Experiments}
+\vspace{-0.5em}
+\begin{center}
+\textcolor{red}{Do target networks and batch norm matter?}
+\end{center}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.5\textheight,keepaspectratio]{images/continuous-control-1/figures/experiments-target-batchnorm.jpg}
+\end{figure}
+\begin{itemize}
+    \footnotesize
+    \item[] \textcolor{gray}{Light Grey:} Original DPG
+    \item[] \textcolor{black!60}{Dark Grey:} Target Network
+    \item[] \textcolor{green!60!black}{Green:} Target Network + Batch Norm
+    \item[] \textcolor{blue}{Blue:} Target Network from pixel-only
+\end{itemize}
+\begin{flushright}\tiny Figure: DDPG \rref{2}\end{flushright}
+\end{frame}
+
+\begin{frame}{Why batch normalisation here?}
+\vspace{0.4em}
+\begin{itemize}
+    \item Low-dimensional observations have components on \emph{wildly different physical scales}: joint angles (radians), velocities, torques, positions (metres)
+    \vspace{0.3em}
+    \item A single network must learn across MuJoCo tasks where these ranges differ by orders of magnitude --- raw inputs make the optimisation ill-conditioned
+    \vspace{0.3em}
+    \item \textbf{Batch normalisation} whitens each layer's activations (zero mean, unit variance per minibatch), so the same hyperparameters \emph{transfer across tasks} with different state scales
+    \vspace{0.3em}
+    \item This is the green-vs-grey gap on the previous slide --- batch norm is a genuine ablation variable, not a cosmetic add-on
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-1/experiments_ddpg_vs_dpg ----
+% DDPG vs DPG comparison. (The earlier fragile pixel-positioned red boxes and
+% the DDPG/DPG header labels+arrows have been removed; the column groups are
+% explained in the side text instead.)
+
+% Slide: results table with side explanation
+\begin{frame}{Experiments --- Is DDPG better than DPG?}
+\begin{columns}[c]
+\begin{column}{0.24\textwidth}
+\footnotesize
+Normalised return (1.0 $\approx$ planning baseline) across 30+ tasks.
+\\[0.6em]
+\textbf{DDPG} columns: low-dim (\emph{lowd}) and pixel (\emph{pix}) inputs.
+\\[0.4em]
+\textbf{DPG} columns: original control (\emph{cntrl}).
+\end{column}
+\begin{column}{0.76\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/continuous-control-1/figures/ddpg-vs-dpg-table.jpg}
+\end{column}
+\end{columns}
+\begin{flushright}\tiny Table: DDPG \rref{2}\end{flushright}
+\end{frame}
+
+% Slide: the high-variance takeaway, made with a clean native excerpt table
+% (no fragile image overlays).
+\begin{frame}{Experiments --- DDPG still exhibits high variance}
+\vspace{0.3em}
+DDPG often reaches a strong \emph{best} run, but its \emph{average} return is far lower --- a large gap signals instability across seeds/episodes:
+\vspace{0.6em}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{lcc}
+\hline
+\textbf{Environment} & $\boldsymbol{R_{av,\,lowd}}$ & $\boldsymbol{R_{best,\,lowd}}$ \\
+\hline
+cart      & 0.938   & 1.336 \\
+pendulum  & 0.946   & 1.021 \\
+canada    & \textcolor{red}{0.303}   & 1.735 \\
+gripper   & \textcolor{red}{0.618}   & 0.972 \\
+torcs     & \textcolor{red}{$-393.4$} & 1840.0 \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.5em}
+\footnotesize
+\begin{itemize}
+    \item Simple tasks (cart, pendulum): average $\approx$ best --- stable.
+    \item Harder tasks (canada, gripper) and especially \textbf{torcs}: average collapses while best stays high $\Rightarrow$ \textcolor{red}{\textbf{high variance / brittleness}}.
+    \item This overestimation-driven instability is exactly what \textbf{TD3} later targets.
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-1/experiments_q_estimate ----
+\begin{frame}{Experiments}
+\begin{center}
+\textcolor{red}{How well does Q estimate the true returns?}
+\end{center}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.85\textwidth,height=0.55\textheight,keepaspectratio]{images/continuous-control-1/figures/q-estimate-density-plots.jpg}
+    \caption*{\footnotesize Figure 3: Density plot showing estimated Q values versus observed returns sampled from test episodes on 5 replicas. In simple domains such as pendulum and cartpole the Q values are quite accurate. In more complex tasks, the Q estimates are less accurate, but can still be used to learn competent policies. Dotted line indicates unity, units are arbitrary. (Figure: DDPG \rref{2}.)}
+\end{figure}
+\end{frame}
+
+% Extensions & applications
+% ---- sections/continuous-control-1/follow_up ----
+% The "Beyond TD3: other directions" slide that used to follow has been removed.
+% It listed NAF and Input Convex Neural Networks -- two dead ends students will
+% never meet again -- next to two cropped screenshot quotes from the SAC paper.
+% SAC and HER are both already pointed at from What's Next, where they belong.
+\section{TD3: Twin Delayed DDPG}
+\begin{frame}{TD3: DDPG Done Right \rref{4}}
+\vspace{0.3em}
+The experiments showed DDPG \emph{overestimates} $Q$ and is brittle. \textbf{TD3} (Twin Delayed DDPG) keeps the deterministic off-policy actor-critic and adds three fixes:
+\begin{enumerate}
+    \footnotesize
+    \setlength{\itemsep}{0.5em}
+    \item \textbf{Clipped double-Q (twin critics):} learn two critics $Q_{\phi_1}, Q_{\phi_2}$ and use the \emph{smaller} of the two in the TD target, so the actor cannot exploit whichever one is optimistic:
+    \[
+    y = r + \gamma \min_{i=1,2} Q_{\phi_i^{-}}\!\big(s',\, \tilde a\big)
+    \]
+    \item \textbf{Target policy smoothing:} $\tilde a = \mathrm{clip}\big(\mu_{\theta^{-}}(s') + \epsilon,\; a_{\min},\, a_{\max}\big)$ with $\epsilon \sim \mathcal{N}(0,\sigma)$ clipped to $[-c,c]$ --- blurs the target so a sharp, spurious peak in $Q$ cannot be chased.
+    \item \textbf{Delayed policy updates:} update the actor and the targets less often than the critics (e.g.\ once every 2 critic steps), so the actor climbs a critic that has had time to settle.
+\end{enumerate}
+\vspace{0.4em}
+\footnotesize\textcolor{red}{Takeaway:} TD3 is the deterministic successor to DDPG, and its clipped double-Q idea carries directly into SAC.
+\end{frame}
+% ---- sections/continuous-control-1/application_wayve ----
+% Was a screenshot-style paste of two paragraphs from the Wayve paper, ending
+% mid-sentence ("...is an experience tuple, a transition"). The application is
+% worth keeping -- it is the cleanest real-robot DDPG result there is -- so the
+% text is now written out rather than cropped.
+\section{DDPG in the Real World}
+\begin{frame}{A Real Application: Wayve --- ``Learning to Drive in a Day'' \rref{6}}
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/continuous-control-1/figures/wayve-car.jpg}
+\end{figure}
+\vspace{0.3em}
+{\scriptsize A full-size car learning lane-following on a real road, from scratch. All exploration and optimisation ran on-board; a simulator was used only to tune hyperparameters beforehand.}
+\end{column}
+\begin{column}{0.56\textwidth}
+\footnotesize
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item \textbf{Task:} stay in lane on a real 250\,m stretch of private road. \\ \textbf{State:} a single monocular camera image. \\ \textbf{Action:} \emph{two continuous numbers} --- steering angle in $[-1,1]$ and a speed setpoint in km/h.
+    \item \textbf{Reward:} forward speed. An episode ends when the safety driver intervenes, so a state's value is the distance driven before an intervention.
+    \item \textbf{Result:} lane following learned in \textbf{11 episodes / 15 minutes} of real driving (35 episodes / 37 minutes when learning straight from raw pixels rather than a compressed image representation).
+    \item \textbf{Why DDPG:} the authors deliberately used an \emph{off-the-shelf} algorithm with no task-specific modification, to show the problem formulation was doing the work.
+    \item \textbf{Why off-policy mattered:} those few hundred metres of driving were replayed many times over. An on-policy method would have needed far more driving than a safety driver can supply.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% Wrap
+% ---- sections/continuous-control-1/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Continuous Control: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{The Algorithm Family Tree}
+\begin{center}
+DQN $\;+\;$ DPG $\;\rightarrow\;$ \textbf{DDPG} $\;\rightarrow\;$ +clipped double-Q / delayed updates $\;\rightarrow\;$ \textbf{TD3} $\;\rightarrow\;$ +max-entropy $\;\rightarrow\;$ \textbf{SAC} (next)
+\end{center}
+
+\vspace{0.6em}
+
+\begin{table}[]
+    \centering
+    \renewcommand{\arraystretch}{1.8}
+    \small
+    \begin{tabular}{lcccc}
+        \hline
+        \textbf{Algorithm} & \textbf{On-policy?} & \textbf{Action space} & \textbf{Policy} & \textbf{Stability} \\
+        \hline
+        PPO / GRPO & Yes         & Either              & Stochastic $\pi_\theta$ & Good \\
+        DQN   & No (replay) & Discrete            & Implicit ($\arg\max Q$) & Medium \\
+        DPG   & No          & Continuous          & Deterministic $\mu_\theta$ & --- (not deep) \\
+        DDPG  & No (replay) & Continuous          & Deterministic $\mu_\theta$ & Brittle \\
+        TD3   & No (replay) & Continuous          & Deterministic $\mu_\theta$ & Improved \\
+        \hline
+    \end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}{Summary}
+\begin{itemize}
+    \item \textbf{DDPG = DPG + DQN.} Bypass the intractable $\arg\max_a Q$ by training a second network --- the actor $\mu_\theta$ --- to output the maximising action
+    \item \textbf{What changed from A2C/PPO:} actor $\pi_\theta \to \mu_\theta$, critic $V_\phi(s) \to Q_\phi(s,a)$ (you cannot take $\nabla_a$ of a $V$), data on-policy $\to$ replay buffer
+    \item \textbf{The deterministic policy gradient:}
+    $\nabla_\theta \mathcal{J} = \mathbb{E}_{s \sim \mathcal{D}}\big[\nabla_\theta \mu_\theta(s)\, \nabla_a Q_\phi(s,a)|_{a=\mu_\theta(s)}\big]$ --- the critic \emph{points} rather than weights
+    \item Tricks that made it work:
+    \begin{itemize}
+        \item \textbf{Replay buffer} \& \textbf{target networks} (from DQN) --- off-policy, stable TD targets
+        \item \textbf{Soft target updates} $\phi^{-} \leftarrow \tau\phi + (1-\tau)\phi^{-}$ instead of DQN's hard periodic copy
+        \item \textbf{Batch normalisation} --- transfers across tasks with different state scales
+        \item \textbf{Added action noise} --- the only exploration a deterministic actor has
+    \end{itemize}
+    \item \textbf{TD3} fixes DDPG's Q-overestimation with clipped double-Q, target-policy smoothing, and delayed policy updates
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations of DDPG}
+\begin{itemize}
+    \item \textbf{Overestimation bias:} a single critic, maximised by the actor, systematically over-estimates $Q$ (the experiments showed $R_{av} \ll R_{best}$)
+    \item \textbf{Hyperparameter brittleness:} sensitive to learning rates, $\tau$, noise scale, and architecture; results vary widely across seeds, and it scales poorly to harder tasks compared with TD3 and SAC
+    \item \textbf{Deterministic exploration:} relies entirely on injected noise --- weak and undirected in sparse-reward tasks ($\rightarrow$ the exploration lecture)
+    \item \textbf{Two-network instability:} the same coupled feedback loop flagged for A2C/PPO, now worse --- the critic \emph{aims} the actor rather than just weighting it
+    \item \textbf{Offline failure:} DDPG on a \emph{fixed} buffer is essentially offline RL --- it diverges from extrapolation error on out-of-distribution actions ($\rightarrow$ offline RL: motivates BCQ/CQL)
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-1/whats_next ----
+\begin{frame}{What's Next}
+\begin{itemize}
+    \item DDPG and TD3 give us \emph{off-policy, continuous control} --- but with a \textbf{deterministic} policy and only weak, injected exploration
+    \pause
+    \item \textbf{Soft Actor-Critic (SAC)} \rref{5}\textbf{:} maximum-entropy RL
+    \begin{itemize}
+        \item Stochastic policy with an explicit \textbf{entropy bonus}: $\mathcal{J}(\pi_\theta) = \mathbb{E}\big[\sum_t r_t + \alpha\,\mathcal{H}(\pi_\theta(\cdot|s_t))\big]$ --- PPO's $c_2\mathcal{H}$ term promoted to a first-class citizen
+        \item Entropy drives \emph{directed} exploration --- no hand-tuned noise schedule
+        \item Reuses today's machinery: replay buffer, target networks, \textbf{TD3's clipped double-Q}
+        \item The deterministic policy gradient $\nabla_\theta Q_\phi(s,\mu_\theta(s))$ generalises to the \textbf{reparameterised} stochastic gradient --- the noise returns, now differentiable
+    \end{itemize}
+    \item \textbf{Later --- Exploration:} injected action noise is today's weakest part. \emph{Hindsight Experience Replay} \rref{7} --- relabelling failed rollouts with the goal they \emph{did} reach --- is the standard companion to DDPG/TD3 in sparse-reward robotics
+    \item Takeaway: SAC is the entropy-regularised, stochastic sibling of TD3 --- today's machinery carries over
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-1/references ----
+% Renumbered. The AlphaGo Zero / OpenAI Five / AlphaStar entries went with the
+% removed opening excerpt slide; Ornstein--Uhlenbeck went with the exploration
+% slide; NAF and Input Convex Neural Networks went with "Beyond TD3".
+\section{References}
+\begin{frame}{}
+    \LARGE Continuous Control: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\footnotesize
+\begin{thebibliography}{99}
+
+\bibitem{silver2014dpg}\hypertarget{ref:1}{}
+Silver, D., Lever, G., Heess, N., Degris, T., Wierstra, D., \& Riedmiller, M. (2014).
+\newblock Deterministic Policy Gradient Algorithms.
+\newblock \emph{ICML} 2014, PMLR 32, 387--395.
+
+\bibitem{lillicrap2015ddpg}\hypertarget{ref:2}{}
+Lillicrap, T. P., Hunt, J. J., Pritzel, A., Heess, N., Erez, T., Tassa, Y., Silver, D., \& Wierstra, D. (2015).
+\newblock Continuous Control with Deep Reinforcement Learning.
+\newblock arXiv:1509.02971; \emph{ICLR} 2016.
+
+\bibitem{mnih2015dqn}\hypertarget{ref:3}{}
+Mnih, V., Kavukcuoglu, K., Silver, D., et al. (2015).
+\newblock Human-Level Control through Deep Reinforcement Learning.
+\newblock \emph{Nature}, 518(7540), 529--533.
+
+\bibitem{fujimoto2018td3}\hypertarget{ref:4}{}
+Fujimoto, S., van Hoof, H., \& Meger, D. (2018).
+\newblock Addressing Function Approximation Error in Actor-Critic Methods (TD3).
+\newblock \emph{ICML} 2018, PMLR 80, 1587--1596; arXiv:1802.09477.
+
+\bibitem{haarnoja2018sac}\hypertarget{ref:5}{}
+Haarnoja, T., Zhou, A., Abbeel, P., \& Levine, S. (2018).
+\newblock Soft Actor-Critic: Off-Policy Maximum Entropy Deep RL with a Stochastic Actor.
+\newblock \emph{ICML} 2018, PMLR 80, 1861--1870; arXiv:1801.01290.
+
+\bibitem{kendall2018wayve}\hypertarget{ref:6}{}
+Kendall, A., Hawke, J., Janz, D., Mazur, P., Reda, D., Allen, J.-M., Lam, V.-D., Bewley, A., \& Shah, A. (2018).
+\newblock Learning to Drive in a Day.
+\newblock arXiv:1807.00412; \emph{ICRA} 2019, 8248--8254.
+
+\bibitem{andrychowicz2017her}\hypertarget{ref:7}{}
+Andrychowicz, M., Wolski, F., Ray, A., Schneider, J., Fong, R., Welinder, P., McGrew, B., Tobin, J., Abbeel, P., \& Zaremba, W. (2017).
+\newblock Hindsight Experience Replay (HER).
+\newblock \emph{NeurIPS} 2017; arXiv:1707.01495.
+
+\bibitem{levine_cs285}\hypertarget{ref:8}{}
+Levine, S. CS\,285: Deep Reinforcement Learning, UC Berkeley.
+\newblock \url{https://rail.eecs.berkeley.edu/deeprlcourse/}
+
+\bibitem{garg_csc2621}\hypertarget{ref:9}{}
+Garg, A. CSC2621: Topics in Robotics --- Reinforcement Learning (Winter 2020), University of Toronto.
+\newblock \url{https://www.pair.toronto.edu/csc2621-w20/}
+
+\end{thebibliography}
+\end{frame}
+
+\begin{frame}{References}
+These slides have been adapted from
+\begin{itemize}
+    \item Animesh Garg, \href{https://www.pair.toronto.edu/csc2621-w20/}{CSC2621: Topics in Robotics --- Reinforcement Learning}, University of Toronto \textbf{\rref{9}}
+    \item Sergey Levine, \href{https://rail.eecs.berkeley.edu/deeprlcourse/}{CS\,285: Deep Reinforcement Learning}, UC Berkeley \textbf{\rref{8}}
+\end{itemize}
+\end{frame}
+
+\end{document}

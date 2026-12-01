@@ -6,10 +6,10 @@ Builds on Stage 3, then moves from discriminative to **generative** models.
 
 | Day | Topic | Decks |
 |---|---|---|
-| 1 | CNN recap | [01 Introduction to Computer Vision and CNNs](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/01_Introduction_to_Computer_Vision_and_CNNs.pdf), [02 Practical Deep Learning](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/02_Practical_Deep_Learning.pdf), [03 CNN Architectures](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/03_CNN_Architectures.pdf) |
-| 2 | Deep unsupervised learning overview | [09 Introduction to Deep Unsupervised Learning](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/09_Introduction_to_Deep_Unsupervised_Learning.pdf) |
-| 3–4 | Autoencoders and VAEs | [10 Autoencoders and VAE](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/10_Autoencoders_and_VAE.pdf) |
-| 5 | Autoregressive models | [11 Autoregressive Models](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/11_Autoregressive_Models.pdf) |
+| 1 | CNN recap | [01 Introduction to Computer Vision and CNNs](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/01_Introduction_to_Computer_Vision_and_CNNs.pdf) ([slide text](../../slides/summer/Computer_Vision/01_Introduction_to_Computer_Vision_and_CNNs.tex)), [02 Practical Deep Learning](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/02_Practical_Deep_Learning.pdf) ([slide text](../../slides/summer/Computer_Vision/02_Practical_Deep_Learning.tex)), [03 CNN Architectures](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/03_CNN_Architectures.pdf) ([slide text](../../slides/summer/Computer_Vision/03_CNN_Architectures.tex)) |
+| 2 | Deep unsupervised learning overview | [09 Introduction to Deep Unsupervised Learning](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/09_Introduction_to_Deep_Unsupervised_Learning.pdf) ([slide text](../../slides/summer/Computer_Vision/09_Introduction_to_Deep_Unsupervised_Learning.tex)) |
+| 3–4 | Autoencoders and VAEs | [10 Autoencoders and VAE](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/10_Autoencoders_and_VAE.pdf) ([slide text](../../slides/summer/Computer_Vision/10_Autoencoders_and_VAE.tex)) |
+| 5 | Autoregressive models | [11 Autoregressive Models](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Computer_Vision/11_Autoregressive_Models.pdf) ([slide text](../../slides/summer/Computer_Vision/11_Autoregressive_Models.tex)) |
 
 ## Key ideas
 
@@ -24,21 +24,21 @@ Builds on Stage 3, then moves from discriminative to **generative** models.
 
 | Lab | Open |
 |---|---|
-| Pytorch Basics | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Pytorch_Basics.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Pytorch_Basics.ipynb) |
-| Image Classification CNN CIFAR10 | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Classification_CNN_CIFAR10.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Classification_CNN_CIFAR10.ipynb) |
-| Fashion-MNIST CNN from scratch (exercise) | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Fashin_MNIST_CNN_From_Scratch_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Fashin_MNIST_CNN_From_Scratch_Exercise.ipynb) |
-| Food images: EDA, dimensionality reduction, clustering | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Introduction_To_AI/Food_Image_EDA_DimReduction_Clustering.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Introduction_To_AI/Food_Image_EDA_DimReduction_Clustering.ipynb) |
-| Image Generation AE MNIST | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Generation_AE_MNIST.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Generation_AE_MNIST.ipynb) |
-| VAE on anime faces | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Generation_VAE_ANIME.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Generation_VAE_ANIME.ipynb) |
-| Anime face Generation VAE | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Anime_face_Generation_VAE.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Anime_face_Generation_VAE.ipynb) |
-| PixelCNN on logos | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Pytorch_PixelCNN_Logos.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Pytorch_PixelCNN_Logos.ipynb) |
+| Pytorch Basics | [view](../../labs/summer/Computer_Vision/Pytorch_Basics.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Pytorch_Basics.ipynb) |
+| Image Classification CNN CIFAR10 | [view](../../labs/summer/Computer_Vision/Image_Classification_CNN_CIFAR10.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Classification_CNN_CIFAR10.ipynb) |
+| Fashion-MNIST CNN from scratch (exercise) | [view](../../labs/summer/Computer_Vision/Fashin_MNIST_CNN_From_Scratch_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Fashin_MNIST_CNN_From_Scratch_Exercise.ipynb) |
+| Food images: EDA, dimensionality reduction, clustering | [view](../../labs/summer/Introduction_To_AI/Food_Image_EDA_DimReduction_Clustering.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Introduction_To_AI/Food_Image_EDA_DimReduction_Clustering.ipynb) |
+| Image Generation AE MNIST | [view](../../labs/summer/Computer_Vision/Image_Generation_AE_MNIST.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Generation_AE_MNIST.ipynb) |
+| VAE on anime faces | [view](../../labs/summer/Computer_Vision/Image_Generation_VAE_ANIME.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Image_Generation_VAE_ANIME.ipynb) |
+| Anime face Generation VAE | [view](../../labs/summer/Computer_Vision/Anime_face_Generation_VAE.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Anime_face_Generation_VAE.ipynb) |
+| PixelCNN on logos | [view](../../labs/summer/Computer_Vision/Pytorch_PixelCNN_Logos.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Computer_Vision/Pytorch_PixelCNN_Logos.ipynb) |
 
-## Homeworks (solutions next to each one in the official repo)
+## Homeworks (solutions sit beside each one in `labs/summer/Homeworks/`)
 
 | Homework | Open |
 |---|---|
-| VAE homework | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/CV_Homeworks/VAE_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/CV_Homeworks/VAE_Homework_Assignment.ipynb) |
-| CNN classification homework | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/CV_Homeworks/Classification_CNN_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/CV_Homeworks/Classification_CNN_Homework_Assignment.ipynb) |
+| VAE homework | [view](../../labs/summer/Homeworks/CV_Homeworks/VAE_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/CV_Homeworks/VAE_Homework_Assignment.ipynb) |
+| CNN classification homework | [view](../../labs/summer/Homeworks/CV_Homeworks/Classification_CNN_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/CV_Homeworks/Classification_CNN_Homework_Assignment.ipynb) |
 
 ## Self-check
 

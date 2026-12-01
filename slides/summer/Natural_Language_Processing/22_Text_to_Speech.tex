@@ -1,0 +1,584 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/22_Text_to_Speech.pdf
+% Flattened from LaTeX/Natural_Language_Processing/22_Text_to_Speech.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Speech in NLP: Text-to-Speech (graduate outline; ~90--120 min)
+\documentclass[10pt, aspectratio=169]{beamer}
+
+
+\title[Speech in NLP: TTS]{Speech in NLP: Text-to-Speech (TTS)}
+
+% Caption line below slide figures (source attribution)
+\newcommand{\slideimgsource}[1]{\\[0.25em]{\scriptsize\textbf{Source:} #1}}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/tts/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}
+    \item Introduction: what is TTS, prosody, the modular pipeline, and three eras of progress
+    \item Text analysis: normalization and grapheme-to-phoneme
+    \item Classical methods: concatenative unit selection and statistical (HMM) synthesis
+    \item Neural end-to-end TTS: WaveNet, Tacotron~2, and the autoregression speed bottleneck
+    \item Faster parallel synthesis: FastSpeech~2, Glow-TTS, Grad-TTS, HiFi-GAN, and VITS
+    \item Foundation audio models: VALL-E, Voicebox, and comparing architectures
+    \item Speech tokens and language model pipelines: neural codecs and speech-LLMs
+    \item Applications: the 2026 landscape and real-time voice agents
+    \item Evaluation, safeguards, takeaways, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/tts/introduction ----
+% ============================================================================
+\section{Introduction and overview}
+% ============================================================================
+
+\begin{frame}{The power of human voice}
+  \begin{quote}
+    ``Words mean more than what is set down on paper.\\
+    It takes the human voice to infuse them with shades of deeper meaning.''
+    \begin{flushright}
+      --- Maya Angelou, \textit{I Know Why the Caged Bird Sings}
+    \end{flushright}
+  \end{quote}
+\end{frame}
+
+\begin{frame}{A decade of voice technology in products}
+  \centering
+  \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/tts/tts_history_timeline.png}
+  \slideimgsource{Stanford CS224S, Lecture 1 (2024 Spring), slide 4. The 2015 label is a typo for SOTA, state of the art.}
+\end{frame}
+
+\begin{frame}{Where TTS sits: the spoken dialogue pipeline}
+  \begin{itemize}\footnotesize
+    \item A task-oriented dialogue system recognizes speech, tracks what the user wants, decides what to say, and speaks the answer. TTS is the last stage, and the only one the user actually hears.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.52\textheight,keepaspectratio]{images/tts/cs224s_compound_ai_pipeline.png}
+  \slideimgsource{Architecture of a dialogue-state system for task-oriented dialogue, after Williams et al.\ (2016); Stanford CS224S, Lecture 1 (2024 Spring), slide 19.}
+\end{frame}
+
+\begin{frame}{What is Text-to-Speech (TTS)?}
+  \begin{itemize}
+    \item \textbf{What:} Produce speech from a text input (\textbf{Input:} text, optionally with speaker, language, style, or acoustic prompt; \textbf{Output:} waveform or codec tokens perceived as speech).
+    \item \textbf{Applications:}
+      \begin{itemize}
+        \item Accessibility (screen readers, assistive tech)
+        \item Personal Assistants (Apple Siri, Microsoft Cortana, Google Assistant)
+        \item Navigation, games, announcements/voice-overs, audiobooks, dubbing, AR/VR
+        \item Synthetic data for ASR
+      \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{What is Text-to-Speech (TTS)?}
+  \begin{itemize}
+    \item \textbf{Core difficulty:} Many-to-many mapping: the same text admits many natural realizations (prosody, rate, emphasis).
+    \item \textbf{New variation:} Voice cloning: TTS systems that mimic particular speakers with minimal training data.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Prosody: Why the Same Text Sounds Different}
+  \begin{itemize}
+    \item \textbf{Prosody} covers everything the words alone do not fix: intonation (the pitch contour, $F_0$), duration and rhythm, and energy (stress).
+    \item Stress changes meaning: ``\textbf{I} never said she stole my money'' accuses differently than ``I never said she stole \textbf{my} money''. Seven words, seven readings, one spelling.
+    \item Intonation signals sentence type: statements tend to fall in pitch, yes/no questions tend to rise.
+    \item TTS systems model prosody implicitly (attention, latent variables) or explicitly (FastSpeech~2 predicts duration, pitch, and energy per phoneme).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{TTS Overview}
+  \begin{itemize}
+    \item Collect lots of speech (5--50 hours) from one speaker, transcribed carefully down to syllables and phones.
+    \item Rapid recent progress in neural approaches.
+    \item Modern systems are DNN-based, understandable, but not yet fully emotive.
+    \item No longer require extensive data from a single speaker to make a TTS voice for them.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{TTS: Definitions}
+  \begin{itemize}
+    \item \textbf{Codec:} A coder/decoder system that encodes analog speech signals into a digitized, discrete compressed representation for compression.
+    \item The discrete symbols a codec produces as its compressed form can serve as \textbf{discrete codes} for language modeling.
+    \item A codec typically consists of:
+      \begin{itemize}
+        \item An \textbf{encoder} (\textit{e.g.}, convnets) that downsamples speech into an embedding,
+        \item A \textbf{quantizer} that converts the embedding into a series of discrete tokens,
+        \item A \textbf{decoder} (\textit{e.g.}, convnets) that upsamples the tokens/embedding back into a (lossy) reconstructed waveform.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{TTS: Modular Pipeline}
+  \begin{enumerate}
+    \item \textbf{Text analysis:} normalization, tokenization, G2P
+    \item \textbf{Acoustic model:} mel, latents, or codec codes over time
+    \item \textbf{Vocoder / decoder:} waveform or neural codec inversion
+  \end{enumerate}
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.5\textheight,keepaspectratio]{images/audio-nlp/tts_pipeline.png}
+  \slideimgsource{H.-T.~Luong, ``Deep learning based voice cloning framework for a unified system of text-to-speech and voice conversion,'' PhD thesis, SOKENDAI, 2020, Fig.~2.1.}
+\end{frame}
+
+\begin{frame}{Three eras of text-to-speech}
+  \begin{itemize}
+    \item \textbf{Pre-2016:} concatenative unit selection and statistical parametric (HMM/GMM) synthesis.
+    \item \textbf{2016--2021:} neural end-to-end models (Tacotron~2, WaveNet vocoders, FastSpeech, Glow-TTS, VITS).
+    \item \textbf{2022--present:} diffusion, flow matching, and \textbf{foundation audio} models (VALL-E, Voicebox) with zero-shot cloning and in-context control.
+    \item Each era targets bottlenecks of the previous one: flexibility, fidelity, latency, then controllability at scale.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Three eras of text-to-speech}
+  \footnotesize
+  {\scriptsize
+  \begin{tabular}{@{}llll@{}}
+    \hline
+    \textbf{Era} & \textbf{Technology} & \textbf{Strength} & \textbf{Bottleneck} \\
+    \hline
+    Concatenative & Unit / diphone selection & Local timbre & Huge DB; brittle joins \\
+    Statistical (SPSS) & HMM / GMM vocoder params & Small footprint; adaptation & Muffled, averaged sound \\
+    Neural (E2E) & Tacotron~2 + neural vocoder & High fidelity; simpler stack & Slow AR inference \\
+    Foundation & VALL-E, Voicebox & Zero-shot; in-context learning & Data scale; misuse risk \\
+    \hline
+  \end{tabular}
+  }
+\end{frame}
+% ---- sections/tts/text_analysis ----
+% ============================================================================
+\section{Text analysis front end}
+% ============================================================================
+
+\begin{frame}{Text Analysis: Normalization}
+  \begin{itemize}
+    \item Raw text is full of \textbf{non-standard words}: numbers, dates, times, currency, abbreviations, URLs.
+    \item The same string reads differently by context:
+      \begin{itemize}
+        \item ``Dr.\ Smith lives on King Dr.'' (doctor vs.\ drive)
+        \item ``1995'' as a year (nineteen ninety-five) or a quantity (one thousand nine hundred ninety-five)
+        \item ``3/4'' as a fraction (three quarters) or a date (March fourth)
+      \end{itemize}
+    \item Classical solution: rules and lexicons per category; a large share of production TTS bugs start here.
+    \item Modern systems use neural taggers or fold normalization into the model, but deployed stacks keep rule layers for safety.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Grapheme-to-Phoneme (G2P)}
+  \begin{itemize}
+    \item English spelling underdetermines pronunciation: \textit{though}, \textit{tough}, \textit{through}, and \textit{thought} share letters, not sounds.
+    \item \textbf{Homographs} need context to resolve: ``I \textit{read} it yesterday'' vs.\ ``I \textit{read} every day''; \textit{bass} the fish vs.\ \textit{bass} the instrument.
+    \item Standard pipeline: pronunciation lexicon lookup (CMUdict, about 134k entries written in ARPAbet, an ASCII phone alphabet for American English) plus a neural G2P model for out-of-vocabulary words and names.
+    \item Phoneme input makes synthesis more stable; character-based models (Tacotron reads characters) learn G2P implicitly and can mispronounce rare words.
+  \end{itemize}
+\end{frame}
+% ---- sections/tts/classical_synthesis ----
+% ============================================================================
+\section{Classical synthesis}
+% ============================================================================
+
+\begin{frame}{Pre-2016 Era: Corpus-Based and Concatenative Synthesis}
+  \begin{itemize}
+    \item Early systems used \textbf{unit selection}: recording lots of speech from a single speaker and splitting it into small parts, usually syllables or \textbf{diphones}, a unit that runs from the middle of one phone to the middle of the next, so the hard part (the transition between two sounds) sits inside the recording rather than at a join.
+    \item During synthesis, an algorithm picks which units to use by balancing:
+    \begin{itemize}
+      \item \textbf{Target cost} (how well each piece matches the desired sound)
+      \item \textbf{Join cost} (how smooth the pieces sound when joined together)
+    \end{itemize}
+    \item This gives good local naturalness, but is not very flexible and can sound glitchy if needed transitions are missing from the database.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Statistical Parametric Synthesis}
+  \begin{itemize}
+    \item Statistical Parametric Speech Synthesis (SPSS) mainly used HMMs to model speech features instead of storing raw audio.
+    \item SPSS models capture the spectral envelope, fundamental frequency ($F_0$), and duration of speech segments.
+    \item Speaker adaptation is possible by updating a pre-trained model with a small amount of new speaker data, using maximum a posteriori (MAP) estimation or linear regression techniques.
+    \item Trajectory HMMs were introduced to make transitions between features smoother and output speech more natural.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The HMM-based synthesis pipeline}
+  \centering
+  \includegraphics[width=\textwidth,height=0.76\textheight,keepaspectratio]{images/tts/hmm_spss_pipeline_tokuda_fig1.png}
+  \slideimgsource{Tokuda, Zen \& Black, ``An HMM-Based Speech Synthesis System Applied to English,'' IEEE Workshop on Speech Synthesis, 2002, Fig.~1.}
+\end{frame}
+% ---- sections/tts/neural_e2e ----
+% ============================================================================
+\section{Neural end-to-end TTS}
+% ============================================================================
+
+\begin{frame}{2016--2021 Era: The Neural Revolution (WaveNet)}
+    \begin{itemize}
+        \item Deep generative model for raw audio
+        \item Autoregressive: predicts next sample given previous samples
+        \item High-quality, natural-sounding speech
+        \item Equation:
+        \[
+            p(x) = \prod_{t=1}^{T} p(x_t | x_{1}, ..., x_{t-1})
+        \]
+        \item Computationally expensive for real-time use
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{2016--2021 Era: The Neural Revolution (WaveNet)}
+    \centering
+    \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/audio-nlp/wavenet_architecture.png}
+    \slideimgsource{WaveNet architecture, redrawn by a third party (the paper's own Fig.~4 is a different, more compact drawing); architecture from van den Oord et al., ``WaveNet: A Generative Model for Raw Audio,'' \href{https://arxiv.org/abs/1609.03499}{arXiv:1609.03499}.}
+\end{frame}
+
+\begin{frame}{2016--2021 Era: Neural vocoders (WaveNet and beyond)}
+  \begin{itemize}\footnotesize
+    \item Mel-spectrograms show how frequencies change over time, but must be turned back into sound waveforms.
+    \item Griffin-Lim was the early answer: recover the missing phase from a magnitude spectrogram by iterating between the time and frequency domains. Cheap, but the quality was limited.
+    \item Neural vocoders like WaveNet can reach human-level speech quality.
+    \item WaveNet generates raw audio samples one at a time: 16,000 per second in the original paper, 24,000 in the Tacotron~2 vocoder.
+    \item It uses dilated causal convolutions, so it can ``see'' a lot of context efficiently.
+    \item WaveNet models the conditional probability of each sample: \[
+      p(\mathbf{x} \mid \mathbf{h}) = \prod_{t=1}^{T} p(x_t \mid x_1, \dots, x_{t-1}, \mathbf{h})
+    \]
+    where $\mathbf{h}$ is the mel-spectrogram.
+    \item This approach gives very natural speech, but it is slow to run for real-time use.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{2016--2021 Era: End-to-end Neural TTS (Tacotron)}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.66\textheight,keepaspectratio]{images/tts/tts_tacotron_architecture.png}
+  \slideimgsource{Stanford CS224S, Lecture 1 (2024 Spring), slide 31, redrawing Wang et al., ``Tacotron: Towards End-to-End Speech Synthesis,'' \href{https://arxiv.org/abs/1703.10135}{arXiv:1703.10135}, Fig.~1. Characters in, raw spectrogram out, then Griffin-Lim to synthesize speech. The ``GBHG'' boxes are the slide's typo for CBHG (1-D convolution bank, highway network, bidirectional GRU).}
+\end{frame}
+
+\begin{frame}{Tacotron 2}
+    \begin{itemize}
+        \item End-to-end TTS system
+        \item Pipeline:
+        \begin{itemize}
+            \item Text $\rightarrow$ Mel-spectrogram (sequence-to-sequence model)
+            \item Mel-spectrogram $\rightarrow$ WaveNet/GAN vocoder (audio synthesis)
+        \end{itemize}
+        \item Improved prosody and pronunciation
+        \item Flexible for different voices and languages
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Tacotron 2}
+    \centering
+    \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/audio-nlp/tacotron2_pipeline.png}
+    \slideimgsource{Shen et al., ``Natural TTS Synthesis by Conditioning WaveNet on Mel Spectrogram Predictions'' (Tacotron~2), Fig.~1; \href{https://arxiv.org/abs/1712.05884}{arXiv:1712.05884}.}
+\end{frame}
+
+\begin{frame}{Autoregression: the deployment bottleneck}
+  \begin{itemize}\footnotesize
+    \item \textbf{Latency:} Tacotron~2 with a WaveNet-class vocoder raised fidelity but blocked low-latency, on-device synthesis: one frame, then one sample, at a time.
+    \item \textbf{Robustness:} the soft attention linking text to frames can also break down, so hard inputs come out with \textbf{skipped or repeated words}. Predicting an explicit duration per phoneme instead nearly removes those failures, and it is why later models search for a hard monotonic alignment rather than learning a soft one.
+    \item Both problems point the same way: \textbf{non-autoregressive (NAR)} acoustic models and fast vocoders. FastSpeech reports mel generation $270\times$ faster and end-to-end synthesis $38\times$ faster than its autoregressive Transformer TTS teacher.
+  \end{itemize}
+\end{frame}
+% ---- sections/tts/parallel_synthesis ----
+% ============================================================================
+\section{Parallel, flow, and diffusion acoustic models}
+% ============================================================================
+
+\begin{frame}{FastSpeech 2: parallel mel generation}
+  \begin{itemize}\footnotesize
+    \item FastSpeech~2 uses a Feed-Forward Transformer with a Length Regulator to match phoneme and spectrogram lengths, replacing soft attention.
+    \item The Variance Adaptor predicts duration, pitch, and energy for more control over prosody.
+    \item Together they address the ``one-to-many'' mapping: the Duration Predictor decides exactly how many frames each phoneme lasts, which also makes the system more stable.
+    \item Pitch Predictor models the fundamental frequency ($F_0$); Energy Predictor models the loudness (from the spectrogram).
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.46\textheight,keepaspectratio]{images/tts/fastspeech2_architecture_paper.png}
+  \slideimgsource{Ren et al., ``FastSpeech 2: Fast and High-Quality End-to-End Text to Speech,'' Fig.~1; \href{https://arxiv.org/abs/2006.04558}{arXiv:2006.04558}.}
+\end{frame}
+
+\begin{frame}{From noise to speech: flows, diffusion, and flow matching}
+  \begin{itemize}\footnotesize\itemsep0.35em
+    \item Once durations are predicted, the acoustic model only has to turn a noise sample into speech features. Three families do that, and they differ mainly in how many network passes one utterance costs.
+    \item \textbf{Normalizing flow:} an invertible network maps speech features to a simple Gaussian. Training maximizes exact likelihood; generating runs the same network backwards on a noise sample, in a single pass. Used by Glow-TTS and inside VITS.
+    \item \textbf{Diffusion:} a fixed forward process adds noise to the features until nothing is left but noise; the model learns to undo one step of it, so generating means denoising repeatedly, tens to hundreds of passes. Used by Grad-TTS.
+    \item \textbf{Flow matching:} rather than a noising process, the model regresses the \emph{velocity} along a straight path from noise to data. Generating integrates that velocity field with an ODE solver, which needs far fewer steps than diffusion for comparable quality. Used by Voicebox and F5-TTS.
+    \item All three are conditioned on the text, so choosing between them is mostly a quality-versus-latency decision.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Glow-TTS and monotonic alignment search (MAS)}
+  \begin{itemize}\footnotesize
+    \item Glow-TTS uses Normalizing Flows to turn a simple distribution into a mel-spectrogram distribution.
+    \item Monotonic Alignment Search (MAS) finds the single best monotonic path between text and speech using dynamic programming.
+    \item Unlike soft attention, MAS avoids alignment breaks, so the model works well on long utterances.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.90\textwidth,height=0.40\textheight,keepaspectratio]{images/tts/glowtts_training_inference.png}
+  \slideimgsource{Kim et al., ``Glow-TTS: A Generative Flow for Text-to-Speech via Monotonic Alignment Search,'' Fig.~1; \href{https://arxiv.org/abs/2005.11129}{arXiv:2005.11129}.}
+\end{frame}
+
+\begin{frame}{Grad-TTS: diffusion in the acoustic domain}
+  \begin{itemize}\footnotesize
+    \item Grad-TTS uses score-based diffusion to turn random noise into structured mel-spectrograms.
+    \item The reverse diffusion process is controlled by stochastic differential equations (SDEs).
+    \item Users can control the trade-off between quality and speed by choosing the number of reverse steps.
+    \item Grad-TTS can sound good with as few as 10 steps, and it is faster and more robust than Tacotron~2.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/tts/gradtts_fig2_inference.png}
+  \slideimgsource{Popov et al., ``Grad-TTS: A Diffusion Probabilistic Model for Text-to-Speech,'' Fig.~2; \href{https://arxiv.org/abs/2105.06337}{arXiv:2105.06337}.}
+\end{frame}
+
+\begin{frame}{HiFi-GAN and parallel front ends}
+  \begin{itemize}\footnotesize
+    \item HiFi-GAN is a vocoder trained as a \textbf{generative adversarial network} (GAN): the generator turns mel-spectrograms into a waveform, discriminators try to tell its output from real recordings, and the generator improves by fooling them.
+    \item The generator upsamples mel frames to waveform resolution with transposed convolutions; each stage passes through a multi-receptive field fusion (MRF) module that sums residual blocks with different kernel sizes and dilation rates, so short and long patterns are modelled together.
+    \item Pairing it with a parallel front end like FastSpeech, which produces all mel frames at once, gives a fast and high-quality stack.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.40\textheight,keepaspectratio]{images/tts/hifigan_generator_mrf_fig1.png}
+  \slideimgsource{Kong et al., ``HiFi-GAN: Generative Adversarial Networks for Efficient and High Fidelity Speech Synthesis,'' Fig.~1; \href{https://arxiv.org/abs/2010.05646}{arXiv:2010.05646}.}
+\end{frame}
+
+\begin{frame}{VITS: variational inference for end-to-end TTS}
+  \begin{itemize}\footnotesize
+    \item Trains as a conditional \textbf{variational autoencoder} (VAE): a posterior encoder maps real mel frames to a distribution over latent features and the waveform decoder reconstructs audio from a sample of it, so acoustic model and vocoder become one network.
+    \item At training: monotonic alignment search (MAS) links text to speech, and a discriminator on the generated waveform supplies the adversarial loss.
+    \item At inference: text $\rightarrow$ text encoder + duration predictor $\rightarrow$ latent features $\rightarrow$ waveform decoder $\rightarrow$ audio (no separate vocoder).
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.98\textwidth,height=0.40\textheight,keepaspectratio]{images/tts/vits_fig1_architecture.png}
+  \slideimgsource{Kim, Kong, and Son, ``Conditional Variational Autoencoder with Adversarial Learning for End-to-End Text-to-Speech'' (VITS), Fig.~1; \href{https://arxiv.org/abs/2106.06103}{arXiv:2106.06103}.}
+\end{frame}
+% ---- sections/tts/foundation_models ----
+% ============================================================================
+\section{Foundation audio models}
+% ============================================================================
+
+\begin{frame}{VALL-E: zero-shot TTS}
+  \begin{itemize}\footnotesize
+    \item VALL-E changes the TTS pipeline to phoneme $\rightarrow$ discrete code $\rightarrow$ waveform, instead of phoneme $\rightarrow$ mel-spectrogram $\rightarrow$ waveform.
+    \item It takes a text prompt and a short sample of the target voice, tokenizes both (grapheme-to-phoneme for the text, an audio codec for the speech), and uses a language model to generate discrete audio tokens for the text in that speaker's voice.
+    \item VALL-E can do zero-shot TTS, speech editing, and content creation with other generative AI models like GPT-3.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.44\textheight,keepaspectratio]{images/tts/valle_overview_fig1.png}
+  \slideimgsource{Wang et al., ``Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers'' (VALL-E), Fig.~1; \href{https://arxiv.org/abs/2301.02111}{arXiv:2301.02111}.}
+\end{frame}
+
+\begin{frame}{VALL-E: comparison with other cascaded TTS systems}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.44\textheight,keepaspectratio]{images/tts/valle_table1_system_comparison.png}
+  \slideimgsource{Wang et al., VALL-E, Table~1: a comparison between VALL-E and current cascaded TTS systems; \href{https://arxiv.org/abs/2301.02111}{arXiv:2301.02111}.}
+\end{frame}
+
+\begin{frame}{VALL-E: Limitations}
+  \begin{itemize}\footnotesize
+    \item \textbf{Data requirements:} VALL-E requires large amounts of high-quality paired text and audio data for effective training.
+    \item \textbf{Speaker similarity:} The system relies on a reference sample; quality of voice cloning can degrade for voices and accents underrepresented in training.
+    \item \textbf{Codec/token bottlenecks:} Using discrete audio tokens (from speech codebooks) may cause artifacts or limit audio fidelity compared to raw waveform modeling.
+    \item \textbf{Generalization:} Performance may drop for out-of-distribution prompts or novel voice/text combinations not seen in training.
+    \item \textbf{Ethical concerns:} Zero-shot voice synthesis can enable impersonation and raises privacy and misuse risks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Voicebox: GPT-like generalist for speech}
+  \begin{itemize}\footnotesize
+    \item Non-autoregressive flow-matching model trained to fill in missing speech given context audio and full transcript.
+    \begin{itemize}
+      \item Style comes from audio context; content comes from text.
+    \end{itemize}
+    \item One model handles zero-shot TTS, denoising, editing, style transfer, and diverse sampling via in-context learning.
+    \item Gains over VALL-E on intelligibility and speaker similarity, up to \textbf{20$\times$} faster generation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Voicebox: Approach}
+  \begin{itemize}\footnotesize
+    \item Training: learn $p(x_{\text{masked}} \mid y, x_{\text{context}})$, filling a random masked span using transcript $y$ and unmasked audio.
+    \item Two modules: an audio model (80-dim log-mel frames, Transformer) and a duration model.
+    \item \textbf{Inference:} sample noise, then shape it into mel-spectrogram frames by solving a continuous flow ordinary differential equation (ODE) conditioned on the transcript and the audio context. A neural vocoder turns the predicted mel frames into a waveform.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/tts/voicebox_fig2_audio_model.png}
+  \slideimgsource{Le et al., Voicebox, Fig.~2: the Voicebox audio model; the lower half shows how training inputs are created; \href{https://arxiv.org/abs/2306.15687}{arXiv:2306.15687}.}
+\end{frame}
+
+\begin{frame}{Voicebox: limitations}
+  \begin{itemize}\footnotesize
+    \item \textbf{Read speech domain:} trained mainly on audiobooks; may not transfer well to casual conversation (laughter, back-channels).
+    \item \textbf{Front-end dependency:} needs a phonemizer (the G2P front end) and a forced aligner to mark where each phoneme falls in the audio; word-based phonemizers miss context-sensitive pronunciation.
+    \item \textbf{Limited control:} can transfer overall style from prompts, but cannot separately pick voice from one clip and emotion from another.
+    \item \textbf{Bias risk:} performance can drop for underrepresented accents unless training data stays diverse.
+    \item \textbf{Misuse:} high-quality cloning raises deepfake concerns; the authors report a highly effective synthetic-speech \textbf{classifier} as a mitigation, but neither it nor the model was released.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Comparing the Architectures}
+  \footnotesize
+  \begin{tabular}{@{}llll@{}}
+    \hline
+    \textbf{Model} & \textbf{Paradigm} & \textbf{Representation} & \textbf{Highlight} \\
+    \hline
+    Tacotron~2 & Autoregressive seq2seq & Mel & Strong naturalness \\
+    FastSpeech~2 & NAR Transformer & Mel & Fast; explicit prosody \\
+    Glow-TTS & Flow + MAS & Mel & Hard alignments \\
+    Grad-TTS & Diffusion & Mel & Quality/speed trade-off knob \\
+    VITS & VAE + flow + GAN & Waveform (end-to-end) & No separate vocoder \\
+    VALL-E & Codec LM & Discrete codes & Zero-shot cloning \\
+    Voicebox & Flow matching & Mel (continuous) & Infilling / editing \\
+    \hline
+  \end{tabular}
+\end{frame}
+% ---- sections/tts/speech_tokens ----
+\section{Speech Tokens and Language Model Pipelines}
+
+\begin{frame}{Neural Audio Codecs: Audio as Tokens}
+  \begin{itemize}\footnotesize
+    \item Neural audio codecs compress a waveform into a short sequence of \textbf{discrete tokens} and reconstruct audio from them: SoundStream (Zeghidour et al., 2021) and EnCodec (D\'efossez et al., 2022).
+    \item An encoder downsamples the waveform, \textbf{residual vector quantization} maps each frame to entries of learned codebooks (each stage quantizes what the previous stage got wrong, so more codebooks means finer detail), and a decoder reconstructs the waveform from the codes.
+    \item The result: audio becomes a token sequence, the same kind of object a language model already consumes and produces.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.85\textwidth,height=0.40\textheight,keepaspectratio]{images/tts/encodec_architecture_rvq_codec.png}
+  \slideimgsource{EnCodec: encoder, residual vector quantizer, decoder, and discriminator. D\'efossez et al., ``High Fidelity Neural Audio Compression,'' Fig.~1; \href{https://arxiv.org/abs/2210.13438}{arXiv:2210.13438}.}
+\end{frame}
+
+\begin{frame}{Speech in the Language Model Pipeline}
+  \begin{itemize}
+    \item Once audio is tokens, speech tasks become language modeling. VALL-E is the TTS instance: predict codec tokens conditioned on text and a short voice prompt.
+    \item \textbf{AudioLM} (Borsos et al., 2022) showed pure audio continuation: a decoder-only model over audio tokens that continues speech or music with no text at all.
+    \item \textbf{Speech-LLMs} put both directions in one model: ASR is audio tokens in, text out; TTS is text in, audio tokens out; the same transformer serves both.
+    \item End-to-end voice conversation models take this to its conclusion: speech tokens in, speech tokens out, with no intermediate text transcript required.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Token Pipelines Beat Cascades}
+  \begin{itemize}
+    \item The classic voice assistant is a \textbf{cascade}: ASR $\rightarrow$ text LLM $\rightarrow$ TTS, three models and two conversions per turn.
+    \item \textbf{Latency:} each stage waits for the previous one; a single token-level model can start responding while still listening.
+    \item \textbf{Information loss:} a transcript discards tone, emphasis, emotion, and speaker identity; token pipelines keep them end to end.
+    \item \textbf{Error compounding:} an ASR mistake becomes unrecoverable once only text is passed on.
+    \item Cascades still win on modularity and controllability, which is why both designs coexist in production.
+  \end{itemize}
+\end{frame}
+% ---- sections/tts/applications ----
+% ============================================================================
+\section{Applications and frontier topics}
+% ============================================================================
+
+\begin{frame}{The 2026 TTS Landscape}
+  \begin{itemize}\itemsep0.4em\footnotesize
+    \item \textbf{Flow matching won the acoustic model:} F5-TTS and CosyVoice-class systems generate speech features non-autoregressively in a few ODE steps, with zero-shot cloning from a short reference clip.
+    \item \textbf{Codec language models power conversation:} end-to-end voice modes speak through speech tokens directly, with no separate TTS stage.
+    \item \textbf{Downloadable weights closed much of the gap:} XTTS, F5-TTS, and Kokoro all run locally, but check the licence before shipping: Kokoro is Apache-2.0, while the XTTS and F5-TTS checkpoints are non-commercial. Commercial systems (ElevenLabs, OpenAI, Google) still lead on expressiveness and robustness.
+    \item Remaining hard problems: long-form consistency, fine-grained emotion control, low-resource languages, and singing.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Example: F5-TTS}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item Text characters (padded with filler tokens) and a masked mel-spectrogram enter diffusion-transformer blocks; the model learns a flow from noise to the missing speech, conditioned on text and the audio prompt.
+    \item Zero-shot cloning falls out of infilling, the same idea as Voicebox, with a simpler pipeline: no phonemizer, no duration model, no forced aligner.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.7\textwidth,height=0.52\textheight,keepaspectratio]{images/tts/f5tts_flow_matching_architecture.png}\\[0.15em]
+  {\scriptsize F5-TTS training (left) and inference (right). Chen et al., ``F5-TTS: A Fairytaler that Fakes Fluent and Faithful Speech with Flow Matching,'' \href{https://arxiv.org/abs/2410.06885}{arXiv:2410.06885}, Figure 1.}
+\end{frame}
+
+\begin{frame}{TTS in Real-Time Voice Agents}
+  \begin{itemize}\itemsep0.5em
+    \item A voice agent chains streaming ASR, an LLM, and TTS; the user hears silence until the first audio chunk arrives, so \textbf{time to first audio} matters more than total synthesis time.
+    \item \textbf{Streaming synthesis:} start speaking while the LLM is still writing, chunking at sentence or phrase boundaries; codec-LM stacks can stream token by token.
+    \item \textbf{Barge-in:} users interrupt mid-sentence; the stack must stop playback, flush queued audio, and hand the conversation back to the LLM.
+    \item Expressive control is moving from Speech Synthesis Markup Language (SSML) tags toward natural-language style prompts (``speak warmly, a little slower'').
+  \end{itemize}
+\end{frame}
+% ---- sections/tts/evaluation ----
+% ============================================================================
+\section{Evaluation and responsible deployment}
+% ============================================================================
+
+\begin{frame}{Evaluating TTS quality}
+  \begin{itemize}
+    \item \textbf{Human tests:} Does the voice sound natural?
+    \item \textbf{Similarity:} Is the generated speech close to real speech?
+    \item \textbf{Intelligibility:} Can speech-to-text systems understand it?
+    \item \textbf{Cloning:} How well does it copy a specific voice?
+    \item TTS is evaluated by playing a sentence to human listeners and having them
+give a mean opinion score (MOS) on a scale of 1 to 5.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Objective Evaluation}
+  \begin{itemize}\itemsep0.4em
+    \item Human MOS panels are slow and expensive, so large-scale development leans on objective proxies.
+    \item \textbf{Intelligibility:} transcribe the synthesized speech with a strong ASR model and compute WER against the input text.
+    \item \textbf{Speaker similarity:} cosine similarity between speaker embeddings of the reference prompt and the generated audio.
+    \item \textbf{Predicted MOS:} neural predictors (UTMOS, NISQA) estimate human scores from audio alone.
+    \item Modern systems score close to human recordings, so plain MOS saturates; side-by-side comparative MOS (CMOS) separates systems better.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Voice Cloning Safeguards}
+  \begin{itemize}\itemsep0.4em
+    \item \textbf{Consent and disclosure:} clone only with the speaker's permission and label synthetic audio as synthetic.
+    \item \textbf{Watermarking:} embed an inaudible signature in generated audio so it can be identified later (AudioSeal).
+    \item \textbf{Detection:} train classifiers to spot synthetic speech; the Voicebox authors report a highly effective classifier for their own outputs.
+    \item These mitigations are partial: watermarks do not survive every re-encoding, detectors lag the newest generators, and neither the Voicebox model nor its detector was publicly released.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Ethics before you collect speech}
+  \centering
+  \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/tts/tts_ethics_guidelines.png}
+  \slideimgsource{Stanford CS224S, Lecture 1 (2024 Spring), slide 8.}
+\end{frame}
+
+\begin{frame}{Takeaways}
+  \begin{itemize}
+    \item One text can be spoken many ways (speed, stress, intonation). Most systems still go {text $\rightarrow$ acoustic features $\rightarrow$ waveform}; newer models like VALL-E predict {audio tokens} directly.
+    \item TTS improved in stages: {stitch recorded clips} $\rightarrow$ {slow but high-quality} neural models (Tacotron~2, WaveNet) $\rightarrow$ {faster parallel} models (FastSpeech~2, HiFi-GAN, VITS) $\rightarrow$ {foundation models} that clone voices from a short sample (VALL-E, Voicebox).
+    \item {Voice cloning} from a few seconds of audio works well today, but can fail on rare accents; use it carefully with {consent, labeling, and fake-speech detection}.
+  \end{itemize}
+\end{frame}
+% ---- sections/tts/references ----
+\begin{frame}{References}
+  \scriptsize
+  \begin{enumerate}
+    \item Yang et al., ``Position: Towards Responsible Evaluation for Text-to-Speech,'' ICML 2026, \href{https://arxiv.org/abs/2510.06927}{arXiv:2510.06927}.
+    \item Stanford CS224S: Lecture 1 (2024 Spring), \href{https://web.stanford.edu/class/cs224s/semesters/2024-spring/lecture-slides/224s.24.lec1.pdf}{224s.24.lec1.pdf}; (2025 Spring) course site; Jurafsky \& Martin, SLP3 Ch.16.
+    \item Tokuda, Zen \& Black, ``An HMM-Based Speech Synthesis System Applied to English,'' IEEE Workshop on Speech Synthesis, 2002, \href{https://www.cs.cmu.edu/~awb/papers/IEEE2002/hmmenglish.pdf}{PDF}; Zen, Tokuda \& Black, ``Statistical parametric speech synthesis,'' Speech Communication 51(11):1039--1064, 2009.
+    \item van den Oord et al., WaveNet, \href{https://arxiv.org/abs/1609.03499}{arXiv:1609.03499}; Wang et al., Tacotron, \href{https://arxiv.org/abs/1703.10135}{1703.10135}; Shen et al., Tacotron~2, \href{https://arxiv.org/abs/1712.05884}{1712.05884}.
+    \item Ren et al., FastSpeech / FastSpeech~2, \href{https://arxiv.org/abs/1905.09263}{1905.09263}, \href{https://arxiv.org/abs/2006.04558}{2006.04558}.
+    \item Kim et al., Glow-TTS, \href{https://arxiv.org/abs/2005.11129}{2005.11129}; Popov et al., Grad-TTS, \href{https://arxiv.org/abs/2105.06337}{2105.06337}; Lipman et al., ``Flow Matching for Generative Modeling,'' \href{https://arxiv.org/abs/2210.02747}{2210.02747}.
+    \item Kim, Kong, Son, VITS, \href{https://arxiv.org/abs/2106.06103}{2106.06103}; Kong et al., ``HiFi-GAN: Generative Adversarial Networks for Efficient and High Fidelity Speech Synthesis,'' NeurIPS 2020, \href{https://arxiv.org/abs/2010.05646}{2010.05646}.
+    \item Wang et al., VALL-E, \href{https://arxiv.org/abs/2301.02111}{2301.02111}; Le et al., Voicebox, \href{https://arxiv.org/abs/2306.15687}{2306.15687}.
+    \item Zeghidour et al., SoundStream, \href{https://arxiv.org/abs/2107.03312}{2107.03312}; D\'efossez et al., EnCodec, \href{https://arxiv.org/abs/2210.13438}{2210.13438}; Borsos et al., AudioLM, \href{https://arxiv.org/abs/2209.03143}{2209.03143}.
+    \item Chen et al., F5-TTS, \href{https://arxiv.org/abs/2410.06885}{2410.06885}.
+    \item Saeki et al., UTMOS, \href{https://arxiv.org/abs/2204.02152}{2204.02152}; Mittag et al., NISQA, \href{https://arxiv.org/abs/2104.09494}{2104.09494}; San Roman et al., AudioSeal, \href{https://arxiv.org/abs/2401.17264}{2401.17264}.
+    \item CMU SPSS / intro TTS materials (Black, Muthukumar); ESPnet: \href{https://github.com/espnet/espnet}{github.com/espnet/espnet}.
+  \end{enumerate}
+\end{frame}
+
+\end{document}

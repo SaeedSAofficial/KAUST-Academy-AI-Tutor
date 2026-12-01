@@ -1,0 +1,785 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/18_Recent_Advancements_in_NLP.pdf
+% Flattened from LaTeX/Natural_Language_Processing/18_Recent_Advancements_in_NLP.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Recent Advancements in NLP]{Recent Advancements in Natural Language Processing}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/recent-advance/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{images/recent-advance/cover.png}
+        \caption*{\scriptsize Source: Dataiku.}
+    \end{figure}
+\end{frame}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/recent-advance/motivation ----
+\section{Motivation}
+\begin{frame}[allowframebreaks]{Motivation}
+\noindent
+\textbf{Four departures from the standard recipe of an autoregressive transformer over subword tokens:}
+\vspace{0.5em}
+
+\begin{itemize}
+    \item \textbf{IO-aware kernels:} FlashAttention keeps exact attention but reorganizes its arithmetic around the GPU memory hierarchy, so the $N \times N$ attention matrix never touches slow memory.
+    \item \textbf{Open-weight LLMs:} Releases like the LLaMA 3 herd bring frontier-level models into the open, widening access to research and deployment.
+    \item \textbf{Tokenizer-free modeling:} the Byte Latent Transformer (BLT) replaces subword tokenization with learned byte patches.
+    \item \textbf{Non-autoregressive generation:} Large Language Diffusion Models (LLDMs) generate text by iterative denoising instead of left-to-right prediction.
+\end{itemize}
+\end{frame}
+% ---- sections/recent-advance/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Explain why attention is memory-bound rather than compute-bound, and how FlashAttention combines tiling, online softmax, and recomputation into exact IO-efficient attention.
+        \item Describe the LLaMA 3 herd of models and what open-weight frontier models enable.
+        \item Explain the Byte Latent Transformer (BLT): why tokenization is a bottleneck, and how entropy-based byte patching replaces it.
+        \item Summarize Large Language Diffusion Models (LLDMs) and how diffusion-based text generation differs from autoregressive decoding.
+        \item Situate these emerging paradigms relative to the standard transformer recipe and identify the trade-offs each one makes.
+    \end{itemize}
+\end{frame}
+% ---- sections/recent-advance/flash-attention-inside ----
+\section{Inside FlashAttention}
+\begin{frame}{}
+    \LARGE \textbf{Inside FlashAttention}
+\end{frame}
+
+\begin{frame}{Why Fast Attention Is a Memory Problem}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.50\textwidth}
+        \begin{itemize}\itemsep0.5em
+            \item Transformer training is usually \textbf{memory-bound}: matrix multiplications account for 99.8\% of the FLOPs but only 61\% of the runtime.
+            \item Nearly 40\% of the time goes to softmax, dropout, masking, and normalization --- operations that do almost no arithmetic but stream whole tensors through GPU memory.
+            \item Recall the hierarchy from the FlashAttention-2 discussion: roughly 20\,MB of on-chip SRAM at 19\,TB/s against 40--80\,GB of HBM at 1.5--2\,TB/s.
+            \item So the lever for faster attention is not fewer FLOPs; it is \textbf{less data movement}.
+        \end{itemize}
+        \column{0.47\textwidth}
+        \centering
+        \vspace{1.5em}
+        {\footnotesize
+        \begin{tabular}{lrr}
+            \toprule
+            Operator class & \% FLOPs & \% runtime \\
+            \midrule
+            Tensor contraction & 99.80 & 61.0 \\
+            Stat.\ normalization & 0.17 & 25.5 \\
+            Element-wise & 0.03 & 13.5 \\
+            \bottomrule
+        \end{tabular}}\\[0.8em]
+        {\scriptsize Operator classes in a PyTorch BERT training step. Ivanov et al., ``Data Movement Is All You Need: A Case Study on Optimizing Transformers,'' \href{https://arxiv.org/abs/2007.00072}{arXiv:2007.00072}, Table~1.}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{What Standard Attention Streams Through HBM}
+    The textbook implementation materializes two $N \times N$ matrices in slow memory:
+    \begin{enumerate}\itemsep0.4em
+        \item Load $Q, K$ by blocks from HBM, compute $S = QK^\top$, \textbf{write $S$ to HBM}.
+        \item Read $S$ from HBM, compute $P = \mathrm{softmax}(S)$, \textbf{write $P$ to HBM}.
+        \item Load $P$ and $V$ by blocks from HBM, compute $O = PV$, write $O$ to HBM.
+    \end{enumerate}
+    \vspace{0.5em}
+    \begin{itemize}\itemsep0.4em
+        \item At $N = 4096$ in fp16, one head's score matrix is already $4096^2 \times 2\,\text{B} = 32$\,MiB --- larger than \emph{all} the SRAM on the GPU --- while the $Q$ tile it came from is half a MiB.
+        \item Every step is a separate kernel: the $N \times N$ traffic is paid twice for $S$ and twice more for $P$, and again during the backward pass, which needs both matrices.
+    \end{itemize}
+    \vspace{0.5em}
+    {\scriptsize Standard attention implementation, Algorithm~0 of Dao et al., ``FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,'' \href{https://arxiv.org/abs/2205.14135}{arXiv:2205.14135}.}
+\end{frame}
+
+\begin{frame}{Tiling: The Oldest Trick in Fast Linear Algebra}
+    Split the matrices into blocks; each output block is a short sum of block products:
+    \[
+        C =
+        \begin{bmatrix}
+            C_{00} & C_{01} \\
+            C_{10} & C_{11}
+        \end{bmatrix},
+        \qquad
+        C_{ij} = \sum_{k} A_{ik} B_{kj},
+        \qquad
+        C_{00} = A_{00}B_{00} + A_{01}B_{10} + A_{02}B_{20}.
+    \]
+    \begin{itemize}\itemsep0.3em
+        \item With three tile-sized registers $X, Y, Z$ in fast memory, $C_{00}$ never leaves the chip until it is finished:
+    \end{itemize}
+    \vspace{-0.5em}
+    \[
+        \begin{aligned}
+            X &\leftarrow A_{00}, & Y &\leftarrow B_{00}, & Z &\leftarrow XY, \\
+            X &\leftarrow A_{01}, & Y &\leftarrow B_{10}, & Z &\leftarrow Z + XY, \\
+            X &\leftarrow A_{02}, & Y &\leftarrow B_{20}, & Z &\leftarrow Z + XY, & C_{00} &\leftarrow Z.
+        \end{aligned}
+    \]
+    \vspace{-0.5em}
+    \begin{itemize}\itemsep0.3em
+        \item Each input tile is read once per output block, and the big matrices live in slow memory only.
+        \item The trick works because \textbf{addition is associative}: partial products can be accumulated in any order, one pair of tiles at a time. Every fast GEMM library is built on this.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Attention Resists Tiling}
+    \[
+        X' = \mathrm{softmax}\!\left(QK^\top / \sqrt{d_k}\right) V
+    \]
+    \begin{itemize}\itemsep0.5em
+        \item The matrix products in attention tile perfectly --- but between them sits a row-wise softmax, and \textbf{softmax is not associative}.
+        \item Each output row needs the row's \emph{global} maximum and normalizer:
+        \[
+            y_i = \frac{e^{x_i - m}}{\sum_{j=1}^{N} e^{x_j - m}},
+            \qquad m = \max_k x_k,
+        \]
+        so no block of the output can be finalized until every block of the row has been seen.
+        \item Tile the two matmuls naively and the softmax in the middle still forces the full $N \times N$ score matrix out to HBM --- which is exactly the traffic tiling was meant to remove.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Safe Softmax: Three Passes Over the Data}
+    \begin{itemize}\itemsep0.4em
+        \item The naive form $y_i = e^{x_i} / \sum_j e^{x_j}$ overflows quickly: $e^{89}$ exceeds the fp32 range, and $e^{12}$ already exceeds fp16.
+        \item Every deep-learning library therefore computes the \textbf{safe softmax}, shifted by the maximum:
+    \end{itemize}
+    \begin{align*}
+        \text{pass 1:}\quad & m = \max_k x_k \\
+        \text{pass 2:}\quad & d = \textstyle\sum_{j=1}^{V} e^{x_j - m} \\
+        \text{pass 3:}\quad & y_i = e^{x_i - m} / d
+    \end{align*}
+    \begin{itemize}\itemsep0.4em
+        \item Numerically robust --- but it makes \textbf{three full passes} over the logits, and for large inputs each pass is a full trip through memory.
+    \end{itemize}
+    \vspace{0.3em}
+    {\scriptsize Milakov \& Gimelshein, ``Online normalizer calculation for softmax,'' \href{https://arxiv.org/abs/1805.02867}{arXiv:1805.02867}, Algorithms~1--2.}
+\end{frame}
+
+\begin{frame}{Online Softmax: Two Passes}
+    \begin{itemize}\itemsep0.4em
+        \item The running maximum and the running normalizer can be maintained \textbf{in the same pass}. When a new element $x_j$ arrives:
+    \end{itemize}
+    \begin{align*}
+        m_j &= \max(m_{j-1},\, x_j) \\
+        d_j &= d_{j-1}\, e^{\,m_{j-1} - m_j} + e^{\,x_j - m_j}
+    \end{align*}
+    \begin{itemize}\itemsep0.4em
+        \item The factor $e^{\,m_{j-1} - m_j}$ \textbf{retroactively rescales} everything accumulated so far, as if the new maximum had been known from the start; after one pass, $y_i = e^{x_i - m_V} / d_V$ needs only one more.
+        \item Three passes become two: a 1.33$\times$ saving on paper and about 1.3$\times$ in practice, purely from reduced memory traffic --- the arithmetic went \emph{up}.
+        \item This recurrence, published as a softmax micro-optimization, turned out to be the missing piece that lets attention be tiled.
+    \end{itemize}
+    \vspace{0.3em}
+    {\scriptsize Milakov \& Gimelshein, \href{https://arxiv.org/abs/1805.02867}{arXiv:1805.02867}, Algorithm~3.}
+\end{frame}
+
+\begin{frame}{Operator Fusion: Skip the Round Trips}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=0.66\linewidth,height=0.46\textheight,keepaspectratio]{images/recent-advance/horace-he-multi-operators.png}
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=0.66\linewidth,height=0.46\textheight,keepaspectratio]{images/recent-advance/horace-he-operator-fusion.png}
+    \end{columns}
+    \begin{itemize}\itemsep0.3em
+        \item Unfused (left), every memory-bound op --- scale, mask, softmax, dropout --- pays its own HBM round trip; fused (right), the whole chain rides along in a single kernel in fast memory.
+        \item Fusing \emph{across} attention's matmuls is exactly what the softmax normalizer forbids --- unless the softmax itself can be computed incrementally.
+    \end{itemize}
+    {\scriptsize Figures from Horace He, ``Making Deep Learning Go Brrrr From First Principles,'' \url{https://horace.io/brrr_intro.html}.}
+\end{frame}
+
+\begin{frame}{FlashAttention: Assembling the Pieces}
+    Tile $K, V$ into blocks; keep running statistics $(m, \ell)$ and output $O$ per query row. For each incoming block $j$, compute on-chip
+    \[
+        S_j = QK_j^\top / \sqrt{d_k},
+        \qquad
+        m_j = \mathrm{rowmax}(S_j),
+        \qquad
+        P_j = e^{S_j - m_j},
+        \qquad
+        \ell_j = \mathrm{rowsum}(P_j),
+    \]
+    then fold it into the running answer with the online-softmax correction:
+    \begin{align*}
+        m' &= \max(m,\, m_j),
+        \qquad
+        \ell' = e^{\,m - m'}\,\ell + e^{\,m_j - m'}\,\ell_j, \\[0.2em]
+        O' &= \frac{\ell\, e^{\,m - m'}}{\ell'}\, O \;+\; \frac{e^{\,m_j - m'}}{\ell'}\, P_j V_j.
+    \end{align*}
+    \begin{itemize}\itemsep0.3em
+        \item This is the online-softmax recurrence upgraded from a running sum to a running \emph{weighted sum of value rows}: the $N \times N$ matrix is never materialized, and the result is \textbf{exact}.
+        \item FlashAttention-2's ``fewer non-matmul FLOPs'' improvement is precisely a deferral of the division by $\ell$ to the very end of the loop.
+    \end{itemize}
+    \vspace{0.2em}
+    {\scriptsize Dao et al., \href{https://arxiv.org/abs/2205.14135}{arXiv:2205.14135}, Algorithm~1 (lines 10--12); simplified to one query block.}
+\end{frame}
+
+\begin{frame}{Recomputation: Spending FLOPs to Save Memory}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \begin{itemize}\itemsep0.5em
+            \item The backward pass needs the attention matrices $S$ and $P$ --- but storing them would reintroduce the $N \times N$ traffic.
+            \item FlashAttention stores only the output $O$ and the softmax statistics $(m, \ell)$, of size $N$, and \textbf{recomputes} the needed tiles of $S$ and $P$ on-chip during the backward pass.
+            \item The result does \emph{more} arithmetic than standard attention, moves $9\times$ less data, and finishes almost $6\times$ sooner --- the memory-bound argument, closed in one table.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \vspace{1.5em}
+        {\small
+        \begin{tabular}{lrr}
+            \toprule
+            & Standard & Flash \\
+            \midrule
+            GFLOPs & 66.6 & 75.2 \\
+            HBM R/W (GB) & 40.3 & 4.4 \\
+            Runtime (ms) & 41.7 & 7.3 \\
+            \bottomrule
+        \end{tabular}}\\[0.8em]
+        {\scriptsize Forward + backward of one attention layer, GPT-2 medium on an A100. Dao et al., \href{https://arxiv.org/abs/2205.14135}{arXiv:2205.14135}, Figure~2.}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{What Exactness Buys, and Where This Leads}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{No approximation:} the model and its perplexity are unchanged; only time and memory move. GPT-2 medium trains in 6.9 days against 21.0 for the baseline implementation, at identical quality.
+        \item \textbf{Linear memory:} the footprint grows with $N$ instead of $N^2$, which is what made 16k-token Path-X tractable --- the first Transformer to beat chance on it.
+        \item \textbf{Hardware--software co-design:} the algorithm is reorganized around the memory hierarchy, and each GPU generation reshapes the kernel: the engineering that FlashAttention-2 carries further.
+        \item \textbf{Long context as the payoff:} IO-efficient exact attention is the entry ticket to the 128k-token windows of models like LLaMA 3, and to the long interactive sessions that agentic workloads demand. The serving-side levers are KV caching, paging and speculative decoding.
+    \end{itemize}
+\end{frame}
+% ---- sections/recent-advance/llama-3 ----
+\section{The LLaMA 3 Herd of Models}
+\begin{frame}{}
+    \LARGE \textbf{The LLaMA 3 Herd of Models}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{The LLaMA 3 Herd of Models}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.80\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-paper.png}
+        \caption*{\scriptsize Source: Llama Team, AI @ Meta, ``The Llama 3 Herd of Models,'' \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, title page.}
+    \end{figure}
+\framebreak
+    \textbf{Meta AI (2024)}
+
+    \begin{itemize}
+        \item \textbf{Model Sizes:} 8B, 70B, and 405B
+        \item \textbf{Open Weights:} Available for commercial use
+        \item \textbf{Training:} The 405B model is pre-trained on 15.6 trillion multilingual tokens, against 1.8 trillion for LLaMA 2
+        \item \textbf{Architecture:} A standard dense transformer; the gains come from data quality and training scale rather than architectural novelty
+    \end{itemize}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.76\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-models.png}
+        \caption*{\scriptsize The April 2024 release (8B, 70B) is short-context and was intended for English use at the time; the multilingual, long-context, tool-using models arrive with LLaMA 3.1 in July 2024, and every result in the paper is for those. Source: Llama Team, AI @ Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Table~1.}
+    \end{figure}
+
+\framebreak
+
+    \textbf{Key Features:}
+    \begin{itemize}
+        \item Context window of up to 128k tokens, reached in two stages: pre-training at 8k, then continued pre-training on longer sequences
+        \item Grouped-query attention with 8 key-value heads, which shrinks the key-value cache and speeds up decoding
+        \item A 128k-token vocabulary: 100k from the \texttt{tiktoken} tokenizer plus 28k added for non-English languages
+        \item FP8 quantization of the feed-forward layers for low-precision inference on H100 GPUs; the self-attention layers are left unquantized
+        \item Released fine-tuned variants are the Instruct models
+    \end{itemize}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.78\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-performance.png}
+        \caption*{\scriptsize Source: Llama Team, AI @ Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Table~2.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-architecture.png}
+        \caption*{\scriptsize Source: Llama Team, AI @ Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Figure~1.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.76\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-4d-parallel.png}
+        \caption*{\scriptsize Training the 405B model splits each batch across four parallelism dimensions at once: tensor, context, pipeline, and data. Source: Llama Team, AI @ Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Figure~5.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.80\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-example.png}
+        \caption*{\scriptsize Source: Llama Team, AI @ Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Figure~10.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.78\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/llama-3-compare.png}
+        \caption*{\scriptsize Source: Llama Team, AI @ Meta, \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Tables~9 and~10.}
+    \end{figure}
+
+\framebreak
+
+    \textbf{Highlights:}
+    \begin{itemize}
+        \item Quality comparable to leading closed models such as GPT-4 across a broad benchmark suite
+        \item Image, video, and speech capabilities are added compositionally: adapters and cross-attention layers are trained on top of the language model while its weights stay frozen, so text-only quality is preserved
+        \item Those multimodal variants were still under development, and not released, at publication
+    \end{itemize}
+\end{frame}
+% ---- sections/recent-advance/blt ----
+\section{Byte Latent Transformer (BLT)}
+\begin{frame}{}
+    \LARGE \textbf{Byte Latent Transformer (BLT)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Byte Latent Transformer (BLT)}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.80\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-paper.png}
+        \caption*{\scriptsize Source: Pagnoni et al., ``Byte Latent Transformer: Patches Scale Better Than Tokens,'' \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, title page.}
+    \end{figure}
+
+\framebreak
+    \textbf{BLT} is a byte-level LLM with no tokenizer and no fixed vocabulary:
+    \begin{itemize}
+        \item Raw bytes are grouped into \textbf{dynamically sized patches}; one patch, rather than one token, is one step of the large model.
+        \item Patch boundaries come from the entropy of the next byte under a small byte-level language model, so long patches form where the text is predictable and short ones where it is not.
+        \item Inference cost is inversely proportional to the average patch size, which turns patch size into a scaling axis of its own: the model can grow while the inference budget stays fixed.
+    \end{itemize}
+    \vspace{0.5em}
+    \begin{itemize}
+        \item[\checkmark] Matches LLaMA 3 in a FLOP-controlled comparison up to 8B parameters and 4T training bytes
+        \item[\checkmark] Up to 50\% fewer inference FLOPs, by trading small losses on evaluation metrics
+        \item[\checkmark] Stronger character-level understanding and better robustness to noisy input
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.76\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-flops.png}
+        \caption*{\scriptsize Quality is measured in bits-per-byte, which stays comparable across models that segment text differently, unlike per-token perplexity. Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Figure~1.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.76\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-modules.png}
+        \caption*{\scriptsize ByT5, covered earlier, gave up patching altogether and paid for attention over every byte. Here the expensive module runs once per patch, and the byte-level work is confined to two small ones. Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Figure~2.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-patch-scheme.png}
+        \caption*{\scriptsize The same sentence under six patching schemes; the number of patches sets the compute the large model spends. Row 1 is MEGABYTE's fixed four-byte stride, row 2 the LLaMA 3 BPE tokenizer, rows 3--4 BLT's entropy patching, row 5 SpaceByte's split after space-like bytes. Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Figure~3.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-entropy.png}
+        \caption*{\scriptsize Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Figure~4.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Space Patching}
+    \textbf{Space Patching} (Slagle, 2024) improves over strided patching by creating new patches after any space-like byte, which often aligns with word boundaries in many languages.
+    \begin{itemize}
+        \item Allocates a latent transformer step for every word.
+        \item Ensures consistent patching of words across sequences.
+        \item Focuses compute (flops) on hard predictions, typically following spaces.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Example:} Predicting the first byte of the answer to “Who composed the Magic Flute?” is harder than predicting subsequent bytes in “Mozart”.
+    \begin{itemize}
+        \item The first character narrows down possible completions, making the rest easier to predict.
+    \end{itemize}
+\framebreak
+    \textbf{Limitations:}
+    \begin{itemize}
+        \item Not suitable for all languages or domains.
+        \item Cannot vary patch size.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Next:} A new patching method that uses the difficulty of predicting initial bytes in words and enables control over patch size.
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Entropy Patching}
+    \textbf{Entropy Patching: Using Next-Byte Entropies from a Small Byte LM}
+    \begin{itemize}
+        \item Instead of rule-based heuristics (e.g., whitespace), entropy patching uses a data-driven approach to identify high-uncertainty next-byte predictions.
+        \item Train a small byte-level auto-regressive LM on BLT training data.
+        \item Compute next-byte entropies $H(x_i)$ under the LM distribution $p_e$ over the byte vocabulary $V$:
+    \end{itemize}
+    \begin{equation}
+        H(x_i) = -\sum_{v \in V} p_e(x_i = v \mid x_{<i}) \log p_e(x_i = v \mid x_{<i})
+    \end{equation}
+\framebreak
+    \begin{itemize}
+        \item Two methods for identifying patch boundaries:
+        \begin{enumerate}
+            \item \textbf{Global Constraint:} $H(x_t) > \theta_g$ (entropy above a global threshold)
+            \item \textbf{Approx. Monotonic Constraint:} $H(x_t) - H(x_{t-1}) > \theta_r$ (entropy rises relative to previous byte)
+        \end{enumerate}
+        \item The second method finds points that break approximate monotonically decreasing entropy within a patch.
+        \item Patch boundaries are identified during lightweight preprocessing at dataloading.
+        \item Differs from Nawrot et al. (2023), which trains a classifier to predict entropy-based patch boundaries.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{In experiments:} Both methods are compared for distinguishing between low and high entropy bytes.
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Encoder Multi-Headed Cross-Attention}
+    \textbf{Encoder Multi-Headed Cross-Attention:}
+    \begin{itemize}
+        \item Follows Perceiver input cross-attention (Jaegle et al., 2021), but latent representations correspond to variable patch representations (not fixed set).
+        \item Each patch $p_j$ attends only to its own bytes.
+        \item Query vector for each patch is initialized by pooling byte representations for $p_j$, then projecting via $EC \in \mathbb{R}^{h_E \times (h_E \times U_E)}$, where $U_E$ is the number of encoder cross-attention heads.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Formulation:}
+    \begin{align}
+        P_{0,j} &= EC(f_{\text{bytes}}(p_j)) \quad \text{(Pooling function $f$ over bytes in patch $p_j$)} \\
+        P_l &= P_{l-1} + W_o \left[ \mathrm{softmax} \left( \frac{Q K^T}{\sqrt{d_k}} \right) V \right] \\
+        Q_j &= W_q(P_{l-1,j}) \\
+        K_i &= W_k(h_{l-1,i}) \\
+        V_i &= W_v(h_{l-1,i}) \\
+        h_l &= \text{Encoder-Transformer-Layer}_l(h_{l-1})
+    \end{align}
+    \vspace{1em}
+    \begin{itemize}
+        \item $P \in \mathbb{R}^{n_p \times h_G}$: $n_p$ patch representations for the global model.
+        \item $W_q$, $W_k$, $W_v$, $W_o$: learned projection matrices.
+        \item Patch representations are initialized by pooling byte embeddings $e_i$ for each patch $p_j$.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Key Difference:} Latent representations are variable and correspond to patch boundaries, not a fixed latent set.
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.74\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-cross-attention.png}
+        \caption*{\scriptsize Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Figure~5.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Decoder Multi-Headed Cross-Attention}
+    \textbf{Decoder Multi-Headed Cross-Attention:}
+    \begin{itemize}
+        \item In the decoder, the roles of queries and key/values are swapped compared to the encoder cross-attention.
+        \item Byte representations act as queries, while patch representations serve as keys and values.
+        \item Initial byte representations for cross-attention are set as the byte embeddings from the last encoder layer, $h^E$.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Formulation:}
+    \begin{align}
+        D_0 &= h^E \\
+        B_l &= D_{l-1} + W_o \left[ \mathrm{softmax} \left( \frac{Q K^T}{\sqrt{d_k}} \right) V \right] \\
+        Q_i &= W_q(d_{l-1,i}) \\
+        K_j &= W_k(DC(o_j)) \\
+        V_j &= W_v(DC(o_j)) \\
+        D_l &= \text{Decoder-Transformer-Layer}_l(B_l)
+    \end{align}
+    \begin{itemize}
+        \item $DC$ is a linear transformation and split operation applied to the final patch representations $o_j$ from the global model.
+        \item $W_q$, $W_k$, $W_v$, $W_o$ are learned projection matrices.
+        \item $B \in \mathbb{R}^{h_D \times n_b}$, where $n_b$ is the number of output bytes.
+        \item Multiple attention heads, pre-LayerNorm, no positional embeddings, and residual connections are used.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Summary:} Decoder cross-attention enables each output byte to attend to patch-level latent representations, facilitating efficient and flexible decoding.
+\end{frame}
+
+\begin{frame}[allowframebreaks]{BLT Performance}
+    \textbf{BLT Performance:}
+    \begin{itemize}
+        \item \textbf{Parity at scale:} an 8B BLT trained on 4T bytes matches an 8B LLaMA 3 under a FLOP-controlled comparison, and reaches up to 50\% fewer inference FLOPs when patch size is raised.
+        \item \textbf{Character-level tasks:} on the CUTE benchmark of orthographic and sequence-manipulation tasks, BLT beats both BPE LLaMA 3 baselines by more than 25 points and scores 99.9\% on both spelling tasks, despite seeing 16$\times$ less training data than LLaMA 3.1. Word deletion and insertion are the only two CUTE tasks where the tokenizer-based model wins.
+        \item \textbf{Low-resource translation:} on FLORES-101, BLT gains 2 BLEU points overall translating into English and 0.5 translating out of it. On the six widely used languages the two models trade places; the gains come from the twenty-one lower-resource languages.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.78\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-performance.png}
+        \caption*{\scriptsize SentencePiece BLEU on FLORES-101. Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Table~4.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.74\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/blt-llama-3.png}
+        \caption*{\scriptsize Tasks a tokenizer hides from the model: a BPE model has no direct access to the characters inside its own tokens. Source: Pagnoni et al., \href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871}, Figure~7.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{What BLT Costs}
+    \textbf{The tokenizer is removed, but not for free:}
+    \begin{itemize}
+        \item \textbf{An extra model in the pipeline.} Segmentation needs a separately trained byte-level entropy model, 100M parameters in the main experiments, and it is trained rather than learned jointly with BLT. Learning the patching end to end is left as future work.
+        \item \textbf{Scaling laws are borrowed.} Training lengths follow the compute-optimal schedule derived for BPE transformers, which may set the wrong data-to-parameter ratio for a byte-level model. Most architectural ablations were run at or below 1B parameters.
+        \item \textbf{Patch size is a new hyperparameter.} Larger patches buy inference FLOPs at some cost in accuracy, and the sequence length must be adjusted so that models with different patch sizes still see the same number of bytes.
+        \item \textbf{Word-level manipulation stays harder.} Building words up from bytes is easier than taking them apart, which is why BPE still wins on word insertion and deletion.
+    \end{itemize}
+\end{frame}
+% ---- sections/recent-advance/lldms ----
+\section{Large Language Diffusion Models (LLDMs)}
+\begin{frame}{}
+    \LARGE \textbf{Large Language Diffusion Models (LLDMs)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{LLDMs: Diffusion for Text Generation}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.80\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-paper.png}
+        \caption*{\scriptsize Source: Nie et al., ``Large Language Diffusion Models,'' NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, first page.}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Emerging trend:} Use diffusion instead of autoregression for text generation
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Key Idea:} the model is a \textbf{mask predictor}, not a next-token predictor.
+    \begin{itemize}
+        \item A forward process corrupts text by replacing tokens with a mask symbol; the reverse process fills masks back in.
+        \item The reverse process is a transformer \textbf{without a causal mask}, so every prediction is conditioned on the whole sequence in both directions.
+        \item Generation starts from a fully masked answer and unmasks tokens over repeated passes, in whatever order the model is most confident about, rather than strictly left to right.
+    \end{itemize}
+
+\framebreak
+
+    \textbf{LLaDA} (Nie et al., 2025) is the first such model built at LLM scale:
+    \begin{itemize}
+        \item 8B parameters, pre-trained from scratch on 2.3T tokens, then supervised fine-tuned on 4.5M prompt-response pairs, using the same recipe as an autoregressive LLM.
+        \item Competitive with LLaMA 3 8B in in-context learning on 2.3T tokens against its 15T, and ahead of it on mathematics and Chinese benchmarks.
+        \item Answers reversal questions that left-to-right models fail, beating GPT-4o at completing a poem backwards.
+    \end{itemize}
+\framebreak
+    \textbf{Antecedents:}
+    \begin{itemize}
+        \item Diffusion-LM (Li et al., 2022): continuous diffusion over word-vector sequences, for controllable generation at small scale.
+        \item Masked, or discrete, diffusion: the forward process replaces tokens with a mask symbol instead of adding Gaussian noise, which is what makes text diffusion tractable at scale.
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Note:} Still early work, but it shows that scale, in-context learning, and instruction following are not exclusive to left-to-right models
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-overview.png}
+        \caption*{\scriptsize Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Figure~2.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.74\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-scalability.png}
+        \caption*{\scriptsize Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Figure~3.}
+    \end{figure}
+
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.78\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-benchmark-result.png}
+        \caption*{\scriptsize LLaDA 8B reaches this from 2.3T training tokens, against 15T for LLaMA 3 8B. Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Table~1 (several values were revised in v3).}
+    \end{figure}
+
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.76\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-sampling.png}
+        \caption*{\scriptsize Shading marks when each token was fixed: the answer does not fill in left to right. Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Table~4 (Table~3 in v3).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{The Masking Process}
+    \textbf{Forward process.} A time $t$ runs from 0, the intact sequence, to 1, a fully masked one. Draw $t \sim U(0,1)$ and replace each token independently with the mask symbol \texttt{M} with probability $t$.
+    \vspace{0.5em}
+
+    \textbf{Training.} The mask predictor $p_\theta$ sees the corrupted sequence $x_t$ and predicts every masked position at once. Only masked positions contribute to the loss, rescaled by $t$ so that heavily and lightly masked samples count equally:
+    \begin{equation}
+        \mathcal{L}(\theta) = -\frac{1}{tL} \sum_{i=1}^{L} \mathbf{1}[x_t^i = \texttt{M}] \, \log p_\theta(x_0^i \mid x_t)
+    \end{equation}
+    where $L$ is the sequence length. This is an upper bound on the negative log-likelihood, so training is still maximum likelihood, and the same objective is reused for supervised fine-tuning by masking only the response.
+
+\framebreak
+
+    \textbf{Sampling.} Choose an answer length $L$ and a number of steps $N$, and start from a fully masked answer. Each step moves from $t$ to $s = t - 1/N$:
+    \begin{enumerate}
+        \item Predict a token at every masked position.
+        \item Remask some of those predictions, so that the number of revealed tokens grows on a fixed schedule as $s$ falls to 0.
+    \end{enumerate}
+    \vspace{0.5em}
+    \textbf{Which ones to remask:}
+    \begin{itemize}
+        \item \textbf{Random remasking:} remask each fresh prediction with probability $s/t$.
+        \item \textbf{Low-confidence remasking:} keep the predictions the model scores highest and remask the rest. This works better, and is why the sampling trace shown earlier fixes confident tokens first.
+    \end{itemize}
+    \vspace{0.5em}
+    $N$ is the knob that trades quality against cost: an autoregressive model needs one pass per token, while a diffusion model needs one pass per step, whatever the answer length.
+\end{frame}
+
+\begin{frame}[allowframebreaks]{LLDMs: Algorithm Overview}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.66\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-pretraining.png}
+        \caption*{\scriptsize Pre-training. In 1\% of steps the sequence length is drawn from $U[1,4096]$ instead of the full 4096, so the model also sees short inputs. Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Algorithm~1.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.66\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-supervised-finetuning.png}
+        \caption*{\scriptsize Fine-tuning. Only the response $r_0$ is masked; the prompt $p_0$ is always visible, so the same loss now trains a conditional model. Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Algorithm~2.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.66\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/lldm-log-likelihood.png}
+        \caption*{\scriptsize Evaluation. There is no chain rule to multiply out, so likelihood is estimated by Monte Carlo: mask $l$ random tokens, score them, and average over draws. Source: Nie et al., NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992v2}{arXiv:2502.09992v2}, Algorithm~3.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{What LLDMs Cost}
+    \textbf{The reported gains come with open problems:}
+    \begin{itemize}
+        \item \textbf{Answer length is set in advance.} It is an input to sampling, not something the model decides, and an adaptive length is left to future work.
+        \item \textbf{No inference machinery yet.} Bidirectional attention means there is no prefix to cache, so the KV-cache and the specialised attention and position schemes that autoregressive serving relies on do not carry over. The reported speed is not the point of the work.
+        \item \textbf{Likelihoods are estimates.} Without a left-to-right factorization there is no exact sequence likelihood, only a Monte Carlo bound, which makes evaluation noisier.
+        \item \textbf{Alignment stops at fine-tuning.} LLaDA has had no RL-based alignment, and it trails LLaMA 3 8B Instruct, which has.
+        \item \textbf{The comparison is not fully controlled.} Compute limits kept the head-to-head against autoregressive baselines below $10^{23}$ FLOPs, so the largest models are compared across different training budgets.
+    \end{itemize}
+\end{frame}
+% ---- sections/recent-advance/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Comparative Overview}
+    \begin{table}[]
+        \centering
+        \small
+        \begin{tabular}{|l|p{4.5cm}|p{5.5cm}|}
+            \hline
+            \textbf{Advancement} & \textbf{What it removes} & \textbf{What it costs} \\
+            \hline
+            FlashAttention & The $N \times N$ attention matrix in slow GPU memory & Extra FLOPs recomputing attention in the backward pass, and kernels rewritten per GPU generation \\
+            \hline
+            LLaMA 3 & Closed weights at the frontier & The 405B model does not fit on one 8-GPU machine in BF16 \\
+            \hline
+            BLT & The fixed subword vocabulary & A separately trained entropy model, and patch size as a new knob \\
+            \hline
+            LLaDA & Left-to-right decoding & No prefix to cache, and the answer length is fixed before sampling \\
+            \hline
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \textbf{Open problems the four papers leave behind:}
+    \begin{itemize}
+        \item Attention kernels co-designed with the hardware, rather than rewritten by hand for every GPU generation.
+        \item Scaling laws derived for byte-level models, instead of borrowing the compute-optimal schedule of subword transformers.
+        \item Patch boundaries learned end to end, rather than handed down by a separate entropy model.
+        \item Byte-ifying existing tokenizer-based checkpoints, so a byte-level model need not be trained from scratch.
+        \item Serving machinery for bidirectional models: caching without a prefix, and generation lengths the model chooses itself.
+        \item RL-based alignment for diffusion language models, which so far stop at supervised fine-tuning.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Key Takeaways}
+    \begin{itemize}
+        \item \textbf{FlashAttention}: Exact attention got fast by cutting memory traffic, not arithmetic --- tiling and online softmax in the forward pass, recomputation in the backward.
+        \item \textbf{LLaMA 3}: Open weights at frontier quality widen access to research and deployment.
+        \item \textbf{BLT}: Learned byte patches remove the tokenizer, trading fixed vocabulary for dynamic, entropy-driven compute allocation.
+        \item \textbf{LLDMs}: Diffusion-based generation is an alternative to left-to-right decoding, enabling parallel refinement of whole sequences.
+        \item Each advancement removes a different fixed assumption of the standard transformer recipe --- one of them inside the kernel, three at the modeling level.
+    \end{itemize}
+\end{frame}
+% ---- sections/recent-advance/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \textbf{Papers covered:}
+    \begin{itemize}
+        \item \textbf{FlashAttention}: Dao et al., NeurIPS 2022, \emph{FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness} (\href{https://arxiv.org/abs/2205.14135}{arXiv:2205.14135})
+        \item \textbf{Online softmax}: Milakov \& Gimelshein, 2018, \emph{Online normalizer calculation for softmax} (\href{https://arxiv.org/abs/1805.02867}{arXiv:1805.02867})
+        \item \textbf{Data movement}: Ivanov et al., MLSys 2021, \emph{Data Movement Is All You Need: A Case Study on Optimizing Transformers} (\href{https://arxiv.org/abs/2007.00072}{arXiv:2007.00072})
+        \item \textbf{LLaMA 3}: Llama Team, AI @ Meta, 2024, \emph{The Llama 3 Herd of Models} (\href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783})
+        \item \textbf{BLT}: Pagnoni et al., 2024, \emph{Byte Latent Transformer: Patches Scale Better Than Tokens} (\href{https://arxiv.org/abs/2412.09871}{arXiv:2412.09871})
+        \item \textbf{LLaDA}: Nie et al., NeurIPS 2025, \emph{Large Language Diffusion Models} (\href{https://arxiv.org/abs/2502.09992}{arXiv:2502.09992})
+    \end{itemize}
+\framebreak
+    \textbf{Patching schemes and architectures:}
+    \begin{itemize}
+        \item \textbf{MEGABYTE}: Yu et al., 2023, \emph{Predicting Million-byte Sequences with Multiscale Transformers} (\href{https://arxiv.org/abs/2305.07185}{arXiv:2305.07185})
+        \item \textbf{SpaceByte}: Slagle, 2024, \emph{Towards Deleting Tokenization from Large Language Modeling} (\href{https://arxiv.org/abs/2404.14408}{arXiv:2404.14408})
+        \item \textbf{Dynamic token pooling}: Nawrot et al., ACL 2023, \emph{Efficient Transformers with Dynamic Token Pooling} (\href{https://arxiv.org/abs/2211.09761}{arXiv:2211.09761})
+        \item \textbf{Perceiver}: Jaegle et al., ICML 2021, \emph{General Perception with Iterative Attention} (\href{https://arxiv.org/abs/2103.03206}{arXiv:2103.03206})
+        \item \textbf{Diffusion-LM}: Li et al., NeurIPS 2022, \emph{Diffusion-LM Improves Controllable Text Generation} (\href{https://arxiv.org/abs/2205.14217}{arXiv:2205.14217})
+    \end{itemize}
+
+\framebreak
+
+    \textbf{Prerequisite knowledge:}
+    \begin{itemize}
+        \item \textbf{FlashAttention-2}: Dao, 2023, \emph{Faster Attention with Better Parallelism and Work Partitioning} (\href{https://arxiv.org/abs/2307.08691}{arXiv:2307.08691})
+    \end{itemize}
+\framebreak
+    \textbf{Benchmarks:}
+    \begin{itemize}
+        \item \textbf{CUTE}: Edman, Schmid \& Fraser, EMNLP 2024, \emph{Measuring LLMs' Understanding of Their Tokens} (\href{https://arxiv.org/abs/2409.15452}{arXiv:2409.15452})
+        \item \textbf{FLORES-101}: Goyal et al., \emph{TACL} 10, 2022, pp.~522--538
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Code and resources:}
+    \begin{itemize}
+        \item FlashAttention kernels: \url{https://github.com/Dao-AILab/flash-attention}
+        \item Horace He, \emph{Making Deep Learning Go Brrrr From First Principles} (operator fusion): \url{https://horace.io/brrr_intro.html}
+        \item BLT: \url{https://github.com/facebookresearch/blt}
+        \item LLaDA: \url{https://ml-gsai.github.io/LLaDA-demo/}
+        \item Open LLM Leaderboard: \url{https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard}
+    \end{itemize}
+\end{frame}
+
+\end{document}

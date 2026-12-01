@@ -1,0 +1,1651 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/25_Vision_Language_Models.pdf
+% Flattened from LaTeX/Computer_Vision/25_Vision_Language_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% 90-120 minute graduate lecture: image-text alignment, BLIP, Flamingo, LLaVA, and multimodal LLMs.
+% Narrative thread: align images and text in one embedding space, fuse the two in one model, then
+% connect a vision encoder to a large language model, and finally measure where these models fail.
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, calc, fit, backgrounds}
+
+
+\title[Vision-Language Models]{Vision-Language Models}
+\subtitle{Image-Text Alignment, BLIP, Flamingo, LLaVA, and Multimodal LLMs}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/vision-language-models/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em\footnotesize
+    \item Motivation: what vision-language models do, their three families, and the language model side
+    \item Image-text alignment and joint embedding spaces: contrastive and sigmoid losses, the modality gap, and compositionality
+    \item BLIP and BLIP-2: one model for matching and captioning, CapFilt, and the Q-Former bridge to a frozen LLM
+    \item Flamingo: the Perceiver Resampler, gated cross-attention, and few-shot prompting with interleaved images
+    \item LLaVA: visual instruction tuning, the projector, two-stage training, and LLaVA-1.5
+    \item Extending LLMs with vision: where vision enters, connectors, and visual-token budgets
+    \item Training multimodal LLMs: training stages and preference tuning, native resolution, early fusion, grounding, and open models of 2024--2025
+    \item Evaluation and failure modes: benchmarks, object hallucination, CLIP-blind pairs, and language priors
+    \item Limitations, summary, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/vision-language-models/learning_outcomes ----
+\begin{frame}{Learning Outcomes}
+  \setlength{\parskip}{0pt}
+  By the end of this lecture you should be able to:
+  \begin{itemize}\footnotesize\itemsep0.25em
+    \item \textbf{Classify} a vision-language model as a dual encoder, a fusion model or an LLM-based model, and state what each family can and cannot do.
+    \item \textbf{Explain} how the softmax (CLIP) and sigmoid (SigLIP) image-text losses shape a joint embedding space, and \textbf{identify} its blind spots: the modality gap and bag-of-words behavior.
+    \item \textbf{Describe} how BLIP trains one network for retrieval, matching and captioning (ITC, ITM, LM, CapFilt), and how the BLIP-2 Q-Former feeds a frozen LLM.
+    \item \textbf{Explain} how Flamingo's Perceiver Resampler, gated cross-attention and per-image masking let a frozen language model read interleaved images, and why interleaved web data gives it few-shot learning.
+    \item \textbf{Describe} visual instruction tuning in LLaVA: generated instruction data, the projector, the two training stages, and the LLaVA-1.5 changes.
+    \item \textbf{Compare} the ways to extend an LLM with vision (entry point, connector, resolution, training stages up to preference tuning, early fusion, boxes as text) and \textbf{compute} the visual-token cost of a design.
+    \item \textbf{Choose} benchmarks for a multimodal LLM and \textbf{diagnose} its typical failures: object hallucination, CLIP-blind pairs, and answers driven by language priors.
+  \end{itemize}
+  \vspace{0.3em}
+  {\footnotesize \textbf{Prerequisite knowledge:} ViT, cross-attention, CLIP; SimCLR, MoCo, DINO, iBOT, DINOv2; image captioning (BLEU, CIDEr), COCO, IoU; VQ-VAE; next-token prediction, in-context learning.\par}
+\end{frame}
+% ---- sections/vision-language-models/introduction ----
+\begin{frame}{What a Vision-Language Model Does}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item A \textbf{vision-language model (VLM)} takes one or more images together with text and returns either a \textbf{match score or embedding}, as CLIP does, or \textbf{new text}, as the LLaVA-style assistant built on a large language model (LLM) does.
+  \end{itemize}
+
+  {\centering
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      box/.style={draw, rounded corners=0.1cm, align=center, minimum height=0.75cm}]
+    \node[box, fill=blue!12, minimum width=3.9cm] (img) at (0,0.55) {one or more images};
+    \node[box, fill=orange!16, minimum width=3.9cm] (txt) at (0,-0.55) {text: a caption, a question\\or an instruction};
+    \node[box, fill=gray!12, font=\sffamily\footnotesize, minimum width=2.7cm, minimum height=1.9cm] (vlm) at (4.5,0) {vision-language\\model};
+    \node[box, fill=green!14, minimum width=3.9cm] (score) at (9.0,0.55) {a match score or an embedding};
+    \node[box, fill=green!14, minimum width=3.9cm] (gen) at (9.0,-0.55) {new text};
+    \draw[->] (img.east) -- (img.east -| vlm.west);
+    \draw[->] (txt.east) -- (txt.east -| vlm.west);
+    \draw[->] (vlm.east |- score.west) -- (score.west);
+    \draw[->] (vlm.east |- gen.west) -- (gen.west);
+  \end{tikzpicture}\par}
+  \vspace{0.3em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      {\scriptsize\textbf{Output: a score or an embedding}\par}
+      \begin{itemize}\scriptsize\itemsep0.15em
+        \item \textbf{Retrieval:} find the caption for an image, or the image for a caption.
+        \item \textbf{Zero-shot classification:} rank class-name prompts by match score.
+      \end{itemize}
+    \column{0.58\textwidth}
+      {\scriptsize\textbf{Output: text}\par}
+      \begin{itemize}\scriptsize\itemsep0.15em
+        \item \textbf{Captioning:} describe the image in a sentence.
+        \item \textbf{Visual question answering (VQA):} answer questions.
+        \item \textbf{Document understanding:} read text, tables and charts.
+        \item \textbf{Grounding:} give a region's box as text, e.g.\ $(x_1,y_1),(x_2,y_2)$.
+        \item \textbf{Visual chat:} follow multi-turn instructions about images.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Box format (corners scaled to $[0,1000)$): Bai et al., ``Qwen-VL: A Versatile Vision-Language Model for Understanding, Localization, Text Reading, and Beyond,'' 2023, \href{https://arxiv.org/abs/2308.12966v3}{arXiv:2308.12966v3}, Sec.~2.2.\par}
+\end{frame}
+
+\begin{frame}{Vision-Language Tasks and Their Metrics}
+
+  {\centering\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{5.9cm}}
+    \toprule
+    \textbf{Task} & \textbf{Benchmark} & \textbf{Metric} & \textbf{How one prediction is scored} \\
+    \midrule
+    Retrieval & Flickr30K (1K test), COCO (5K test) & Recall@$K$ & 1 if a paired caption (image query) or the paired image (caption query) is in the top $K$ \\
+    \addlinespace[0.2em]
+    Zero-shot classification & ImageNet & top-1 accuracy & 1 if the best-matching class prompt names the true class \\
+    \addlinespace[0.2em]
+    Captioning & COCO (5K test) & CIDEr & consensus with the 5 human captions \\
+    \addlinespace[0.2em]
+    VQA & VQAv2 & VQA accuracy & $\min(n/3,\,1)$ for $n$ matching annotators, averaged over the 10 subsets of 9 annotators \\
+    \addlinespace[0.2em]
+    Document VQA & DocVQA (50K questions, 12,767 images) & ANLS & best $s = 1-\mathrm{NL}(a_j, o)$ over the reference answers $a_j$, with $s = 0$ when $\mathrm{NL} \geq 0.5$ \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  {\scriptsize Flickr30K has 31K images with 5 captions each. \textbf{VQA accuracy:} after averaging, an answer given by 1, 2, 3 or $\geq 4$ of the 10 annotators scores 0.3, 0.6, 0.9 or 1. \textbf{ANLS} (average normalized Levenshtein similarity) averages the best $s$ over all questions; $o$ is the model's answer and NL the edit distance (fewest character insertions, deletions and substitutions) scaled to $[0,1]$, so a few misread characters keep most of the credit.\par}
+  \vspace{0.3em}
+  {\scriptsize Karpathy and Fei-Fei, ``Deep Visual-Semantic Alignments for Generating Image Descriptions,'' CVPR 2015, \href{https://openaccess.thecvf.com/content_cvpr_2015/papers/Karpathy_Deep_Visual-Semantic_Alignments_2015_CVPR_paper.pdf}{OpenAccess}, Sec.~4. Antol et al., ``VQA: Visual Question Answering,'' ICCV 2015, \href{https://openaccess.thecvf.com/content_iccv_2015/papers/Antol_VQA_Visual_Question_ICCV_2015_paper.pdf}{OpenAccess}, Sec.~3 and footnote~2; scores from the official code, \href{https://visualqa.org/evaluation.html}{visualqa.org/evaluation.html}. Biten et al., ``Scene Text Visual Question Answering,'' ICCV 2019, \href{https://arxiv.org/abs/1905.13648v2}{arXiv:1905.13648v2}, Sec.~3.4. Mathew et al., ``DocVQA: A Dataset for VQA on Document Images,'' WACV 2021, \href{https://arxiv.org/abs/2007.00398v3}{arXiv:2007.00398v3}, Secs.~1 and~5.1.\par}
+\end{frame}
+
+\begin{frame}{Three Ways to Combine Vision and Language}
+
+  {\centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      box/.style={draw, rounded corners=0.1cm, align=center, minimum height=0.45cm, inner sep=2pt},
+      vis/.style={box, fill=blue!12},
+      lang/.style={box, fill=orange!16},
+      res/.style={box, fill=white},
+      lbl/.style={inner sep=1pt},
+      note/.style={anchor=north, text width=4.3cm, align=flush left, inner sep=0pt}]
+    \draw[rounded corners=0.15cm, draw=teal!70!black, fill=teal!6] (0,0) rectangle (4.5,3.45);
+    \node[font=\sffamily\scriptsize\bfseries, text=teal!60!black] at (2.25,3.2) {(a) Dual encoder};
+    \node at (2.25,2.85) {CLIP, ALIGN, SigLIP};
+    \node[lbl] (ai) at (1.1,0.2) {image};
+    \node[lbl] (at) at (3.4,0.2) {text};
+    \node[vis, minimum width=1.5cm, minimum height=0.9cm] (aie) at (1.1,1.0) {image\\encoder};
+    \node[lang, minimum width=1.5cm, minimum height=0.9cm] (ate) at (3.4,1.0) {text\\encoder};
+    \node[res] (ao) at (2.25,2.3) {match score $\mathbf{v}^{\top}\mathbf{t}$};
+    \draw[->] (ai) -- (aie);
+    \draw[->] (at) -- (ate);
+    \draw[->] (aie.north) -- node[left] {$\mathbf{v}$} ($(ao.south)+(-0.55,0)$);
+    \draw[->] (ate.north) -- node[right] {$\mathbf{t}$} ($(ao.south)+(0.55,0)$);
+    \node[note] at (2.25,-0.15) {Image embeddings are computed once and indexed, so a text query costs one encoder pass plus dot products. Image and text meet only in that product; no text output.};
+    \begin{scope}[xshift=4.75cm]
+      \draw[rounded corners=0.15cm, draw=violet!70!black, fill=violet!5] (0,0) rectangle (4.5,3.45);
+      \node[font=\sffamily\scriptsize\bfseries, text=violet!70!black] at (2.25,3.2) {(b) Fusion model};
+      \node at (2.25,2.85) {ALBEF, BLIP, CoCa};
+      \node[lbl] (bi) at (0.9,0.2) {image};
+      \node[lbl] (bt) at (3.3,0.2) {text};
+      \node[vis, minimum width=1.3cm, minimum height=0.9cm] (bie) at (0.9,1.0) {image\\encoder};
+      \node[lang, text width=2.1cm, minimum height=1.15cm] (bf) at (3.3,1.12) {text layers with\\cross-attention};
+      \node[res] (bo) at (3.3,2.3) {score or caption};
+      \draw[->] (bi) -- (bie);
+      \draw[->] (bt) -- (bf);
+      \draw[->] (bie.east) -- (bie.east -| bf.west);
+      \draw[->] (bf) -- (bo);
+      \node[note] at (2.25,-0.15) {Text layers cross-attend to image features; BLIP and CoCa also write captions. One joint pass per pair, so ALBEF re-ranks only the top $k$ found by dot products.};
+    \end{scope}
+    \begin{scope}[xshift=9.5cm]
+      \draw[rounded corners=0.15cm, draw=green!50!black, fill=green!5] (0,0) rectangle (4.5,3.45);
+      \node[font=\sffamily\scriptsize\bfseries, text=green!40!black] at (2.25,3.2) {(c) LLM-based};
+      \node at (2.25,2.85) {Flamingo, BLIP-2, LLaVA, Qwen-VL};
+      \node[lbl] (ci) at (0.85,0.2) {image};
+      \node[lbl] (ct) at (3.3,0.2) {text};
+      \node[vis, minimum width=1.3cm, minimum height=0.7cm] (cv) at (0.85,0.85) {vision\\encoder};
+      \node[vis, minimum width=1.3cm] (cc) at (0.85,1.65) {connector};
+      \node[box, fill=gray!15, minimum width=1.6cm, minimum height=1.35cm] (cl) at (3.3,1.2) {LLM};
+      \node[res] (co) at (3.3,2.3) {generated text};
+      \draw[->] (ci) -- (cv);
+      \draw[->] (cv) -- (cc);
+      \draw[->] (cc.east) -- node[below, align=center] {visual\\tokens} (cc.east -| cl.west);
+      \draw[->] (ct) -- (cl);
+      \draw[->] (cl) -- (co);
+      \node[note] at (2.25,-0.15) {Open-ended text with the LLM's knowledge and instruction following. Images enter as extra input tokens or via added cross-attention layers (Flamingo); each adds LLM compute.};
+    \end{scope}
+  \end{tikzpicture}}\par}
+  \vspace{0.3em}
+  {\scriptsize Left to right, image and text interact more deeply and each image-text pair costs more to process.\par}
+  \vspace{0.2em}
+  {\scriptsize Top-$k$ re-ranking: Li et al., ``Align before Fuse: Vision and Language Representation Learning with Momentum Distillation,'' NeurIPS 2021, \href{https://arxiv.org/abs/2107.07651v2}{arXiv:2107.07651v2}, Sec.~5.\par}
+\end{frame}
+
+\begin{frame}{The Language Side: Decoder-Only LLMs}
+
+  {\centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      box/.style={draw, rounded corners=0.1cm, align=center, minimum height=0.8cm, inner sep=2pt}]
+    \node (t0) at (0.75,0) {``a dog on the''};
+    \node[box, fill=gray!10, minimum width=1.6cm] (ids) at (3.75,0) {token ids\\$x_1,\ldots,x_t$};
+    \node[box, fill=orange!16, minimum width=3.3cm] (dec) at (8.35,0) {decoder-only Transformer\\with causal self-attention};
+    \node[box, fill=green!14, minimum width=2.7cm] (out) at (12.6,0) {$p_\theta(x_{t+1}\mid x_{\leq t})$\\over the vocabulary};
+    \draw[->] (t0) -- node[above] {tokenizer} (ids);
+    \draw[->] (ids) -- node[above] {embedding} node[below, text=blue!60!black] {+ visual tokens} (dec);
+    \draw[->] (dec) -- node[above] {softmax} (out);
+  \end{tikzpicture}}\par}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Tokenizer:} cuts text into subword tokens from a fixed vocabulary (Qwen2: 151,643 regular tokens); an embedding table maps each token id to a vector. LLaVA-style models add visual tokens here.
+    \item \textbf{Pretraining:} next-token prediction on large text corpora, the autoregressive likelihood; the causal mask lets position $t$ see only $x_{\leq t}$:
+    \[ \mathcal{L}(\theta) = -\textstyle\sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t}) \]
+    $x_t$: the $t$-th token; $x_{<t}$: the tokens before it; $T$: sequence length; $\theta$: the model's weights.
+    \item \textbf{Instruction tuning:} ``finetuning language models on a collection of datasets described via instructions'' (FLAN), which ``substantially improves zero-shot performance on unseen tasks''. Chat models such as Vicuna compute the loss on the response tokens only; the instruction serves as context.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Wei et al., ``Finetuned Language Models Are Zero-Shot Learners,'' ICLR 2022, \href{https://arxiv.org/abs/2109.01652v5}{arXiv:2109.01652v5}, Abstract. The Vicuna Team, ``Vicuna: An Open-Source Chatbot Impressing GPT-4 with 90\%* ChatGPT Quality,'' LMSYS blog, 30 Mar.\ 2023, \href{https://www.lmsys.org/blog/2023-03-30-vicuna/}{lmsys.org/blog/2023-03-30-vicuna}. Yang et al., ``Qwen2 Technical Report,'' 2024, \href{https://arxiv.org/abs/2407.10671v4}{arXiv:2407.10671v4}, Sec.~2.1.\par}
+\end{frame}
+
+\begin{frame}{The LLMs Inside This Lecture's VLMs}
+
+  {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.6cm}}
+    \toprule
+    \textbf{LLM} & \textbf{From} & \textbf{What it is} & \textbf{Used by} & \textbf{Source} \\
+    \midrule
+    Chinchilla 1.4B, 7B, 70B & DeepMind, 2022 & decoder-only; the 70B model was trained on 1.4T tokens & Flamingo (frozen) & Hoffmann et al., \href{https://arxiv.org/abs/2203.15556v1}{arXiv:2203.15556v1} \\
+    \addlinespace[0.15em]
+    OPT 2.7B, 6.7B & Meta AI, 2022 & decoder-only; open suite from 125M to 175B & BLIP-2 (frozen) & Zhang et al., \href{https://arxiv.org/abs/2205.01068v4}{arXiv:2205.01068v4} \\
+    \addlinespace[0.15em]
+    FlanT5 XL, XXL (3B, 11B) & Google, 2022 & encoder-decoder T5, instruction-tuned on 1,836 tasks & BLIP-2 (frozen) & Chung et al., \href{https://arxiv.org/abs/2210.11416v5}{arXiv:2210.11416v5} \\
+    \addlinespace[0.15em]
+    Vicuna 7B, 13B & LMSYS, Mar.\ 2023 & LLaMA (Meta AI) fine-tuned on about 70K ChatGPT conversations shared by users & LLaVA & LMSYS blog; Touvron et al., \href{https://arxiv.org/abs/2302.13971v1}{arXiv:2302.13971v1} \\
+    \addlinespace[0.15em]
+    Qwen2 & Alibaba, 2024 & decoder-only; open weights, 0.5B to 72B & Qwen2-VL & Yang et al., \href{https://arxiv.org/abs/2407.10671v4}{arXiv:2407.10671v4} \\
+    \addlinespace[0.15em]
+    Qwen2.5 & Alibaba, 2024 & decoder-only; 0.5B to 72B, 18T pretraining tokens & Qwen2.5-VL & Qwen Team, \href{https://arxiv.org/abs/2412.15115v2}{arXiv:2412.15115v2} \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.4em}
+  {\footnotesize \textbf{Frozen:} the LLM's weights are not updated when the VLM is trained; given no image, Flamingo falls back to plain language-model behavior.\par}
+  \vspace{0.3em}
+  {\scriptsize Which LLM each VLM uses: Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Sec.~2.2 and App.~D.2.2; Li et al., \href{https://arxiv.org/abs/2301.12597v3}{arXiv:2301.12597v3}, Sec.~3.4; Liu et al., \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Sec.~4.1; Wang et al., \href{https://arxiv.org/abs/2409.12191v2}{arXiv:2409.12191v2}, Sec.~2.1; Bai et al., \href{https://arxiv.org/abs/2502.13923v1}{arXiv:2502.13923v1}, Sec.~2.1.\par}
+\end{frame}
+
+\begin{frame}{A Short History, 2021--2025}
+
+  {\centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      evt/.style={draw, rounded corners=0.08cm, align=center, inner sep=1.5pt},
+      dual/.style={evt, draw=teal!70!black, fill=teal!10},
+      fuse/.style={evt, draw=violet!70!black, fill=violet!8},
+      llm/.style={evt, draw=green!50!black, fill=green!10}]
+    % x = 0.3 + 0.265 (m + 0.5), m = months since January 2021: each dot sits mid-month of the
+    % arXiv v1 date. Labels alternate above/below at two heights (|y| = 0.5 or 1.25) so none overlap.
+    \fill[gray!12] (0.3,-0.18) rectangle (3.48,0.18);
+    \fill[gray!24] (3.48,-0.18) rectangle (6.66,0.18);
+    \fill[gray!12] (6.66,-0.18) rectangle (9.84,0.18);
+    \fill[gray!24] (9.84,-0.18) rectangle (13.02,0.18);
+    \fill[gray!12] (13.02,-0.18) rectangle (13.815,0.18);
+    \node at (1.89,0) {2021};
+    \node at (5.07,0) {2022};
+    \node at (8.25,0) {2023};
+    \node at (11.43,0) {2024};
+    \node at (13.4175,0) {2025};
+    \draw[teal!70!black] (0.6975,0.18) -- (0.6975,0.5);
+    \fill[teal!70!black] (0.6975,0.18) circle (0.055);
+    \node[dual, anchor=south] at (0.6975,0.5) {\textbf{ALIGN}\\Feb 2021};
+    \draw[violet!70!black] (2.0225,0.18) -- (2.0225,1.25);
+    \fill[violet!70!black] (2.0225,0.18) circle (0.055);
+    \node[fuse, anchor=south] at (2.0225,1.25) {\textbf{ALBEF}\\Jul 2021};
+    \draw[green!50!black] (4.4075,0.18) -- (4.4075,0.5);
+    \fill[green!50!black] (4.4075,0.18) circle (0.055);
+    \node[llm, anchor=south] at (4.4075,0.5) {\textbf{Flamingo}\\Apr 2022};
+    \draw[green!50!black] (6.7925,0.18) -- (6.7925,0.5);
+    \fill[green!50!black] (6.7925,0.18) circle (0.055);
+    \node[llm, anchor=south] at (6.7925,0.5) {\textbf{BLIP-2}\\Jan 2023};
+    \draw[green!50!black] (7.5875,0.18) -- (7.5875,1.25);
+    \fill[green!50!black] (7.5875,0.18) circle (0.055);
+    \node[llm, anchor=south] at (7.5875,1.25) {\textbf{LLaVA}\\Apr 2023};
+    \draw[green!50!black] (12.0925,0.18) -- (12.0925,0.5);
+    \fill[green!50!black] (12.0925,0.18) circle (0.055);
+    \node[llm, anchor=south] at (12.0925,0.5) {\textbf{Qwen2-VL}\\Sep 2024};
+    \draw[green!50!black] (13.4175,0.18) -- (13.4175,1.25);
+    \fill[green!50!black] (13.4175,0.18) circle (0.055);
+    \node[llm, anchor=south] at (13.4175,1.25) {\textbf{Qwen2.5-VL}\\Feb 2025};
+    \draw[teal!70!black] (0.6975,-0.18) -- (0.6975,-0.5);
+    \fill[teal!70!black] (0.6975,-0.18) circle (0.055);
+    \node[dual, anchor=north] at (0.6975,-0.5) {\textbf{CLIP}\\Feb 2021};
+    \draw[violet!70!black] (3.6125,-0.18) -- (3.6125,-0.5);
+    \fill[violet!70!black] (3.6125,-0.18) circle (0.055);
+    \node[fuse, anchor=north] at (3.6125,-0.5) {\textbf{BLIP}\\Jan 2022};
+    \draw[violet!70!black] (4.6725,-0.18) -- (4.6725,-1.25);
+    \fill[violet!70!black] (4.6725,-0.18) circle (0.055);
+    \node[fuse, anchor=north] at (4.6725,-1.25) {\textbf{CoCa}\\May 2022};
+    \draw[teal!70!black] (7.3225,-0.18) -- (7.3225,-0.5);
+    \fill[teal!70!black] (7.3225,-0.18) circle (0.055);
+    \node[dual, anchor=north] at (7.3225,-0.5) {\textbf{SigLIP}\\Mar 2023};
+    \draw[green!50!black] (9.1775,-0.18) -- (9.1775,-0.5);
+    \fill[green!50!black] (9.1775,-0.18) circle (0.055);
+    \node[llm, anchor=north] at (9.1775,-0.5) {\textbf{LLaVA-1.5}\\Oct 2023};
+    \draw[teal!70!black] (13.4175,-0.18) -- (13.4175,-0.5);
+    \fill[teal!70!black] (13.4175,-0.18) circle (0.055);
+    \node[dual, anchor=north] at (13.4175,-0.5) {\textbf{SigLIP 2}\\Feb 2025};
+    \draw[gray!70] (0.35,-2.07) -- (0.35,-2.15) -- (3.43,-2.15) -- (3.43,-2.07);
+    \draw[gray!70] (3.53,-2.07) -- (3.53,-2.15) -- (6.61,-2.15) -- (6.61,-2.07);
+    \draw[gray!70] (6.71,-2.07) -- (6.71,-2.15) -- (9.79,-2.15) -- (9.79,-2.07);
+    \draw[gray!70] (9.89,-2.07) -- (9.89,-2.15) -- (13.815,-2.15) -- (13.815,-2.07);
+    \node[anchor=north, text=gray!40!black] at (1.89,-2.2) {align};
+    \node[anchor=north, text=gray!40!black] at (5.07,-2.2) {fuse};
+    \node[anchor=north, text=gray!40!black] at (8.25,-2.2) {connect to LLMs};
+    \node[anchor=north, text=gray!40!black] at (11.85,-2.2) {native resolution and scale};
+  \end{tikzpicture}}\par}
+  \vspace{0.3em}
+  {\scriptsize Box color gives the family: \textcolor{teal!70!black}{\textbf{dual encoder}}, \textcolor{violet!70!black}{\textbf{fusion model}}, \textcolor{green!45!black}{\textbf{LLM-based}}. The brackets mark rough eras; the colors show that the families overlap in time. Each box sits at the month of the paper's first arXiv version (v1); full references are at the end.\par}
+\end{frame}
+% ---- sections/vision-language-models/alignment ----
+\begin{frame}{ALIGN: Noisy Alt-Text at Scale}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{ALIGN} (Jia et al., ICML 2021): CLIP's recipe on \textbf{1.8B} image and alt-text pairs (the text a web page stores with an image).
+        \item \textbf{Minimal filtering}: drop small images, alt-texts shared by over 10 images (``1920x1080''), and texts with rare tokens or under 3 or over 20 words.
+        \item CLIP's pairs came from an allowlist of frequent visual concepts from English Wikipedia; ALIGN keeps the raw distribution.
+        \item \textbf{Encoders}: EfficientNet-L2 and BERT-Large, from scratch; 16{,}384 pairs per batch.
+        \item \textbf{Zero-shot}: ImageNet 76.4\% (CLIP 76.2\%); Flickr30K text-to-image R@1 (match ranked first) 75.7 against CLIP's 68.7.
+        \item In the authors' words, ``the scale of our corpus can make up for its noise''.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/vision-language-models/align_fig2_noisy_alt_text_pairs.png}\\[0.2em]
+      {\scriptsize ``Example image-text pairs randomly sampled from the training dataset of ALIGN. One clearly noisy text annotation is marked in italics.'' Jia et al., ``Scaling Up Visual and Vision-Language Representation Learning With Noisy Text Supervision,'' ICML 2021, \href{https://arxiv.org/abs/2102.05918v2}{arXiv:2102.05918v2}, Figure~2; Abstract, Secs.~2--5, Tables~1 and~4.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SigLIP: A Sigmoid Loss for Each Pair}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{SigLIP} (Zhai et al., ICCV 2023) makes every cell of the $N\times N$ matrix a yes-or-no question:
+        % written as in Algorithm 1 (logits t*s+b); the Sec. 3.2 display flips the sign of b inside the exponent
+        \[ \mathcal{L} = -\frac{1}{N}\sum_{i=1}^{N}\sum_{j=1}^{N}\log\sigma\big(z_{ij}\,(t\,s_{ij}+b)\big) \]
+        $s_{ij}$: cosine similarity of image embedding $I_i$ and text embedding $T_j$ in a batch of $N$ pairs; $z_{ij}=1$ if $i=j$, else $-1$; $\sigma(x)=1/(1+e^{-x})$; $t=e^{t'}$: learned scale (the role of $1/\tau$); $b$: learned bias.
+        \item \textbf{No normalization over the batch}: each term uses one similarity, so there are no row or column sums, and no extra pass to find the largest logit, which a stable softmax subtracts first.
+        \item \textbf{Initialization} $t'=\log 10$, $b=-10$: nearly all $N^2$ pairs are negatives, so predictions start near that prior (no match) and the first updates do not overcorrect.
+        \item \textbf{Ablation} (base-size model, batch 8K): ImageNet zero-shot 63.0\% with $b=-10$, 62.0\% without $b$, 61.7\% with $b=0$, 53.7\% with $b=0$ and $t'=\log 1$.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \vspace{0.2em}
+      \resizebox{\linewidth}{!}{%
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex]
+        % 5x5 layout; every cell carries its own label z_ij
+        \fill[red!8] (0,-2.5) rectangle (2.5,0);
+        \foreach \idx in {1,...,5}
+          \fill[green!35] ({(\idx-1)*0.5},{-(\idx-1)*0.5}) rectangle ({\idx*0.5},{-\idx*0.5});
+        \draw[step=0.5, gray!60] (0,-2.5) grid (2.5,0);
+        \foreach \ii in {1,...,5} {
+          \foreach \jj in {1,...,5} {
+            \ifnum\ii=\jj\relax
+              \node at ({\jj*0.5-0.25},{0.25-\ii*0.5}) {$+1$};
+            \else
+              \node[text=gray!60!black] at ({\jj*0.5-0.25},{0.25-\ii*0.5}) {$-1$};
+            \fi
+          }
+        }
+        \foreach \idx in {1,...,5} {
+          \node at ({\idx*0.5-0.25},0.22) {$T_{\idx}$};
+          \node at (-0.22,{0.25-\idx*0.5}) {$I_{\idx}$};
+        }
+        \node[anchor=south] at (1.25,0.42) {captions};
+        \node[rotate=90, anchor=south] at (-0.48,-1.25) {images};
+        \draw[very thick] (2.0,-0.5) rectangle (2.5,-1.0);
+        \draw[->, thick] (2.55,-0.75) -- (2.9,-0.75);
+        \node[anchor=west, align=left] at (2.95,-0.75) {one term:\\$\log\sigma\big(-(t\,s_{25}+b)\big)$};
+        \fill[green!35] (2.65,-1.67) rectangle (2.9,-1.42);
+        \draw[gray!60] (2.65,-1.67) rectangle (2.9,-1.42);
+        \node[anchor=west] at (2.95,-1.55) {$z_{ii}=+1$: $N$ pairs};
+        \fill[red!8] (2.65,-2.17) rectangle (2.9,-1.92);
+        \draw[gray!60] (2.65,-2.17) rectangle (2.9,-1.92);
+        \node[anchor=west] at (2.95,-2.05) {$z_{ij}=-1$: $N^2-N$ pairs};
+      \end{tikzpicture}}\\[0.4em]
+      {\scriptsize Each cell is its own logistic-regression example with label $z_{ij}$; no term is normalized over its row or column.\par}
+      \vspace{0.4em}
+      {\scriptsize Zhai et al., ``Sigmoid Loss for Language Image Pre-Training,'' ICCV 2023, \href{https://arxiv.org/abs/2303.15343v4}{arXiv:2303.15343v4}, Sec.~3.2 and Algorithm~1 (form of the loss), Sec.~4.9 and Table~4.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Sigmoid Loss, Chunked Across Devices}
+
+  {\centering
+  \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/vision-language-models/siglip_fig1_chunked_loss_devices.png}\\[0.2em]
+  {\scriptsize A batch of 12 on 3 devices (columns: images, rows: texts), left to right: start; local $4\times4$ blocks with the positives; texts move one device on and the new block is added; final sum across devices. Zhai et al., \href{https://arxiv.org/abs/2303.15343v4}{arXiv:2303.15343v4}, Figure~1; Sec.~3.3.\par}}
+  \vspace{0.4em}
+  \begin{itemize}\footnotesize
+    \item Each device only ever needs its own images and one block of texts at a time, because no term looks at the rest of its row or column.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why the Sigmoid Loss Scales}
+  \begin{itemize}\itemsep0.6em
+    \item \textbf{Memory}: with $D$ devices holding $m=N/D$ pairs each, a device holds one $m\times m$ block at a time and never gathers every embedding: $m^2$ entries in place of $N^2$, enough for batches above one million.
+    \item \textbf{Batch size}: with a locked image tower (SigLiT: a frozen pretrained image encoder, only the text encoder trains), sigmoid beats softmax by a large margin below 16K pairs and both saturate near 32K.
+    \item \textbf{Trained from scratch}, SigLIP peaks at 32K pairs while softmax needs 98K and still does not catch up; a 307K batch hurts both losses.
+    \item \textbf{Cost}: SigLiT reaches 84.5\% zero-shot ImageNet on four TPUv4 chips (Google's accelerators) in two days.
+  \end{itemize}
+  \vspace{0.6em}
+  {\scriptsize Zhai et al., \href{https://arxiv.org/abs/2303.15343v4}{arXiv:2303.15343v4}, Secs.~3.3, 4.1, 4.2 and~4.4, Figure~2 and Table~1.\par}
+\end{frame}
+
+\begin{frame}{SigLIP 2: Decoder and Self-Supervised Losses}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{SigLIP 2} (Tschannen et al., 2025) keeps SigLIP's architecture (swap in its weights and multilingual tokenizer) and trains it with a new recipe on alt-texts in 109 languages.
+        \item \textbf{Decoder} (from LocCa, a location-aware captioner): cross-attends to the image tokens to caption, to locate phrases and to describe boxes; discarded after training.
+        \item \textbf{Last 20\%}: self-distillation and masked prediction with an EMA (exponential moving average) teacher, as in DINO and iBOT, for better per-patch features.
+        \item \textbf{NaFlex}: several sequence lengths at each image's native aspect ratio.
+        \item SigLIP to SigLIP 2, ViT-B/16 (Base-size ViT on $16\times16$-pixel patches; L is Large) at 256 pixels: ImageNet zero-shot 76.7 to 79.1\%.
+        \item SigLIP encoders are the vision towers of PaliGemma, LLaVA-OneVision and Gemma~3.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{images/vision-language-models/siglip2_fig1_training_recipe.png}\\[0.2em]
+      {\scriptsize MAP head: attention pooling of the image tokens. Tschannen et al., ``SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features,'' 2025, \href{https://arxiv.org/abs/2502.14786v1}{arXiv:2502.14786v1}, Figure~1; Sec.~2 and Table~1.\par}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Vision towers: Beyer et al., PaliGemma, 2024, \href{https://arxiv.org/abs/2407.07726v2}{arXiv:2407.07726v2}, Sec.~3.1; Li et al., LLaVA-OneVision, 2024, \href{https://arxiv.org/abs/2408.03326v3}{arXiv:2408.03326v3}, Sec.~3.1; Gemma Team, Gemma~3, 2025, \href{https://arxiv.org/abs/2503.19786v1}{arXiv:2503.19786v1}, Sec.~2.1.\par}
+\end{frame}
+
+\begin{frame}{The Modality Gap}
+
+  {\centering
+  \includegraphics[width=\textwidth,height=0.64\textheight,keepaspectratio]{images/vision-language-models/modalitygap_fig1_umap_pretrained_random.png}\\[0.2em]
+  {\scriptsize UMAP projections of four contrastive models (CLIP, VideoCLIP, ConVIRT, CLASP). Top row: pretrained; bottom row: randomly initialized. Red: image, video, medical-image or amino-acid embeddings; blue: text; lines join pairs. Liang et al., ``Mind the Gap: Understanding the Modality Gap in Multi-modal Contrastive Representation Learning,'' NeurIPS 2022, \href{https://arxiv.org/abs/2203.02053v2}{arXiv:2203.02053v2}, Figure~1(b,c).\par}}
+\end{frame}
+
+\begin{frame}{Where the Modality Gap Comes From}
+  \begin{itemize}\itemsep0.45em
+    \item \textbf{Two cones}: image and text embeddings sit in separate regions, in CLIP and in video, medical and protein models (top row of the previous figure).
+    \item \textbf{From initialization}: a deep encoder maps all inputs into a narrow cone (random ResNet: mean cosine 0.99), so two encoders start apart (bottom row).
+    \item \textbf{Kept by training}: at CLIP's $\tau=1/100$, closing the gap (0.82 between modality centers) raises the loss; fine-tuning at $\tau=1/10$ or $1$ shrinks it.
+    \item \textbf{It matters}: shifting along the gap changed zero-shot accuracy (EuroSAT 54.1 to 56.5\%) and cut offensive labels on FairFace faces for all race groups.
+    \item \textbf{In practice}: CLIP ViT-B/32 image-caption cosines mostly lie between about 0 and 0.4; use them to rank, and never compare them with text-text cosines.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize Liang et al., \href{https://arxiv.org/abs/2203.02053v2}{arXiv:2203.02053v2}, Secs.~2, 4 and~5, Tables~1--2. Cosine range: Hessel et al., ``CLIPScore: A Reference-free Evaluation Metric for Image Captioning,'' EMNLP 2021, \href{https://arxiv.org/abs/2104.08718v3}{arXiv:2104.08718v3}, Sec.~3, footnote~6; CLIPScore multiplies them by 2.5 for this reason.\par}
+\end{frame}
+
+\begin{frame}{Bag-of-Words Behavior and Hard Negatives}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{ARO} (Attribution, Relation, and Order; Yuksekgonul et al., ICLR 2023), over 50{,}000 cases: choose the true caption over a swapped one (``the grass is eating the horse'') or over word shuffles.
+        \item \textbf{Why}: retrieval barely needs word order; with caption words shuffled, CLIP still puts a correct caption in its top 5 for 85.4\% of Flickr30K images (95.0\% intact), so pretraining need not learn order.
+        \item \textbf{NegCLIP}: fine-tune on COCO with word-swapped captions as extra columns and nearest-neighbour images in the batch; CIFAR accuracy falls by at most 1 point, ImageNet from 75 to 72\%.
+        \item \textbf{Winoground} (Thrush et al., CVPR 2022): 400 cases of two images and two captions with the same words reordered. Group score (all four comparisons correct): humans 85.5, CLIP ViT-B/32 8.0, chance 16.67.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \resizebox{\linewidth}{!}{%
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          clipbar/.style={fill=blue!35, draw=blue!60!black},
+          negbar/.style={fill=orange!60, draw=orange!70!black}]
+        % accuracy in percent at 0.024 cm per point (100 = 2.4 cm); data from ARO Table 6
+        \draw[gray!70] (-0.15,0) -- (5.55,0);
+        \draw[gray!70] (-0.15,0) -- (-0.15,2.4);
+        \foreach \vv in {0,50,100} {
+          \draw[gray!70] (-0.22,{\vv*0.024}) -- (-0.15,{\vv*0.024});
+          \node[anchor=east] at (-0.24,{\vv*0.024}) {\vv};
+        }
+        \node[rotate=90, anchor=south] at (-0.62,1.2) {accuracy (\%)};
+        % VG-Relation: CLIP 59, NegCLIP 81, chance 50
+        \draw[clipbar] (0.10,0) rectangle (0.55,1.416);
+        \draw[negbar] (0.60,0) rectangle (1.05,1.944);
+        \draw[dashed, thick] (0.02,1.2) -- (1.13,1.2);
+        \node[above] at (0.325,1.416) {59};
+        \node[above] at (0.825,1.944) {81};
+        \node[below, align=center] at (0.575,-0.05) {VG-\\Relation};
+        % VG-Attribution: CLIP 62, NegCLIP 71, chance 50
+        \draw[clipbar] (1.50,0) rectangle (1.95,1.488);
+        \draw[negbar] (2.00,0) rectangle (2.45,1.704);
+        \draw[dashed, thick] (1.42,1.2) -- (2.53,1.2);
+        \node[above] at (1.725,1.488) {62};
+        \node[above] at (2.225,1.704) {71};
+        \node[below, align=center] at (1.975,-0.05) {VG-\\Attribution};
+        % COCO-Order: CLIP 46, NegCLIP 86, chance 20
+        \draw[clipbar] (2.90,0) rectangle (3.35,1.104);
+        \draw[negbar] (3.40,0) rectangle (3.85,2.064);
+        \draw[dashed, thick] (2.82,0.48) -- (3.93,0.48);
+        \node[above] at (3.125,1.104) {46};
+        \node[above] at (3.625,2.064) {86};
+        \node[below, align=center] at (3.375,-0.05) {COCO-\\Order};
+        % Flickr30K-Order: CLIP 59, NegCLIP 91, chance 20
+        \draw[clipbar] (4.30,0) rectangle (4.75,1.416);
+        \draw[negbar] (4.80,0) rectangle (5.25,2.184);
+        \draw[dashed, thick] (4.22,0.48) -- (5.33,0.48);
+        \node[above] at (4.525,1.416) {59};
+        \node[above] at (5.025,2.184) {91};
+        \node[below, align=center] at (4.775,-0.05) {Flickr30K-\\Order};
+        % legend
+        \draw[clipbar] (0.0,2.65) rectangle (0.25,2.85);
+        \node[anchor=west] at (0.3,2.75) {CLIP ViT-B/32};
+        \draw[negbar] (2.15,2.65) rectangle (2.4,2.85);
+        \node[anchor=west] at (2.45,2.75) {NegCLIP};
+        \draw[dashed, thick] (3.75,2.75) -- (4.2,2.75);
+        \node[anchor=west] at (4.25,2.75) {chance};
+      \end{tikzpicture}}\\[0.3em]
+      {\scriptsize ARO accuracy (\%). VG: Visual Genome images annotated with relations and attributes; Order: the true caption against four word shuffles.\par}
+      \vspace{0.3em}
+      {\scriptsize Yuksekgonul et al., ``When and why vision-language models behave like bags-of-words, and what to do about it?,'' ICLR 2023, \href{https://arxiv.org/abs/2210.01936v3}{arXiv:2210.01936v3}, Abstract, Secs.~2 and~4, Tables~3 and~6.\par}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Thrush et al., ``Winoground: Probing Vision and Language Models for Visio-Linguistic Compositionality,'' CVPR 2022, \href{https://arxiv.org/abs/2204.03162v2}{arXiv:2204.03162v2}, Sec.~3 and Table~3.\par}
+\end{frame}
+
+\begin{frame}{Captioning as an Alignment Signal: CoCa}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{CoCa} (Yu et al., 2022) trains an image encoder and a text decoder from scratch on
+        \[ \mathcal{L} = \lambda_{\text{Con}}\,\mathcal{L}_{\text{Con}} + \lambda_{\text{Cap}}\,\mathcal{L}_{\text{Cap}}, \quad \lambda_{\text{Con}}=1,\ \lambda_{\text{Cap}}=2 \]
+        $\mathcal{L}_{\text{Con}}$: CLIP's loss with $\frac{1}{N}$ in place of $\frac{1}{2N}$; $\mathcal{L}_{\text{Cap}}=-\sum_t\log p_\theta(y_t\mid y_{<t},x)$, where $p_\theta$ is the decoder's probability of caption token $y_t$ given image $x$ and the earlier tokens.
+        \item \textbf{Decoder}: the lower half has no cross-attention; its output at an appended [CLS] token (an extra token that summarizes the sequence) is the text embedding for $\mathcal{L}_{\text{Con}}$. The upper half cross-attends to the image and predicts the caption; one forward pass gives both losses.
+        \item \textbf{ImageNet}: 86.3\% zero-shot, 90.6\% with a frozen encoder, 91.0\% fine-tuned. In a base-size ablation, adding $\mathcal{L}_{\text{Cap}}$ raised zero-shot accuracy from 70.7 to 71.6\%.
+        \item The next model, BLIP, keeps the contrastive and captioning objectives and adds a matching one.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/vision-language-models/coca_fig2_architecture.png}\\[0.2em]
+      {\scriptsize Attentional pooling: learned queries attend over the image tokens (1 query for the contrastive embedding, 256 for the decoder). Yu et al., ``CoCa: Contrastive Captioners are Image-Text Foundation Models,'' 2022, \href{https://arxiv.org/abs/2205.01917v2}{arXiv:2205.01917v2}, Figure~2 (left half; pseudocode omitted); Secs.~3.2 and~4, Table~8.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Curating Image-Text Pairs: DataComp and MetaCLIP}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{LAION-5B}: 5.85B web pairs whose CLIP ViT-B/32 image-text cosine is at least 0.28 (0.26 if not English).
+        \item \textbf{DataComp} (Gadre et al., NeurIPS 2023): fixed training code and compute; entrants compete on the data, mostly by filtering a 12.8B-pair pool (38 test sets).
+        \item At the 12.8B scale the best filter adds 6.9 ImageNet points over no filtering. \textbf{DataComp-1B}: pairs in the top 30\% by CLIP ViT-L/14 score whose images also cluster near ImageNet images.
+        \item \textbf{MetaCLIP} (Xu et al., 2023): keep pairs whose text contains one of 500{,}000 WordNet and Wikipedia entries, at most 20{,}000 per entry (``photo'': 54M matches, 20K kept).
+        \item Without that cap, the whole 1.6B matched pool lowers ViT-B/32 from 65.5 to 61.9\%.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      {\scriptsize ImageNet zero-shot top-1 (\%); within a block the model and training compute match. WIT: CLIP's own 400M pairs.\par}
+      \vspace{0.3em}
+      {\scriptsize
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        \textbf{Training data} & \textbf{ImageNet} \\
+        \midrule
+        \multicolumn{2}{@{}l}{ViT-L/14, 13B samples seen, same compute} \\
+        WIT (0.4B) & 75.5 \\
+        LAION-400M (0.4B) & 72.8 \\
+        LAION-2B (2.3B) & 73.1 \\
+        DataComp-1B (1.4B) & \textbf{79.2} \\
+        \addlinespace[0.2em]
+        \multicolumn{2}{@{}l}{ViT-B/16, CLIP's training recipe} \\
+        WIT (0.4B) & 68.3 \\
+        MetaCLIP (0.4B) & 70.8 \\
+        MetaCLIP (1B) & \textbf{72.4} \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.3em}
+      {\scriptsize Gadre et al., ``DataComp: In search of the next generation of multimodal datasets,'' NeurIPS 2023 Datasets and Benchmarks, \href{https://arxiv.org/abs/2304.14108v5}{arXiv:2304.14108v5}, Table~1, Secs.~1 and~4; Xu et al., ``Demystifying CLIP Data,'' 2023, \href{https://arxiv.org/abs/2309.16671v6}{arXiv:2309.16671v6}, Sec.~3, Tables~4--6.\par}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Schuhmann et al., ``LAION-5B: An open large-scale dataset for training next generation image-text models,'' NeurIPS 2022 Datasets and Benchmarks, \href{https://arxiv.org/abs/2210.08402v1}{arXiv:2210.08402v1}, Abstract and Sec.~3.1.\par}
+\end{frame}
+% ---- sections/vision-language-models/blip ----
+\begin{frame}{BLIP: One Model for Understanding and Generation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{BLIP} (Li et al., ICML 2022) addresses two weaknesses of vision-language pretraining at the time.
+        \item \textbf{Model:} encoder-based models (CLIP, ALBEF) are hard to transfer directly to captioning; encoder-decoder models had not been adopted successfully for retrieval.
+        \item \textbf{Data:} gains came largely from scaling up web alt-texts, which ``often do not accurately describe the visual content of the images'' (Sec.~3.3).
+        \item \textbf{ALBEF} (Li et al., NeurIPS 2021), the predecessor: contrastive alignment of image and text features before cross-attention fusion, plus soft targets from a moving-average copy of the model.
+        \item \textbf{BLIP's answers:} the multimodal mixture of encoder-decoder (\textbf{MED}) and captioning and filtering (\textbf{CapFilt}).
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{1.2em}
+      \includegraphics[width=\linewidth,height=0.40\textheight,keepaspectratio]{images/vision-language-models/blip_fig1_capfilt_example.png}\\[0.3em]
+      {\scriptsize ``We use a Captioner (Cap) to generate synthetic captions for web images, and a Filter (Filt) to remove noisy captions.'' Li et al., ``BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation,'' ICML 2022, \href{https://arxiv.org/abs/2201.12086v2}{arXiv:2201.12086v2}, Figure~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Multimodal Mixture of Encoder-Decoder}
+  % images/vision+text/captioning-blip.png is Figure 2 of arXiv:2201.12086v2.
+  \centering
+  \includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{images/vision+text/captioning-blip.png}\\[0.1em]
+  {\scriptsize ITC: image-text contrastive loss; ITM: image-text matching; LM: language modeling; ``same parameters have the same color''. Li et al., \href{https://arxiv.org/abs/2201.12086v2}{arXiv:2201.12086v2}, Figure~2.\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.15em
+    \item ViT-B/16 or ViT-L/16 image encoder; the text Transformer starts from BERT-base, a Transformer text encoder pretrained by predicting masked words. A task-specific first token, [CLS], [Encode] or [Decode], marks the mode.
+    \item The grounded encoder adds a cross-attention layer between self-attention and feed-forward in every block; the decoder makes self-attention causal.
+    \item \textbf{Sharing} all text layers except self-attention: 252M parameters against 361M unshared, at equal or better scores; sharing self-attention too lowers every score (Table~3).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Three Objectives per Image-Text Pair}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Cost per pair:} one ViT forward pass and three text-Transformer passes, one per mode.
+    \item \textbf{ITC} (unimodal encoders): the contrastive loss in ALBEF's form. As in MoCo, a momentum encoder, a moving average of the model's weights, fills a queue of extra negatives; it also supplies soft targets $q$:
+    \[ \mathcal{L}_{\text{itc}} = (1-\alpha)\,H(y,p) + \alpha\,\mathrm{KL}(q\,\|\,p) \]
+    $p$: softmax of the similarities $s/\tau$ over the batch and the queue; $y$: one-hot target; $q$: the same softmax from momentum features; $H$: cross-entropy; $\alpha$: mixing weight (0.4 in ALBEF). Averaged over both directions; $q$ gives partial credit to negatives that also fit.
+    \item \textbf{ITM} (grounded encoder): a linear head on the [Encode] output classifies the pair as matched or not (cross-entropy). \textbf{Hard negatives:} each image gets one wrong in-batch caption, drawn with a probability that rises with its ITC similarity, and each caption one wrong image.
+    \item \textbf{LM} (decoder): $\mathcal{L}_{\text{lm}} = -\sum_{t=1}^{L}\log p_\theta(w_t \mid w_{<t}, I)$ over the caption tokens $w_1,\dots,w_L$ of image $I$, with label smoothing 0.1 (10\% of each target spread over the vocabulary). It replaces ALBEF's masked language modeling, so the model can write captions.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Li et al., ``Align before Fuse: Vision and Language Representation Learning with Momentum Distillation,'' NeurIPS 2021, \href{https://arxiv.org/abs/2107.07651v2}{arXiv:2107.07651v2}, Section~3; Li et al., \href{https://arxiv.org/abs/2201.12086v2}{arXiv:2201.12086v2}, Section~3.2.\par}
+\end{frame}
+
+\begin{frame}{CapFilt: Bootstrapping Cleaner Captions}
+  \centering
+  \includegraphics[width=\linewidth,height=0.35\textheight,keepaspectratio]{images/vision-language-models/blip_fig3_capfilt_framework.png}\\[0.1em]
+  {\scriptsize $I$: images, $T$: texts; subscripts $w$: web, $s$: synthetic, $h$: human-annotated; red: unfiltered, green: filtered or human. Li et al., \href{https://arxiv.org/abs/2201.12086v2}{arXiv:2201.12086v2}, Figure~3.\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.15em
+    \item Two copies of the pretrained MED are each fine-tuned, lightly, on COCO captions.
+    \item \textbf{Captioner} (grounded decoder, LM): one synthetic caption $T_s$ per web image $I_w$, by \textbf{nucleus sampling}: each token comes from the top tokens whose probabilities sum to $p = 0.9$.
+    \item \textbf{Filter} (grounded encoder, ITC and ITM): removes a web text $T_w$ or a synthetic text $T_s$ when its ITM head predicts ``unmatched''.
+    \item The kept pairs plus the human pairs pretrain a \textbf{new} model. Data: 14M images (human-annotated COCO and Visual Genome; web caption sets CC3M and CC12M (Conceptual Captions) and SBU Captions) or 129M with 115M LAION images.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What CapFilt Buys}
+  \centering
+  {\scriptsize
+  \begin{tabular}{l c c c c c c c}
+    \toprule
+    \textbf{Pretraining data} & \textbf{C} & \textbf{F} & \textbf{TR@1} & \textbf{IR@1} & \textbf{B@4} & \textbf{CIDEr} & \textbf{NoCaps CIDEr} \\
+    \midrule
+    14M images & \xmark & \xmark & 78.4 & 60.7 & 38.0 & 127.8 & 102.2 \\
+     & \xmark & \cmark$_B$ & 79.1 & 61.5 & 38.1 & 128.2 & 102.7 \\
+     & \cmark$_B$ & \xmark & 79.7 & 62.0 & 38.4 & 128.9 & 103.4 \\
+     & \cmark$_B$ beam & \cmark$_B$ & 79.6 & 61.9 & 38.4 & 128.9 & 103.5 \\
+     & \cmark$_B$ & \cmark$_B$ & 80.6 & 63.1 & 38.6 & 129.7 & 105.1 \\
+    \midrule
+    129M images & \xmark & \xmark & 79.6 & 62.0 & 38.8 & 130.1 & 105.4 \\
+     & \cmark$_B$ & \cmark$_B$ & 81.9 & 64.3 & 39.4 & 131.4 & 106.3 \\
+     & \cmark$_L$ & \cmark$_L$ & 81.2 & 64.1 & 39.7 & 133.3 & 109.6 \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  \raggedright
+  {\scriptsize C / F: captioner / filter on ViT-B ($B$) or ViT-L ($L$); beam: beam search, which aims for the most probable caption, instead of nucleus sampling. Pretrained model: ViT-B/16 in every row. TR@1 / IR@1: Recall@1 (share of queries whose top result is correct) for image-to-text / text-to-image retrieval on COCO after fine-tuning; B@4: BLEU-4; NoCaps: zero-shot captioning by the COCO-fine-tuned model. Li et al., \href{https://arxiv.org/abs/2201.12086v2}{arXiv:2201.12086v2}, Tables~1, 2 and~4.\par}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize\itemsep0.15em
+    \item Each module helps alone; together they add 2.2 TR@1 and 2.9 NoCaps CIDEr at 14M. The gain holds at 129M, and ViT-L modules lift NoCaps CIDEr to 109.6.
+    \item \textbf{Diversity:} nucleus sampling beats beam search though the filter rejects more of its captions (25\% against 19\%); beam search ``tends to generate safe captions that are common in the dataset'' (Sec.~4.3).
+    \item Fine-tune the two modules separately: with shared weights the filter rejects only 8\% of the synthetic captions and every score drops (Table~4).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{BLIP-2: Bridging a Frozen Encoder and a Frozen LLM}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{BLIP-2} (Li et al., ICML 2023) freezes a pretrained image encoder and a pretrained LLM and trains only a bridge between them, which cuts compute and keeps what both models already know.
+        \item \textbf{Q-Former} (Querying Transformer), initialized from BERT-base: 32 learnable queries of width 768 read the frozen image features by cross-attention. Output $32\times768$, against $257\times1024$ ViT-L/14 features.
+        \item \textbf{Frozen encoder:} CLIP ViT-L/14 or EVA-CLIP ViT-g/14 (about 1B parameters). \textbf{Frozen LLM:} OPT (decoder-only, no instruction tuning) or FlanT5 (instruction-tuned encoder-decoder).
+        \item \textbf{Two stages:} representation learning with the frozen encoder alone, then generative learning through the frozen LLM.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/vision-language-models/blip2_fig1_overview.png}\\[0.2em]
+      {\scriptsize Snowflake: frozen. Li et al., ``BLIP-2: Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models,'' ICML 2023, \href{https://arxiv.org/abs/2301.12597v3}{arXiv:2301.12597v3}, Figure~1.\par}
+      \vspace{0.4em}
+      \raggedright
+      {\scriptsize Largest model (ViT-g with FlanT5-XXL): under 6 days for stage 1 and under 3 days for stage 2 on one machine with 16 A100 (40\,GB) GPUs.\par}
+  \end{columns}
+  \vspace{0.3em}
+  {\footnotesize \textbf{Result:} zero-shot VQAv2 accuracy (test-dev) of 65.0 against 56.3 for Flamingo-80B, which trains 10.2B of its 80B parameters; BLIP-2 trains 188M, 54$\times$ fewer (Table~1; Table~2 lists 108M for this model).\par}
+\end{frame}
+
+\begin{frame}{Q-Former: Three Objectives, Three Attention Masks}
+  \centering
+  \includegraphics[width=0.92\linewidth,height=0.40\textheight,keepaspectratio]{images/vision-language-models/blip2_fig2_qformer_masks.png}\\[0.1em]
+  {\scriptsize Left: queries and text share the self-attention layers; only the queries cross-attend to the frozen encoder, in every other block. Right: one mask per objective (gray: masked). Li et al., \href{https://arxiv.org/abs/2301.12597v3}{arXiv:2301.12597v3}, Figure~2.\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.15em
+    \item \textbf{ITC, unimodal mask:} queries and text cannot see each other; score $=\max_k s(\mathbf{h}_k,\mathbf{t})$ over query outputs $\mathbf{h}_k$ and the text [CLS] output $\mathbf{t}$; in-batch negatives replace BLIP's queue, as more samples fit per GPU.
+    \item \textbf{ITG} (image-grounded text generation)\textbf{, multimodal causal mask:} queries see only queries; text sees all queries and earlier text, so the queries must carry what the caption needs.
+    \item \textbf{ITM, bidirectional mask:} all positions see each other; a two-class linear head on each output query, logits averaged; hard negatives as in BLIP.
+    \item ITG also helps retrieval (Table~6): adding it to ITC and ITM in COCO fine-tuning lifts Recall@1 from 84.5 to 85.4 (image to text) and from 67.2 to 68.3 (text to image).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{BLIP-2 Stage 2: Soft Visual Prompts for the LLM}
+  \centering
+  \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{images/vision-language-models/blip2_fig3_frozen_llm_stage2.png}\\[0.1em]
+  {\scriptsize Top: decoder-only LLM (OPT); bottom: encoder-decoder LLM (FlanT5). Li et al., \href{https://arxiv.org/abs/2301.12597v3}{arXiv:2301.12597v3}, Figure~3.\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.15em
+    \item A linear layer maps the 32 query outputs to the LLM's embedding width; prepended to the text embeddings, they act as \textbf{soft visual prompts}. Only the Q-Former and this layer train.
+    \item \textbf{OPT:} language-modeling loss on the text. \textbf{FlanT5:} prefix language modeling; the text is split, the prefix enters the encoder with the visual prompts, the decoder generates the suffix.
+    \item Without stage 1, zero-shot VQA is much worse for both LLMs, and with OPT the accuracy drops sharply as training goes on (Figure~5). In-context examples do not help, which the authors trace to one image-text pair per training sample.
+    \item \textbf{InstructBLIP} (Dai et al., 2023) also feeds the instruction text to the Q-Former, where it meets the queries in self-attention, so the visual features depend on the task.
+  \end{itemize}
+\end{frame}
+% ---- sections/vision-language-models/flamingo ----
+\begin{frame}{Flamingo: Few-Shot Prompting with Images}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Flamingo} (Alayrac et al., DeepMind, NeurIPS 2022) reads text interleaved with images or videos and writes text; CLIP-style dual encoders only score image-text pairs.
+    \item \textbf{Goal:} in-context learning with images, as GPT-3, a 175B-parameter text-only language model, does with text. The prompt holds a few (image, text) examples and then the query image; the model completes the text, with no weight update.
+    \item \textbf{Answers:} open-ended tasks such as captioning or visual question answering (VQA) use the generated text; multiple-choice tasks rank the candidates by their log-likelihood under the model.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.36\textheight,keepaspectratio]{images/vision-language-models/flamingo_fig1_fewshot_prompts.png}\\[0.2em]
+  {\scriptsize Two few-shot prompts and the completions of Flamingo-80B. Alayrac et al., ``Flamingo: a Visual Language Model for Few-Shot Learning,'' NeurIPS 2022, \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Figure~1 (first two rows).\par}
+\end{frame}
+
+\begin{frame}{Flamingo: Architecture}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/vision-language-models/flamingo_fig3_architecture.png}\\[0.2em]
+      {\scriptsize Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Figure~3.\par}
+    \column{0.42\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Frozen vision encoder:} NFNet-F6, a ResNet with no normalization layers, which the authors pretrained with CLIP's contrastive loss.
+        \item \textbf{Frozen language model (LM):} Chinchilla, DeepMind's text-only LLM.
+        \item \textbf{Trained from scratch:} the Perceiver Resampler and the GATED XATTN-DENSE layers (gated cross-attention plus a feed-forward layer) between frozen LM blocks.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.4em}
+  {\centering\scriptsize
+  \begin{tabular}{l l l r}
+    \toprule
+    \textbf{Model} & \textbf{Frozen LM} & \textbf{Trainable GATED XATTN-DENSE} & \textbf{Total} \\
+    \midrule
+    Flamingo-3B & 1.4B, 24 blocks & 1.2B: 24 layers, one before every LM block & 3.2B \\
+    Flamingo-9B & 7.1B, 40 blocks & 1.6B: 10 layers, one before every 4th block & 9.3B \\
+    Flamingo-80B & 70B, 80 blocks & 10B: 12 layers, one before every 7th block & 80B \\
+    \bottomrule
+  \end{tabular}\\[0.3em]
+  All three also contain the frozen NFNet-F6 (435M parameters; Brock et al., ICML 2021) and a trainable Perceiver Resampler (194M); the LMs are Chinchilla models (Hoffmann et al., 2022). Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Tables~4 and~5.\par}
+\end{frame}
+
+\begin{frame}{Perceiver Resampler: A Fixed Number of Tokens}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Input:} each frame's feature grid from the frozen encoder, plus a learned time embedding per frame, flattened into one sequence $X_f$ (an image is a one-frame video).
+        \item \textbf{Latents:} 64 learned queries $X$ attend to keys and values $[X_f, X]$ (features and latents concatenated), then pass a feed-forward layer; 6 such layers.
+        \item \textbf{Output:} always 64 visual tokens, whatever the image resolution or the number of video frames, so the LM's cross-attention cost does not grow with either.
+        \item \textbf{Origin:} the Perceiver (Jaegle et al., ICML 2021) passes large inputs through a small learned latent array to avoid quadratic attention over the input. BLIP-2's Q-Former later used 32 such queries.
+        \item \textbf{Ablation} (Flamingo-3B, 4 shots; score: each result as a percentage of the state of the art, averaged over five benchmarks): Resampler 70.7; MLP 66.6 and plain Transformer 66.7, both slower.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{images/vision-language-models/flamingo_fig5_perceiver_resampler.png}\\[0.2em]
+      {\scriptsize The figure draws a three-frame video and five output tokens; the model outputs 64. Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Figure~5 (pseudo-code omitted); ablation: Table~3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Gated Cross-Attention Starts as the Frozen LM}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.62\textwidth}
+      {\footnotesize Each GATED XATTN-DENSE block updates the language features $y$ with the visual tokens $x$, then passes $y$ to the next frozen LM block:
+      \[ \begin{aligned}
+        y &\leftarrow y + \tanh(\alpha_{\mathrm{xattn}})\cdot \mathrm{Attn}(q{=}y,\ kv{=}x)\\
+        y &\leftarrow y + \tanh(\alpha_{\mathrm{dense}})\cdot \mathrm{FFW}(y)
+      \end{aligned} \]
+      $\alpha_{\mathrm{xattn}}$, $\alpha_{\mathrm{dense}}$: learnable scalars of the block, initialized to 0; Attn: attention with queries from $y$, keys and values from $x$; FFW: feed-forward layer.\par}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{At initialization} $\tanh(0)=0$, so the new branches add nothing and the model computes exactly the pretrained LM; the authors report better training stability and final performance.
+        \item \textbf{Ablations} (score 70.7): no tanh gate 66.5, with unstable training; vanilla Transformer-decoder cross-attention 66.9; layers stacked on top of the unchanged LM 63.1.
+        \item \textbf{Freezing the LM} prevents catastrophic forgetting of what pretraining taught: fine-tuning the LM scores 62.7, training it from scratch 57.8.
+      \end{itemize}
+    \column{0.36\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/vision-language-models/flamingo_fig4_gated_xattn_dense.png}\\[0.2em]
+      {\scriptsize One GATED XATTN-DENSE block (purple, trained) feeding a frozen LM block (blue). Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Figure~4 (middle panel); ablations: Table~3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Interleaved Inputs and Per-Image Masking}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{One text stream:} a web page or a few-shot prompt becomes text with an \texttt{<image>} tag at each image's position. A learned \texttt{<EOC>} (end of chunk) token closes the text before each image and at the end; \texttt{<BOS>} (beginning of sequence) starts it.
+    \item \textbf{Per-image attention masking:} let $\phi(\ell)$ be the index of the last image before text position $\ell$ (0 if none). Token $\ell$ cross-attends only to the visual tokens of image $\phi(\ell)$; all others are masked.
+  \end{itemize}
+  {\centering\scriptsize
+  \begin{tabular}{l c c c}
+    \toprule
+    \textbf{Text chunk} & $\phi(\ell)$ & \textbf{Image 1 tokens} & \textbf{Image 2 tokens} \\
+    \midrule
+    \texttt{<BOS>Cute pics of my pets!<EOC>} & 0 & masked & masked \\
+    \texttt{<image>My puppy sitting in the grass.<EOC>} & 1 & visible & masked \\
+    \texttt{<image>My cat looking very dignified.<EOC>} & 2 & masked & visible \\
+    \bottomrule
+  \end{tabular}\\[0.3em]
+  Example and mask after Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Figure~7, with one row per chunk where the paper draws one per token; $\phi$ from Appendix~A.1.3, ablation from Table~10.\par}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Earlier images still count:} the frozen LM's causal self-attention reads every earlier text token, and those tokens have already attended to their own image. Trained on sequences of at most 5 images, the model still benefits from prompts with up to 32 (image, text) shots.
+    \item \textbf{Ablation:} cross-attending to all previous images lowers the score from 70.7 to 63.5. In training, a random half of the web pages map text to the next image instead (App.~A.3.2).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Flamingo: Training Data and Objective}
+
+  {\centering\scriptsize
+  \begin{tabular}{l p{8.3cm} l c}
+    \toprule
+    \textbf{Dataset} & \textbf{Content} & \textbf{Size} & $\lambda_m$ \\
+    \midrule
+    M3W & MultiModal MassiveWeb: web pages with their images kept in place & about 43M pages & 1.0 \\
+    ALIGN & images with their alt-text & 1.8B pairs & 0.2 \\
+    LTIP & Long Text \& Image Pairs: 20.5-token captions on average (ALIGN: 12.4) & 312M pairs & 0.2 \\
+    VTP & Video \& Text Pairs: short videos (about 22\,s) with one sentence each & 27M videos & 0.03 \\
+    \bottomrule
+  \end{tabular}\par}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Objective:} a weighted sum of per-dataset negative log-likelihoods of the text given the preceding images; the gradients of all $M=4$ datasets are summed at every step.
+    \[ \sum_{m=1}^{M} \lambda_m\, \mathbb{E}_{(x,y)\sim\mathcal{D}_m}\Big[-\sum_{\ell=1}^{L}\log p\big(y_\ell \mid y_{<\ell},\, x_{\leq\ell}\big)\Big] \]
+    $\mathcal{D}_m$: dataset $m$, with weight $\lambda_m$; $y_\ell$: the $\ell$-th of $L$ text tokens; $y_{<\ell}$: the tokens before it; $x_{\leq\ell}=\{x_i : i\leq\phi(\ell)\}$: the images before it.
+    \item \textbf{Web data only}, none annotated for machine learning; pairs are written as \texttt{<image>}caption\texttt{<EOC>} to match M3W. The paper ties the few-shot ability to M3W: without it the score falls from 70.7 to 53.4 (without the image-text pairs: 60.9; round-robin updates in place of summed gradients: 62.9).
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Section~2.4, Appendices~A.3.3 and~B.1.2, Table~3.\par}
+\end{frame}
+
+\begin{frame}{Flamingo: Results and Legacy}
+  \centering
+  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio]{images/vision-language-models/flamingo_fig2_results_overview.png}\\[0.2em]
+  {\scriptsize Right: performance rises with shots and model size. Alayrac et al., \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Figure~2, Section~1.\par}
+  \raggedright
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Results:} one set of weights, 16 benchmarks. With 32 shots Flamingo-80B beats the fine-tuned state of the art on 6 (bars above the dashed line), using about 1000 times less task-specific data.
+    \item \textbf{Open versions:} OpenFlamingo (Awadalla et al., 2023), five 3B to 9B models averaging 80--89\% of the matching Flamingo on seven datasets; IDEFICS (9B, 80B), trained with OBELICS (141M open web pages, 353M images; Lauren\c{c}on et al., 2023), is often on par with Flamingo.
+    \item \textbf{Still in use:} cross-attention layers inside a frozen LLM, as in Flamingo, are one of the two ways of adding vision to an LLM.
+  \end{itemize}
+  {\scriptsize Sources: Awadalla et al., ``OpenFlamingo: An Open-Source Framework for Training Large Autoregressive Vision-Language Models,'' 2023, \href{https://arxiv.org/abs/2308.01390v2}{arXiv:2308.01390v2}; Lauren\c{c}on et al., ``OBELICS: An Open Web-Scale Filtered Dataset of Interleaved Image-Text Documents,'' 2023, \href{https://arxiv.org/abs/2306.16527v2}{arXiv:2306.16527v2}.\par}
+\end{frame}
+% ---- sections/vision-language-models/llava ----
+\begin{frame}{LLaVA: Visual Instruction Tuning}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{The gap.} Instruction tuning needs instruction-response pairs. Image-caption pairs were plentiful, image instructions with answers scarce, and crowd-sourcing them ``time-consuming and less well-defined''.
+        \item \textbf{LLaVA} (Large Language and Vision Assistant; Liu et al., NeurIPS 2023), presented as the first attempt to extend instruction tuning to images, contributes:
+        \begin{itemize}\scriptsize\itemsep0.1em
+          \item \textbf{data:} 158K image instructions with answers, written by a text-only GPT-4;
+          \item \textbf{a model:} CLIP encoder, one projection matrix, Vicuna; fine-tuned on ScienceQA (21K multiple-choice science questions) and ensembled with GPT-4, a new state of the art there: 92.53\%;
+          \item \textbf{a benchmark:} LLaVA-Bench, scored by a GPT-4 judge;
+          \item open data, code, checkpoints and demo.
+        \end{itemize}
+        \item This is the LLaVA-style recipe: frozen encoder, small projector, instruction tuning.
+      \end{itemize}
+    \column{0.48\textwidth}
+      {\scriptsize\raggedright \textbf{Prompt} (an example from the GPT-4 report; the photo shows a man ironing clothes on a board fixed to the back of a yellow taxi): ``What is unusual about this image?''\par}
+      \vspace{0.4em}
+      \centering
+      {\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{>{\raggedright\arraybackslash}p{1.7cm} >{\raggedright\arraybackslash}p{4.1cm}}
+        \toprule
+        \textbf{Model} & \textbf{Answer (verbatim)} \\
+        \midrule
+        BLIP-2 & a man is sitting on the back of a yellow cab \\
+        \addlinespace[0.2em]
+        OpenFlamingo & The man is drying his clothes on the hood of his car. \\
+        \addlinespace[0.2em]
+        LLaVA & The unusual aspect of this image is a man ironing clothes on the back of a minivan or van. This is not a typical place to perform this activity\ldots \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      {\scriptsize\raggedright BLIP-2 and OpenFlamingo describe the scene; LLaVA answers the question. Liu et al., ``Visual Instruction Tuning,'' NeurIPS 2023, \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Table~3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Writing Image Instructions with a Text-Only LLM}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{Cheap baseline:} make the caption $\mathbf{X}_c$ of an image $\mathbf{X}_v$ the answer to a request $\mathbf{X}_q$ such as ``Describe the image concisely.'' It ``lacks diversity and in-depth reasoning''.
+        \item \textbf{Symbolic image:} the teacher is language-only GPT-4, so each COCO image is written out as text: its five captions and, for descriptions and reasoning, its object boxes (class name, four coordinates).
+        \item \textbf{Prompt} (conversation type): ``You are an AI visual assistant, and you are seeing a single image.'' A few hand-written examples per type serve as in-context examples, the only human annotations in the pipeline.
+        \item In early tests GPT-4 wrote better data than ChatGPT, for example on spatial reasoning.
+      \end{itemize}
+    \column{0.51\textwidth}
+      \centering
+      {\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{>{\raggedright\arraybackslash}p{1.65cm} >{\raggedright\arraybackslash}p{3.6cm} r}
+        \toprule
+        \textbf{Response type} & \textbf{What GPT-4 is asked to write} & \textbf{Samples} \\
+        \midrule
+        Conversation & multi-turn questions and answers on object types, counts, actions, locations and relative positions; only questions with definite answers & 58K \\
+        \addlinespace[0.25em]
+        Detailed description & a full description, requested by a question drawn at random from a fixed list & 23K \\
+        \addlinespace[0.25em]
+        Complex reasoning & questions whose answers need step-by-step reasoning about the scene & 77K \\
+        \midrule
+        \textbf{Total} & LLaVA-Instruct-158K, on 80K unique COCO images & \textbf{158K} \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      {\scriptsize Liu et al., \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Sections~3 and~5.1; prompt from Table~13.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{One COCO Image, Three Kinds of Instructions}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/vision-language-models/llava_table1_coco_boxes.jpg}\\[0.2em]
+      {\scriptsize Photo and text adapted from Liu et al., \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Table~1 (full text in Table~14; cuts marked \ldots). GPT-4 never saw the photo.\par}
+      \vspace{0.5em}
+      {\scriptsize\raggedright \textbf{What GPT-4 reads}\\[0.2em]
+      \textbf{Captions} (2 of 5): A group of people standing outside of a black vehicle with various luggage. People try to fit all of their luggage in an SUV.\\[0.2em]
+      \textbf{Boxes} (2 of 12; not given for conversations): person: [0.681, 0.242, 0.774, 0.694], backpack: [0.384, 0.696, 0.485, 0.914], \ldots\par}
+    \column{0.56\textwidth}
+      {\footnotesize\raggedright \textbf{What GPT-4 writes}\\[0.4em]
+      \textbf{1. Conversation} (three turns; the first shown)\\
+      Q: What type of vehicle is featured in the image?\\
+      A: The image features a black sport utility vehicle (SUV).\\[0.5em]
+      \textbf{2. Detailed description}\\
+      The image is an underground parking area with a black sport utility vehicle (SUV) parked. There are three people in the scene, \ldots{} They are all working together to pack their luggage into the SUV for a trip. \ldots\\[0.5em]
+      \textbf{3. Complex reasoning}\\
+      Q: What challenges do these people face?\\
+      A: \ldots{} They are facing the challenge of fitting all their luggage into the black SUV. There are multiple suitcases and backpacks to be packed, which suggests that the group has a significant amount of belongings \ldots\par}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize GPT-4 writes as if it saw the photo; the authors later note these descriptions ``may contain a small amount of hallucinated content'' (Liu et al., ``Improved Baselines with Visual Instruction Tuning,'' CVPR 2024, \href{https://arxiv.org/abs/2310.03744v2}{arXiv:2310.03744v2}, Sec.~5.2).\par}
+\end{frame}
+
+\begin{frame}{LLaVA: Architecture}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.40\textheight,keepaspectratio]{images/vision-language-models/llava_fig1_architecture.png}\\[0.2em]
+      {\scriptsize Liu et al., \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Figure~1.\par}
+      \vspace{0.3em}
+      {\footnotesize
+      \[ \mathbf{H}_v = \mathbf{W}\cdot\mathbf{Z}_v, \qquad \mathbf{Z}_v = g(\mathbf{X}_v) \]
+      \raggedright $\mathbf{X}_v$: the image; $g$: the frozen CLIP image encoder; $\mathbf{Z}_v$: its grid of patch features; $\mathbf{W}$: a trainable projection matrix; $\mathbf{H}_v$: visual tokens as wide as the LLM's word embeddings; $\mathbf{H}_q$: the embedded instruction $\mathbf{X}_q$; $f_\phi$: the LLM (Vicuna) with weights $\phi$; $\mathbf{X}_a$: the answer.\par}
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.4em
+        \item \textbf{Encoder:} CLIP ViT-L/14, the Large ViT on $14\times14$-pixel patches. LLaVA reads the grid features from before its last layer; in an ablation they beat the last layer's, which the authors attribute to more local detail.
+        \item \textbf{Projection:} one linear map, shared by all grid features, from 1,024 to 5,120 dimensions for the 13B LLM: about 5.2M weights.
+        \item \textbf{Tokens:} a $224\times224$ image gives $(224/14)^2 = 16\times16 = 256$ visual tokens, placed before or after the first question.
+        \item \textbf{Why so simple:} a light connector lets data experiments iterate fast; Flamingo's gated cross-attention and BLIP-2's Q-Former were left for future work.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Widths and layer: released LLaVA-13B config, \href{https://huggingface.co/liuhaotian/LLaVA-13b-delta-v0/blob/main/config.json}{huggingface.co/liuhaotian/LLaVA-13b-delta-v0}. Layer ablation: Liu et al., \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Section~5.2 and Table~8.\par}
+\end{frame}
+
+\begin{frame}{Training: Align First, Then Instruct}
+  \footnotesize
+  Both stages maximize the likelihood of the assistant's answers:
+  \[ p(\mathbf{X}_a \mid \mathbf{X}_v, \mathbf{X}_q) = \prod_{i=1}^{L} p_{\theta}\big(x_i \mid \mathbf{X}_v, \mathbf{X}_{q,<i}, \mathbf{X}_{a,<i}\big) \]
+  $x_i$: the token being predicted; $\mathbf{X}_{q,<i}$, $\mathbf{X}_{a,<i}$: the instruction and answer tokens before it; $L$: sequence length; $\theta$: the trainable parameters. Only answer tokens and the \#\#\# stop marker carry loss.
+
+  \vspace{0.2em}
+  {\centering\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{5.8cm}}
+    \toprule
+     & \textbf{Stage 1: feature alignment} & \textbf{Stage 2: end-to-end fine-tuning} \\
+    \midrule
+    Data & 595K CC3M pairs, balanced over concepts; the caption answers a brief-description request & LLaVA-Instruct-158K, the three response types sampled uniformly \\
+    \addlinespace[0.15em]
+    Trained & $\theta = \mathbf{W}$; CLIP and LLM frozen & $\theta = \{\mathbf{W}, \phi\}$; CLIP frozen \\
+    \addlinespace[0.15em]
+    Cost & 1 epoch, within 4 hours on 8 A100 GPUs & 3 epochs, within 10 hours on 8 A100 GPUs \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{Stage 1} trains ``a compatible visual tokenizer for the frozen LLM''; in the variant fine-tuned on ScienceQA in stage 2, skipping it lowers accuracy from 90.92\% to 85.81\%.
+    \item \textbf{Stage 2} lifts the LLaVA-Bench (COCO) relative score from 21.5\% to 85.1\%: a GPT-4 judge rates LLaVA's answers against those of a text-only GPT-4 that read the true captions and boxes.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize CC3M: Conceptual Captions, about 3.3M web images with cleaned alt-text captions (Sharma et al., ACL 2018, \href{https://aclanthology.org/P18-1238/}{aclanthology.org/P18-1238}). Liu et al., \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2}, Secs.~4.2 and~5, App.~C, Tables~2, 4 and~8.\par}
+\end{frame}
+
+\begin{frame}{LLaVA-1.5: What Changed}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Connector:} a two-layer MLP replaces the linear $\mathbf{W}$, the linear-to-MLP switch that helped SimCLR.
+        \item \textbf{Encoder:} CLIP ViT-L/14 at 336 px, the highest resolution CLIP offers: $(336/14)^2 = 24\times24 = 576$ visual tokens.
+        \item \textbf{Format prompt:} LLaVA ``tends to answer yes for yes/no questions'' and falls short on one-word-answer benchmarks. LLaVA-1.5 appends ``Answer the question using a single word or phrase.'' to short-answer visual question answering (VQA) data, so the answer format follows the prompt.
+        \item \textbf{Data:} 558K BLIP-captioned pairs for alignment, then 665K instructions: LLaVA-Instruct-158K, 40K text-only ChatGPT conversations (ShareGPT), and eight VQA, region and OCR (text-reading) sets such as VQAv2 and RefCOCO (referring expressions: phrases that each pick out one object in a COCO image); about 1.2M public samples.
+        \item \textbf{Cost:} about 6 hours of alignment and 20 hours of instruction tuning on one 8-A100 node, about a day for the 13B model; state of the art on 11 of its 12 benchmarks.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/vision-language-models/llava15_fig1_mlp_connector.png}\\[0.2em]
+      {\scriptsize Liu et al., \href{https://arxiv.org/abs/2310.03744v2}{arXiv:2310.03744v2}, Figure~1 (right panel); Sections~3.1--3.3 and~4, Tables~3 and~7.\par}
+      \vspace{0.5em}
+      {\scriptsize\raggedright MME-Perception (yes/no questions), 7B models: 809.6 for LLaVA, 1323.8 once VQAv2 and the format prompt are added, 1510.7 for LLaVA-1.5 (Table~2).\par}
+      \vspace{0.4em}
+      {\scriptsize\raggedright 558K set: LLaVA repository, \href{https://github.com/haotian-liu/LLaVA/blob/main/docs/Data.md}{github.com/haotian-liu/LLaVA (docs/Data.md)}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Higher Resolution by Tiling the Image}
+  \centering
+  \includegraphics[width=\linewidth,height=0.28\textheight,keepaspectratio]{images/vision-language-models/llava15_fig2_hd_tiling.png}\\[0.2em]
+  {\scriptsize LLaVA-1.5-HD. Liu et al., \href{https://arxiv.org/abs/2310.03744v2}{arXiv:2310.03744v2}, Figure~2, Sec.~3.4, App.~A.1; the LLaVA-NeXT post uses the same diagram.\par}
+  \vspace{0.3em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{LLaVA-1.5-HD:} open CLIP encoders then stopped at 336 px, so HD tiles the padded image at its encoder's native 224 px (up to six tiles, e.g.\ $2\times3$ or $1\times6$) and encodes each tile alone. A 224 px whole-image view is added, and a row-end token closes each feature row.
+        \item \textbf{LLaVA-NeXT AnyRes} (Jan.\ 2024): 336 px tiles; the post lists $2\times2$, $1\times\{2,3,4\}$ and $\{2,3,4\}\times1$ grids, up to $1344\times336$ (released configs stop at $1008\times336$), ``4x more pixels'' than LLaVA-1.5.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Tokens:} a $2\times2$ grid of 336 px tiles plus a 336 px global view gives $4\times576 + 576 = 2{,}880$ visual tokens before row-end tokens: $5\times$ LLaVA-1.5 and over $11\times$ LLaVA.
+        \item \textbf{Context:} Vicuna v1.5 reads 4,096 tokens: one such image fills about 70\% of them before any text, and two do not fit.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Source: Liu et al., ``LLaVA-NeXT: Improved reasoning, OCR, and world knowledge,'' LLaVA blog, 30 Jan.\ 2024, \href{https://llava-vl.github.io/blog/2024-01-30-llava-next/}{llava-vl.github.io/blog/2024-01-30-llava-next}. Global view: \texttt{llava/mm\_utils.py}, \href{https://github.com/haotian-liu/LLaVA}{github.com/haotian-liu/LLaVA}; context: \href{https://huggingface.co/liuhaotian/llava-v1.6-vicuna-13b/blob/main/config.json}{llava-v1.6-vicuna-13b config}.\par}
+\end{frame}
+% ---- sections/vision-language-models/mllm_design ----
+\begin{frame}{Extending an LLM with Vision: The Blueprint}
+  \begingroup\centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      box/.style={draw, rounded corners=0.1cm, align=center, minimum height=0.7cm},
+      inp/.style={box, fill=gray!8, text width=1.9cm},
+      enc/.style={box, fill=blue!12, text width=2.3cm},
+      tkz/.style={box, fill=gray!15, text width=2.3cm},
+      con/.style={box, fill=orange!16, text width=1.7cm},
+      llm/.style={box, fill=green!14, text width=1.7cm, minimum height=1.9cm},
+      vt/.style={draw, fill=blue!30, minimum size=0.3cm, inner sep=0pt},
+      tt/.style={draw, fill=gray!30, minimum size=0.3cm, inner sep=0pt},
+      num/.style={circle, fill=KAred, text=white, font=\sffamily\tiny\bfseries, inner sep=0pt, minimum size=0.34cm},
+      arr/.style={->, thick}]
+    \node[inp] (img) at (1.0,1.1)  {image, e.g.\\$336 \times 336$ px};
+    \node[inp] (txt) at (1.0,-0.1) {text prompt\\``What does the\\sign say?''};
+    \node[enc] (enc) at (3.65,1.1) {vision encoder\\(a ViT, CLIP- or\\SigLIP-trained)};
+    \node[tkz] (tok) at (3.65,-0.1) {tokenizer +\\embedding table};
+    \node[con] (con) at (6.15,1.1) {connector\\(projector or\\resampler)};
+    \foreach \pk in {0,1,2,3} {
+      \node[vt] at (7.75+0.35*\pk,0.5) {};
+      \node[tt] at (9.15+0.35*\pk,0.5) {};
+    }
+    \node[llm] (llm) at (11.55,0.5) {decoder-only\\LLM};
+    \node[align=center] (ans) at (13.4,0.5) {answer\\tokens};
+    \draw[arr] (img) -- (enc);
+    \draw[arr] (txt) -- (tok);
+    \draw[arr] (enc) -- (con);
+    \draw[arr] (con.east) -| (8.275,0.65);
+    \draw[arr] (tok.east) -| (9.675,0.35);
+    \draw[arr] (10.35,0.5) -- (llm.west);
+    \draw[arr] (llm) -- (ans);
+    \node[num] at (enc.north east) {1};
+    \node[num] at (con.north east) {2};
+    \node[num] at (llm.north west) {3};
+    \node[num] at (7.32,0.5) {4};
+  \end{tikzpicture}}\\[0.2em]
+  {\scriptsize Blue: visual tokens; gray: text tokens; red: the four design decisions. The tokenizer splits text into subword units, which the embedding table maps to vectors.\par}
+  \endgroup
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{Training signal:} predict the next text token, given the image and the text before it:
+        \[ \mathcal{L}(\theta) = -\sum\nolimits_{i \in \mathcal{A}} \log p_{\theta}\big(x_i \mid \mathbf{H}_v,\, x_{<i}\big) \]
+        $\mathbf{H}_v$: visual tokens, as in LLaVA; $x_{<i}$: earlier text tokens; $\mathcal{A}$: positions that carry loss (the answer tokens in LLaVA's instruction tuning, all text tokens in Flamingo's pretraining); $\theta$: the unfrozen weights, connector included.
+      \end{itemize}
+    \column{0.54\textwidth}
+      \begin{enumerate}\scriptsize\itemsep0.15em
+        \item \textbf{Encoder:} which ViT, trained how, at what resolution.
+        \item \textbf{Connector:} projector or learned-query resampler.
+        \item \textbf{Entry point:} input sequence or cross-attention.
+        \item \textbf{Token budget:} visual tokens per image.
+      \end{enumerate}
+      \vspace{0.2em}
+      {\scriptsize BLIP-2 (Q-Former, input sequence), Flamingo (Perceiver Resampler, cross-attention) and LLaVA (projector, input sequence) are three settings of decisions 2 and 3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Where Vision Enters: Tokens or Cross-Attention}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      {\footnotesize\textbf{(a) Visual tokens in the input sequence}\par}
+      \vspace{0.1em}
+      \begingroup\centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          box/.style={draw, rounded corners=0.1cm, align=center},
+          vt/.style={draw, fill=blue!30, minimum size=0.3cm, inner sep=0pt},
+          tt/.style={draw, fill=gray!30, minimum size=0.3cm, inner sep=0pt},
+          arr/.style={->, thick}]
+        \path (0,2.55);
+        \node[box, fill=blue!12, text width=1.3cm, minimum height=0.7cm] (ea) at (0.75,0.25) {encoder +\\connector};
+        \foreach \pk in {0,1,2,3} {
+          \node[vt] at (2.0+0.36*\pk,0.25) {};
+          \node[tt] at (3.44+0.36*\pk,0.25) {};
+        }
+        \node[box, fill=green!14, minimum width=2.92cm, minimum height=1.1cm] (la) at (3.26,1.4) {decoder-only LLM:\\self-attention + FFN\\in every layer};
+        \draw[arr] (ea.east) -- (1.85,0.25);
+        \draw[arr] (3.26,0.4) -- (la.south);
+      \end{tikzpicture}\par
+      \endgroup
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{Used by} LLaVA, BLIP-2 (Q-Former outputs prepended as ``soft visual prompts'') and Qwen-VL (256 tokens between \texttt{<img>} and \texttt{</img>}). No new LLM layers; the LLM may stay frozen (BLIP-2) or be tuned (LLaVA).
+        \item \textbf{Cost:} every visual token takes a context position and passes through self-attention and the FFN (the per-token MLP of each block, FFW in Flamingo's figures) in every layer.
+      \end{itemize}
+    \column{0.49\textwidth}
+      {\footnotesize\textbf{(b) Cross-attention layers inside the LLM}\par}
+      \vspace{0.1em}
+      \begingroup\centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          box/.style={draw, rounded corners=0.1cm, align=center},
+          lay/.style={draw, minimum width=2.7cm, minimum height=0.3cm, inner sep=0pt},
+          vt/.style={draw, fill=blue!30, minimum size=0.3cm, inner sep=0pt},
+          tt/.style={draw, fill=gray!30, minimum size=0.3cm, inner sep=0pt},
+          arr/.style={->, thick}]
+        \foreach \pk in {0,1,2,3} {
+          \node[tt] at (1.94+0.36*\pk,0.2) {};
+          \node[vt] at (4.35+0.36*\pk,2.02) {};
+        }
+        \node[lay, fill=green!14] (l1) at (2.48,0.70) {self-attention + FFN};
+        \node[lay, fill=green!14] at (2.48,1.03) {self-attention + FFN};
+        \node[lay, fill=green!14] at (2.48,1.36) {self-attention + FFN};
+        \node[lay, fill=green!14] at (2.48,1.69) {self-attention + FFN};
+        \node[lay, fill=orange!25] (xa) at (2.48,2.02) {cross-attention (new)};
+        \draw (1.06,0.55) -- (0.98,0.55) -- (0.98,2.17) -- (1.06,2.17);
+        \node[anchor=east, align=center] at (0.94,1.36) {one block per\\4 LLM layers};
+        \node[box, fill=blue!12, text width=1.1cm, minimum height=0.6cm] (eb) at (4.89,0.95) {image\\encoder};
+        \draw[arr] (2.48,0.35) -- (l1.south);
+        \draw[arr] (4.2,2.02) -- (xa.east);
+        \draw[arr] (eb.north) -- (4.89,1.87);
+        \node at (4.89,2.42) {image features};
+      \end{tikzpicture}\par
+      \endgroup
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{Used by} Flamingo (every 7th layer in Flamingo-80B) and Meta's Llama 3 (every 4th, as drawn). Text tokens query the image features: the sequence keeps its length, and image tokens skip the LLM's FFNs.
+        \item \textbf{Cost:} new weights, about 100B in the cross-attention layers of the 405B Llama 3. The LLM can stay frozen; Llama 3 freezes it ``to maintain text-only performance''.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Llama 3 feeds speech in by route (a) and vision by route (b). Sources: Llama Team, AI @ Meta, ``The Llama 3 Herd of Models,'' 2024, \href{https://arxiv.org/abs/2407.21783v3}{arXiv:2407.21783v3}, Sec.~7, 7.2, 7.5.2, 8.2.1; BLIP-2, \href{https://arxiv.org/abs/2301.12597v3}{arXiv:2301.12597v3}, Sec.~3.3; Qwen-VL, \href{https://arxiv.org/abs/2308.12966v3}{arXiv:2308.12966v3}, Sec.~2.1--2.2; Flamingo, \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2}, Sec.~3.3.\par}
+\end{frame}
+
+\begin{frame}{Choosing the Connector}
+  \begingroup\centering
+  {\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{4.8cm}}
+    \toprule
+    \textbf{Connector} & \textbf{Tokens per image} & \textbf{Example} & \textbf{What it trades} \\
+    \midrule
+    Linear projection & 256 at 224 px & LLaVA & one per patch; keeps local detail \\
+    \addlinespace[0.2em]
+    Two-layer MLP & 576 at 336 px & LLaVA-1.5 & one per patch; more capacity \\
+    \addlinespace[0.2em]
+    Q-Former & 32 learned queries & BLIP-2 & fixed and short; own pretraining \\
+    \addlinespace[0.2em]
+    Perceiver Resampler & 64 learned latents & Flamingo & fixed at any resolution or frame count \\
+    \addlinespace[0.2em]
+    Cross-attention resampler & 256 from 1,024 patches & Qwen-VL & one layer; 2D position encodings limit layout loss \\
+    \addlinespace[0.2em]
+    Pixel unshuffle + MLP & 256 per 448-px tile & InternVL 1.5 & folds $32 \times 32$ patch features into $16 \times 16$ vectors with $4\times$ the channels (the paper calls it pixel shuffle); count grows with the tiles \\
+    \addlinespace[0.2em]
+    $2 \times 2$ merge + MLP & one per $28 \times 28$ px & Qwen2-VL & an MLP merges each $2 \times 2$ group; count follows the image area \\
+    \bottomrule
+  \end{tabular}\par}
+  \endgroup
+  \vspace{0.4em}
+  \begin{itemize}\scriptsize\itemsep0.2em
+    \item \textbf{Two properties a connector needs} (Honeybee, Cha et al., CVPR 2024): ``flexibility in managing the number of visual tokens'', which learned-query resamplers have, and ``preservation of local context from visual features'', which per-patch projectors have. $2 \times 2$ folding sits between them: a fixed $4\times$ cut that keeps each block's neighbours together.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Sources: Qwen-VL, \href{https://arxiv.org/abs/2308.12966v3}{arXiv:2308.12966v3}, Sec.~2.1, App.~E.2; InternVL 1.5, \href{https://arxiv.org/abs/2404.16821v2}{arXiv:2404.16821v2}, Sec.~3.1, and released code; Qwen2-VL, \href{https://arxiv.org/abs/2409.12191v2}{arXiv:2409.12191v2}, Sec.~2.1; Cha et al., ``Honeybee: Locality-enhanced Projector for Multimodal LLM,'' CVPR 2024, \href{https://arxiv.org/abs/2312.06742v2}{arXiv:2312.06742v2}, abstract and Fig.~2.\par}
+\end{frame}
+
+\begin{frame}{What the Ablations Say: Encoder and Connector}
+  \begingroup\centering
+  {\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l ccc ccc ccc@{}}
+    \toprule
+     & \multicolumn{3}{c}{0-shot} & \multicolumn{3}{c}{4-shot} & \multicolumn{3}{c}{8-shot} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+    Image size, tokens & Avg & Att & C-Abs & Avg & Att & C-Abs & Avg & Att & C-Abs \\
+    \midrule
+    224 px, 64 & 30.9 & 30.2 & 30.7 & 55.5 & 52.8 & 55.0 & 58.7 & 56.9 & 62.5 \\
+    336 px, 64 & 31.9 & 30.4 & 31.7 & 57.0 & 56.0 & 58.7 & 57.9 & 61.1 & 62.0 \\
+    336 px, 144 & 32.2 & 31.5 & 33.4 & 59.1 & 58.2 & 57.4 & 58.7 & 62.3 & 61.2 \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  {\scriptsize Average over 8 captioning and VQA benchmarks. Avg / Att: average / attention pooling; C-Abs: C-Abstractor. Encoder (CLIP-trained ViT-L/14) and 1.2B LLM fixed; connector, image size and token count varied. Values from McKinzie et al., ``MM1: Methods, Analysis \& Insights from Multimodal LLM Pre-training,'' 2024, \href{https://arxiv.org/abs/2403.09611v4}{arXiv:2403.09611v4}, Figure~4; Sections~3.1--3.2 and~4.\par}
+  \endgroup
+  \vspace{0.2em}
+  \begin{itemize}\scriptsize\itemsep0.25em
+    \item \textbf{Connector lesson:} ``Number of visual tokens and image resolution matters most, while the type of VL connector has little effect.'' Average pooling, attention pooling with learned queries and C-Abstractor (ResNet blocks with adaptive pooling, from Honeybee) ``achieve very similar results at the 336px and 144 token setting'' after instruction tuning.
+    \item \textbf{Encoder lesson} (with a 2.9B LLM, Table~1): ``Image resolution has the highest impact, followed by model size and training data composition'': 224 to 336 px gave about 3\% on all metrics, ViT-L to ViT-H (Huge, twice the parameters) usually less than 1\%. The final MM1 uses a ViT-H at 378 px and 144 tokens.
+    \item \textbf{Cambrian-1} (Tong et al., NeurIPS 2024, \href{https://arxiv.org/abs/2406.16860v2}{arXiv:2406.16860v2}, Sec.~3.4) compared over 20 vision encoders: ``Language supervision offers strong advantages, but the performance gap can be narrowed with SSL methods given enough data and proper tuning'' (SSL: self-supervised learning, such as DINOv2).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What the Ablations Say: Pretraining Data}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.35em
+        \item \textbf{Three kinds of data:} image-caption pairs (short text, closely tied to the image); interleaved image-text web documents (longer, more varied text, more loosely tied to the images, as in Flamingo); and text-only data, which preserves the LLM's language skills.
+        \item \textbf{Data lesson 1:} ``Interleaved data is instrumental for few-shot and text-only performance, while captioning data lifts zero-shot performance.'' Zero-shot rises from 25.8 with no captions to 39.3 with captions only; 8-shot falls from 62.2 at 50/50 to 45 with captions only.
+        \item \textbf{Why:} an interleaved page already looks like a few-shot prompt, with several related images and texts in one sequence. The authors add a caveat: 3 of the 8 benchmarks are captioning, which favors caption data at zero shot.
+        \item \textbf{Lessons 2 and 3:} text-only data lifts text-only scores, and few-shot scores when mixed with captions (with interleaved data they dip slightly); a caption/interleaved/text ratio of 5:5:1 gave strong multimodal results with comparable text-only scores.
+        \item \textbf{Final MM1 mix:} 45\% interleaved documents, 45\% image-caption pairs, 10\% text-only.
+      \end{itemize}
+    \column{0.45\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{images/vision-language-models/mm1_fig5a_caption_interleaved_mix.png}\\[0.2em]
+      {\scriptsize Legend: caption/interleaved share of the image data (100/0: captions only). TextCore: average over 8 text-only tasks. McKinzie et al., \href{https://arxiv.org/abs/2403.09611v4}{arXiv:2403.09611v4}, Figure~5(a) and Section~3.3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Counting Visual Tokens: A Worked Example}
+  \begingroup\scriptsize
+  A ViT with 14-pixel patches gives $(s/14)^2$ tokens for an $s \times s$ image: 256 at 224 px, 576 at 336 px, 2,304 at 672 px.\par
+  \endgroup
+  \vspace{0.2em}
+  \begingroup\centering
+  {\scriptsize\setlength{\tabcolsep}{5pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{8.2cm} r}
+    \toprule
+    \textbf{One $1344 \times 1344$ photo} & \textbf{How the count arises} & \textbf{Visual tokens} \\
+    \midrule
+    BLIP-2 & 32 Q-Former queries at any input resolution (224 px in pretraining) & 32 \\
+    Flamingo & 64 Perceiver Resampler latents, read through cross-attention & 64 \\
+    Qwen-VL & 256 learned queries; the image is resized to $448 \times 448$ & 256 \\
+    LLaVA-1.5 & $(336/14)^2 = 24^2$; the image is resized to $336 \times 336$ & 576 \\
+    LLaVA-NeXT (AnyRes) & $4 \times 576 + 576$: $2 \times 2$ tiles of 336 px plus the whole image at 336 px & 2,880 \\
+    InternVL 1.5 & $(9 + 1) \times 256$: $3 \times 3$ tiles of 448 px plus a thumbnail (default 12-tile cap) & 2,560 \\
+    Qwen2-VL & $(1344/28)^2 = 48^2$: the full image at native resolution & 2,304 \\
+    \bottomrule
+  \end{tabular}\par}
+  \endgroup
+  \vspace{0.15em}
+  \begin{itemize}\scriptsize\itemsep0.2em
+    \item \textbf{Attention grows with the square.} From 576 to 2,880 visual tokens, the visual block of each head's score matrix grows from $576^2 = 331{,}776$ to $2{,}880^2 = 8{,}294{,}400$ entries (a causal mask uses about half), $(2{,}880/576)^2 = 25$ times. Per-token costs (FFN, stored keys and values) grow 5 times.
+    \item \textbf{Images and frames add up.} Eight video frames at 576 tokens need 4,608 tokens, more than Vicuna v1.5's 4,096-token context; Qwen2-VL caps a training video at 16,384 tokens by lowering frame resolution.
+    \item \textbf{Cross-attention moves the cost.} In Llama 3's image training, an image has 2,308 tokens and its text 192 on average; the image tokens pass only through the image encoder and the cross-attention layers.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Counts leave out delimiter and row-end tokens. Sources: InternVL 1.5, \href{https://arxiv.org/abs/2404.16821v2}{arXiv:2404.16821v2}, Sec.~3.3, and released code; Qwen2-VL, \href{https://arxiv.org/abs/2409.12191v2}{arXiv:2409.12191v2}, Sec.~2.1; Llama 3, \href{https://arxiv.org/abs/2407.21783v3}{arXiv:2407.21783v3}, Sec.~7.3.\par}
+\end{frame}
+% ---- sections/vision-language-models/mllm_training ----
+\begin{frame}{Training an MLLM in Stages}
+
+  {\centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      stagebox/.style={draw, rounded corners=0.1cm, align=left, text width=3.3cm, minimum height=2.0cm, inner sep=3pt},
+      exnote/.style={align=left, text width=3.3cm, inner sep=3pt}]
+    \node[stagebox, fill=blue!12] (s1) at (0,0) {\textbf{1. Alignment}\\[0.2em] trains: connector\\ frozen: encoder, LLM\\ data: image-caption pairs};
+    \node[stagebox, fill=orange!16] (s2) at (4.0,0) {\textbf{2. Multimodal pretraining}\\[0.2em] trains: often all weights\\ data: captions, interleaved pages, OCR, VQA, text};
+    \node[stagebox, fill=green!14] (s3) at (8.0,0) {\textbf{3. Instruction tuning}\\ (supervised fine-tuning, SFT)\\[0.2em] trains: LLM, connector\\ data: conversations, VQA, text-only chats};
+    \node[stagebox, fill=red!10] (s4) at (12.0,0) {\textbf{4. Preference tuning}\\[0.2em] trains: LLM, connector\\ data: two answers per prompt, one marked preferred};
+    \draw[->, thick] (s1) -- (s2);
+    \draw[->, thick] (s2) -- (s3);
+    \draw[->, thick] (s3) -- (s4);
+    \node[exnote, anchor=north] (e1) at (0,-1.7) {trains its new (from-scratch) ViT, LLM frozen; captions, visual knowledge, OCR; 1.5T tokens};
+    \node[exnote, anchor=north] (e2) at (4.0,-1.7) {all weights; adds interleaved, VQA, video, grounding, agent data; 2T tokens, then 0.6T at length 32{,}768};
+    \node[exnote, anchor=north] (e3) at (8.0,-1.7) {about 2M samples, half of them text-only; ViT frozen};
+    \node[exnote, anchor=north] (e4) at (12.0,-1.7) {image-text and text-only preference pairs, each used once; ViT frozen};
+    \node[draw=black!50, dashed, rounded corners=0.1cm, inner sep=2pt, fit=(e1) (e2) (e3) (e4)] (ex) {};
+    \node[anchor=south west, inner sep=1pt, font=\sffamily\scriptsize\bfseries] at (ex.north west) {Qwen2.5-VL};
+  \end{tikzpicture}}\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Curriculum:} an MLLM (multimodal LLM) meets harder data and longer inputs in later phases. Qwen2.5-VL packs 8{,}192-token sequences in its first two pretraining phases and 32{,}768-token sequences in the third.
+    \item \textbf{Stages can merge:} InternVL3 starts from a pretrained base LLM but replaces stages 1 and 2 with one ``native multimodal pre-training'' stage that updates all weights on text-only and multimodal data together.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Bai et al., ``Qwen2.5-VL Technical Report,'' 2025, \href{https://arxiv.org/abs/2502.13923v1}{arXiv:2502.13923v1}, Table~2 and Sections~2.2.2, 2.3.1, 2.3.4; Zhu et al., ``InternVL3: Exploring Advanced Training and Test-Time Recipes for Open-Source Multimodal Models,'' 2025, \href{https://arxiv.org/abs/2504.10479v3}{arXiv:2504.10479v3}, Sections~2.1 and~2.2.\par}
+\end{frame}
+
+\begin{frame}{Preference Tuning Against Hallucination}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Preference tuning:} each sample is a prompt $x$ (image and question) with a preferred answer $y_w$ and a rejected one $y_l$, and the model learns to prefer $y_w$. \textbf{DPO} (Direct Preference Optimization) learns from the pairs directly. RLHF (reinforcement learning from human feedback) instead fits a reward model (a network that scores answers) to the pairs and then raises that score with reinforcement learning. The DPO loss:
+    \[ \mathcal{L}_{\text{DPO}} = -\log \sigma\!\left(\beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right) \]
+    $\pi_\theta$: the model being tuned; $\pi_{\text{ref}}$: a frozen copy of the SFT model; $\sigma$: the logistic sigmoid; $\beta$: how strongly $\pi_\theta$ is held near $\pi_{\text{ref}}$ (larger $\beta$, closer). The loss is averaged over all pairs.
+    \item \textbf{RLHF-V} builds pairs aimed at hallucination (text not grounded in the image): annotators rewrite only the wrong segments of a model's answer (1.4K answers), and a DPO variant gives the rewritten segments more weight.
+  \end{itemize}
+  \vspace{0.2em}
+  {\centering\scriptsize
+  \begin{tabular}{p{1.9cm} p{10.4cm}}
+    \toprule
+    $y_l$ (model) & The clock reads approximately \textcolor{red!75!black}{11:20} \ldots{} flags flying in the top \textcolor{red!75!black}{left} corner \ldots \\
+    \addlinespace[0.2em]
+    $y_w$ (annotator) & The clock reads approximately \textcolor{green!45!black}{15:26} \ldots{} flags flying in the top \textcolor{green!45!black}{right} corner \ldots \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  {\scriptsize Rafailov et al., ``Direct Preference Optimization: Your Language Model is Secretly a Reward Model,'' NeurIPS 2023, \href{https://arxiv.org/abs/2305.18290v3}{arXiv:2305.18290v3}, Eq.~7; Yu et al., ``RLHF-V: Towards Trustworthy MLLMs via Behavior Alignment from Fine-grained Correctional Human Feedback,'' CVPR 2024, \href{https://arxiv.org/abs/2312.00849v2}{arXiv:2312.00849v2}, Sections~2 and~3.1 (Eq.~5); answer excerpts from its Figure~1.\par}
+\end{frame}
+
+\begin{frame}{Native Resolution and M-RoPE: Qwen2-VL}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Native resolution:} no fixed square, no tiles. The 675M-parameter ViT reads each image at its own size and an MLP fuses each 2$\times$2 block of 14-pixel patch tokens, so the LLM gets one token per 28$\times$28 pixels: 64 for $224\times224$ (plus start and end markers), $25\times45 = 1{,}125$ for $700\times1260$. LLaVA-1.5 (without HD) always uses 576.
+        \item \textbf{RoPE} (rotary position embedding) turns each pair of query and key features by an angle proportional to the token's position, so position enters attention scores only through the relative offset. Qwen2-VL's ViT uses a 2D version over patch rows and columns.
+        \item \textbf{Video:} sampled at 2 frames per second; a 3D convolution of depth 2 merges each pair of frames, and an image enters as two identical frames. At most 16{,}384 tokens per training video.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.2em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize,
+          idcell/.style={draw, fill=blue!12, minimum width=0.92cm, minimum height=0.42cm, inner sep=1pt},
+          wordbox/.style={draw, rounded corners=0.08cm, fill=green!14, minimum width=1.25cm, align=center, inner sep=2pt}]
+        \foreach \rowi in {0,1} {
+          \foreach \coli in {0,1,2} {
+            \node[idcell] at ({0.92*\coli},{-0.42*\rowi}) {(0,\rowi,\coli)};
+            \node[idcell] at ({3.1+0.92*\coli},{-0.42*\rowi}) {(1,\rowi,\coli)};
+          }
+        }
+        \node at (0.92,0.45) {frames 1--2 (time 0)};
+        \node at (4.02,0.45) {frames 3--4 (time 1)};
+        \node[wordbox] at (1.0,-1.35) {a\\(3,3,3)};
+        \node[wordbox] at (2.5,-1.35) {dog\\(4,4,4)};
+        \node[wordbox] at (4.0,-1.35) {runs\\(5,5,5)};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize\raggedright \textbf{M-RoPE} gives every LLM token three IDs (time, height, width), each driving its own share of the rotated feature pairs. Text gets three equal IDs, which is plain RoPE, and each new modality starts one above the largest ID so far: here a four-frame video (two merged frame pairs) of 2$\times$3 tokens, then text. A 25$\times$45-token image needs 45 position values where 1D RoPE would use 1{,}125.\par}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Wang et al., ``Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution,'' 2024, \href{https://arxiv.org/abs/2409.12191v2}{arXiv:2409.12191v2}, Section~2.1, Figure~2 (token counts); diagram adapted from Figure~3. Su et al., ``RoFormer: Enhanced Transformer with Rotary Position Embedding,'' 2021, \href{https://arxiv.org/abs/2104.09864v5}{arXiv:2104.09864v5}.\par}
+\end{frame}
+
+\begin{frame}{Early Fusion Without a Vision Encoder}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Early fusion:} images enter the token sequence at the first layer, with no CLIP-style encoder or connector (some texts also call LLaVA-style designs early fusion, since their visual tokens join the same sequence).
+        \item \textbf{Fuyu-8B} (Adept, Oct.\ 2023): each 30$\times$30-pixel patch is linearly projected straight into a decoder-only Transformer, row by row, with an image-newline token after each row; any resolution works.
+        \item \textbf{Chameleon} (Meta, 2024): a tokenizer with an 8{,}192-entry codebook (as in VQ-VAE) turns a 512$\times$512 image into 1{,}024 codes in the text vocabulary, so one model reads and writes images.
+        \item \textbf{Stability:} shared weights let norms grow until training diverged; without QK-Norm (layer norm on queries and keys), Chameleon-7B diverged after about 20\% of an epoch.
+        \item \textbf{Cost:} the tokenizer reconstructs text-heavy images poorly, which caps OCR-type tasks.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/vision-language-models/chameleon_fig1_early_fusion.png}\\[0.2em]
+      {\scriptsize Green: text tokens; blue: image tokens. (a) Mixed-modal pretraining on a text and an image prompt; (b) mixed-modal generation of text and an image. Chameleon Team, ``Chameleon: Mixed-Modal Early-Fusion Foundation Models,'' 2024, \href{https://arxiv.org/abs/2405.09818v2}{arXiv:2405.09818v2}, Figure~1; Sections~2.1 and~2.3.\par}
+      \vspace{0.3em}
+      {\scriptsize Fuyu-8B: Adept AI, model card and \texttt{config.json}, \href{https://huggingface.co/adept/fuyu-8b}{huggingface.co/adept/fuyu-8b}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Grounding: Boxes and Points as Text Tokens}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Kosmos-2} (Peng et al., 2023) links phrases to boxes (grounding) with one new token per cell of a $32\times32$ grid, 1{,}024 in all. A box is its top-left and bottom-right cells, placed after its phrase like a Markdown link. Cell $= 32\cdot\text{row} + \text{column}$, counting from 0, so \texttt{<loc44>} is row 1, column 12.
+        \item \textbf{Qwen-VL} adds no location tokens: coordinates are scaled to $[0,1000)$ and written as plain text, as in \texttt{<ref>the ear on a giraffe</ref>} \texttt{<box>(176,106),(232,160)</box>}.
+        \item \textbf{Qwen2.5-VL} uses the image's actual pixel coordinates for boxes and points, so the numbers also carry object size.
+        \item \textbf{Scoring} referring expressions (RefCOCO and its variants): a box counts as correct if its IoU with the ground-truth box exceeds 0.5.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.2em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/vision-language-models/kosmos2_fig1_location_tokens.png}\\[0.2em]
+      {\scriptsize Peng et al., ``Kosmos-2: Grounding Multimodal Large Language Models to the World,'' 2023, \href{https://arxiv.org/abs/2306.14824v3}{arXiv:2306.14824v3}, Figure~1; Sections~3.1, 3.3 and~4.1.2.\par}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Cell order: Kosmos-2 decoding script, \href{https://github.com/microsoft/unilm/blob/97e4923e97d3ee10b57e97013556e3fd0d207a9b/kosmos-2/demo/decode_string.py}{github.com/microsoft/unilm}. Bai et al., ``Qwen-VL: A Versatile Vision-Language Model for Understanding, Localization, Text Reading, and Beyond,'' 2023, \href{https://arxiv.org/abs/2308.12966v3}{arXiv:2308.12966v3}, Section~2.2, Appendix~B.1; Qwen2.5-VL: \href{https://arxiv.org/abs/2502.13923v1}{arXiv:2502.13923v1}, Sections~2.1.2, 2.2.1.\par}
+\end{frame}
+
+\begin{frame}{Open-Weight MLLMs, 2024--2025: One Blueprint}
+
+  {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{4.0cm}}
+    \toprule
+    \textbf{Model} & \textbf{Vision encoder} & \textbf{Connector} & \textbf{LLM} & \textbf{Visual tokens per image} \\
+    \midrule
+    LLaVA-OneVision & SigLIP SO400M (384~px) & 2-layer MLP & Qwen2 0.5B, 7B, 72B & AnyRes: 384-px crops (grids up to 6$\times$6) plus the full view, 729 tokens each, interpolated down to $\leq 7{,}290$ in all \\
+    \addlinespace[0.2em]
+    Qwen2.5-VL & own ViT: window attention in most layers, 2D-RoPE & 2$\times$2 merge, 2-layer MLP & Qwen2.5 3B, 7B, 72B & native size: one per 28$\times$28 pixels \\
+    \addlinespace[0.2em]
+    InternVL3 & InternViT-300M or -6B (448 px) & pixel unshuffle (2$\times$2 into 1; InternVL 1.5 calls it pixel shuffle), 2-layer MLP & Qwen2.5 (0.5B--72B) or InternLM3-8B & 256 per 448-px tile; tile grid fitted to the aspect ratio (by default up to 12) plus a thumbnail \\
+    \addlinespace[0.2em]
+    Gemma 3 & SigLIP 400M (896 px), frozen & 4$\times$4 average pooling, linear map & Gemma 3 4B, 12B, 27B & 256 per 896-px view; at inference, Pan \& Scan splits large or non-square images into crops \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  {\footnotesize Every row keeps LLaVA's layout. Beyond the choice of parts, the rows differ most in the visual-token budget and the last training step: instruction tuning for LLaVA-OneVision, DPO for Qwen2.5-VL, mixed preference optimization (DPO plus two more losses) for InternVL3, and distillation plus reinforcement learning for Gemma 3.\par}
+  \vspace{0.3em}
+  {\scriptsize Li et al., \href{https://arxiv.org/abs/2408.03326v3}{arXiv:2408.03326v3}; Bai et al., \href{https://arxiv.org/abs/2502.13923v1}{arXiv:2502.13923v1}; Zhu et al., \href{https://arxiv.org/abs/2504.10479v3}{arXiv:2504.10479v3} and the \href{https://huggingface.co/OpenGVLab/InternVL3-8B}{InternVL3-8B model card}; Gemma Team, \href{https://arxiv.org/abs/2503.19786v1}{arXiv:2503.19786v1}, and \href{https://github.com/huggingface/transformers/blob/v4.50.0/src/transformers/models/gemma3/modeling_gemma3.py}{Transformers v4.50.0} (linear map).\par}
+\end{frame}
+% ---- sections/vision-language-models/evaluation ----
+\begin{frame}{Benchmarks and What They Measure}
+
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.3cm}}
+    \toprule
+    \textbf{Benchmark} & \textbf{What it tests} & \textbf{Format} & \textbf{Metric} \\
+    \midrule
+    VQAv2\newline CVPR 2017 & Most questions get a similar photo with a different answer & about 1.1M image-question pairs on COCO & VQA accuracy \\
+    \addlinespace[0.15em]
+    TextVQA\newline CVPR 2019 & Reading text in photos: signs, brands, times & 45,336 questions on 28,408 images & VQA accuracy \\
+    \addlinespace[0.15em]
+    DocVQA\newline WACV 2021 & Reading document pages, where forms and tables carry meaning & 50,000 questions on 12,767 page images & ANLS: average normalized Levenshtein similarity \\
+    \addlinespace[0.15em]
+    MMMU\newline CVPR 2024 & College-level questions in 30 subjects and 30 image types & 11,550 questions, 94\% multiple choice & accuracy pooled over all questions (micro-average) \\
+    \addlinespace[0.15em]
+    MMBench\newline ECCV 2024 & 20 perception and reasoning abilities, in English and Chinese & 3,217 multiple-choice questions & CircularEval: right under every option rotation \\
+    \addlinespace[0.15em]
+    POPE\newline EMNLP 2023 & Object hallucination: naming objects that are not there & yes/no: ``Is there a \ldots{} in the image?'' & accuracy, F1, share of ``yes'' \\
+    \addlinespace[0.15em]
+    MMVP\newline CVPR 2024 & Details that CLIP encoders miss, such as orientation and counts & 300 two-option questions on 150 image pairs & pair accuracy: both questions right \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.4em}
+  \begin{itemize}\footnotesize
+    \item \textbf{ANLS} gives partial credit for near-miss strings. \textbf{CircularEval} repeats each question once per rotation of its options and needs every answer right: OpenFlamingo v2 drops from 36.7\% to 2.6\% on MMBench-dev.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Goyal et al., \href{https://arxiv.org/abs/1612.00837v3}{arXiv:1612.00837v3}; Singh et al., \href{https://arxiv.org/abs/1904.08920v2}{arXiv:1904.08920v2}; Mathew et al., \href{https://arxiv.org/abs/2007.00398v3}{arXiv:2007.00398v3}; Yue et al., \href{https://arxiv.org/abs/2311.16502v4}{arXiv:2311.16502v4}; Liu et al., \href{https://arxiv.org/abs/2307.06281v5}{arXiv:2307.06281v5}, Table~2; Li et al., \href{https://arxiv.org/abs/2305.10355v3}{arXiv:2305.10355v3}; Tong et al., \href{https://arxiv.org/abs/2401.06209v2}{arXiv:2401.06209v2}.\par}
+\end{frame}
+
+\begin{frame}{Object Hallucination: POPE}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.51\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Object hallucination:} naming objects absent from the image. POPE (Polling-based Object Probing Evaluation) asks ``Is there a $\langle\text{object}\rangle$ in the image?'', half about annotated objects (yes), half about absent ones (no).
+        \item \textbf{Absent objects} are drawn at random (random), from the dataset's most frequent objects (popular), or from those that co-occur most with the objects present (adversarial).
+        \item \textbf{Metrics} (``yes'' is positive): accuracy, precision, recall, F1, share of ``yes''. Always saying yes gives 50\% accuracy and F1 = 66.67.
+        \item \textbf{It follows the instruction data} (mostly built on COCO): about half of hallucinated objects are among COCO's ten most frequent, over half among the ten that co-occur most with objects present. InstructBLIP, tuned on short public-dataset instructions, hallucinates least.
+      \end{itemize}
+    \column{0.47\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.40\textheight,keepaspectratio]{images/vision-language-models/pope_fig3_polling_pipeline.png}\\[0.2em]
+      {\scriptsize Li et al., ``Evaluating Object Hallucination in Large Vision-Language Models,'' EMNLP 2023, \href{https://arxiv.org/abs/2305.10355v3}{arXiv:2305.10355v3}, Figure~3 (right part); Sections~3.2 and~4.3.\par}
+      \vspace{0.5em}
+      {\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l l r r r}
+        \toprule
+         & & Random & Popular & Advers. \\
+        \midrule
+        LLaVA & accuracy & 54.43 & 52.43 & 50.77 \\
+         & ``yes'' (\%) & 95.37 & 97.37 & 99.10 \\
+        \addlinespace[0.2em]
+        InstructBLIP & accuracy & 88.73 & 81.37 & 74.37 \\
+         & ``yes'' (\%) & 55.20 & 62.57 & 68.97 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize COCO val, 500 images, 6 probes each (Table~3).\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Blind Spots Inherited from CLIP: MMVP}
+
+  {\centering
+  \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{images/vision-language-models/mmvp_fig2_clip_blind_pairs.png}\\[0.2em]
+  {\scriptsize Tong et al., ``Eyes Wide Shut? Exploring the Visual Shortcomings of Multimodal LLMs,'' CVPR 2024, \href{https://arxiv.org/abs/2401.06209v2}{arXiv:2401.06209v2}, Figure~2; thresholds from Section~2.1.\par}}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize
+    \item \textbf{CLIP-blind pair:} two images with cosine similarity above 0.95 in CLIP ViT-L/14 but below 0.6 in DINOv2 ViT-L/14, a vision-only model that keeps more detail.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{MMVP: Results and Failure Patterns}
+  \begin{itemize}\itemsep0.6em
+    \item \textbf{MMVP:} annotators wrote 300 two-option questions about the visible difference in 150 CLIP-blind pairs. A pair scores only if both answers are right, so guessing gives 25\%.
+    \item \textbf{Results:} humans 95.7\%; Gemini 40.7\%, GPT-4V (GPT-4 with image input) 38.7\%; LLaVA-1.5 24.7\%, InstructBLIP 16.7\%, LLaVA (336 px) 6.0\%. Every other model tested is below chance.
+    \item \textbf{Nine failure patterns,} among them orientation, counting and viewpoint: CLIP features favor high-level semantics over detail, the image-side twin of the bag-of-words behavior.
+  \end{itemize}
+  \vspace{0.6em}
+  {\scriptsize Tong et al., \href{https://arxiv.org/abs/2401.06209v2}{arXiv:2401.06209v2}, Sections~2.2, 2.3 and~3.1, Figure~4.\par}
+\end{frame}
+
+\begin{frame}{Mixture of Features (MoF): CLIP Plus DINOv2}
+  \centering
+  \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{images/vision-language-models/mmvp_fig7_mixture_of_features.png}\\[0.2em]
+  {\scriptsize Snowflake: frozen; flame: trained. Tong et al., \href{https://arxiv.org/abs/2401.06209v2}{arXiv:2401.06209v2}, Figure~7; Section~3.2, Tables~1--3 and~5.\par}
+  \vspace{0.4em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Scale does not fix it:} on MMVP-VLM, where the questions become captions that CLIP must match to the right image, ten CLIP-style encoders (OpenAI CLIP, SigLIP, MetaCLIP, EVA-CLIP, and DFN, a CLIP trained on data chosen by a data filtering network) gain from more data and parameters on only 2 of the 9 patterns.
+        \item \textbf{The MLLM inherits the errors:} across the nine patterns, the accuracies of CLIP and of LLaVA-1.5 correlate with Pearson $r = 0.87$.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Additive MoF} (224 px): one adapter reads $\alpha\cdot\text{CLIP} + (1-\alpha)\cdot\text{DINOv2}$. At $1-\alpha = 0.75$, MMVP rises from 5.5 to 18.7 but LLaVA-Bench drops from 81.8 to 75.8.
+        \item \textbf{Interleaved MoF:} one adapter per encoder, the two token streams alternating in spatial order (224 px, 512 tokens). Against the 336-px, 576-token models: MMVP 6.0 to 16.7 (LLaVA) and 24.7 to 28.0 (LLaVA-1.5); LLaVA-Bench 81.4 to 82.8 and 84.7 to 82.7.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Language Priors: Answering Without Looking}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{An old problem:} on the original VQA dataset (v1), answering ``yes'' to every ``Do you see a\ldots'' question scored 87\% VQA accuracy. On balanced VQAv2 a question-only model still scores 43.01\% (best model with the image: 59.14\%).
+        \item \textbf{The image is often unnecessary:} all 22 LLMs tested answer ``What is the capital of Nebraska?'' (asked over a map) blind. In ScienceQA, 57.2\% of the questions are answered blind by six or more of eight LLMs.
+        \item \textbf{Leakage:} an MLLM that answers blind well above its own LLM base has probably seen the items in multimodal training (table).
+        \item \textbf{Rule:} always report blind baselines, the model with the image removed (or a gray image) and its LLM alone.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize
+        \item \textbf{MMStar} keeps only samples that at most two of eight LLMs answer without the image (22,401 down to 11,607); three experts then pick 1,500 that need the image, 250 for each of six capabilities. LLMs score near random on it.
+      \end{itemize}
+      \vspace{0.3em}
+      \centering
+      {\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l r r}
+        \toprule
+        MMMU validation, \% & GPT-4V & Sphinx-X-MoE \\
+        \midrule
+        LLM base alone, $S_t$ & 41.2 & 25.7 \\
+        image removed, $S_{ov}$ & 45.1 & 43.6 \\
+        with the image, $S_{wv}$ & 53.6 & 44.8 \\
+        \midrule
+        MG $= S_{wv} - S_{ov}$ & 8.5 & 1.2 \\
+        ML $= \max(0,\, S_{ov} - S_t)$ & 3.9 & 17.9 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize\raggedright MG, multimodal gain: what the image adds. ML, multimodal leakage: how far the blind model beats its LLM base (GPT-4 Turbo, Mixtral-8x7B). Random choice: 22.1.\par}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Goyal et al., \href{https://arxiv.org/abs/1612.00837v3}{arXiv:1612.00837v3}, Section~1, Table~1; Chen et al., ``Are We on the Right Way for Evaluating Large Vision-Language Models?,'' NeurIPS 2024, \href{https://proceedings.neurips.cc/paper_files/paper/2024/hash/2f8ee6a3d766b426d2618e555b5aeb39-Abstract-Conference.html}{proceedings.neurips.cc}, Sections~3 and~4, Figures~1, 2, 4, Tables~2, 4, Appendices~A.1 and~A.3.\par}
+\end{frame}
+% ---- sections/vision-language-models/limitations ----
+\begin{frame}{Limitations and Open Problems}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Hallucination:} multimodal LLMs still describe objects and details that are not in the image, most often objects that are frequent in their training data or that often co-occur there with the objects actually present. Better data and preference tuning reduce the rate but do not eliminate it.
+    \item \textbf{A perception bottleneck:} most systems see the image through one contrastively trained encoder at a fixed patch size. Whatever that encoder conflates (orientation, counts, small text, spatial relations), the language model cannot recover.
+    \item \textbf{Composition:} contrastive training rewards matching the right words more than the right structure, so relations, attributes and word order remain weak points of the joint embedding space.
+    \item \textbf{Cost:} with per-patch connectors, visual tokens grow with resolution, the number of images and the number of video frames (resamplers fix the count but compress detail), and attention cost grows with the square of the sequence length. Every resolution strategy is a trade between detail and context budget.
+    \item \textbf{Evaluation:} benchmark questions leak into training data, many can be answered from language priors alone, and multiple-choice formats overstate perception; a blind (text-only) baseline is the minimum control.
+    \item \textbf{Data:} web image-text pairs carry the biases and errors of their sources, and generated instruction data inherits the mistakes of the model that wrote it.
+  \end{itemize}
+\end{frame}
+% ---- sections/vision-language-models/summary ----
+\begin{frame}{Summary}
+  \begin{itemize}\scriptsize\itemsep0.25em
+    \item \textbf{A vision-language model returns a score or text.} Dual encoders (CLIP, ALIGN, SigLIP) score and retrieve; fusion models (ALBEF, BLIP, CoCa) also match pairs, and BLIP and CoCa caption; LLM-based models (Flamingo, BLIP-2, LLaVA, Qwen-VL) write open-ended text.
+    \item \textbf{The loss shapes the joint space.} CLIP normalizes over the batch; SigLIP scores each pair with a sigmoid and wins clearly at small batches. The space keeps a modality gap, reads captions almost as bags of words, and gains more from curated data than from more data (same compute: LAION-2B's 2.3B pairs 73.1\%, DataComp-1B's 1.4B filtered pairs 79.2\%).
+    \item \textbf{BLIP trains one network three ways} (ITC, ITM with hard negatives, LM) and cleans its own data with CapFilt; BLIP-2 trains only a 188M-parameter Q-Former (plus one linear layer) whose 32 query outputs prompt a frozen LLM.
+    \item \textbf{Flamingo adds vision to a frozen LM:} 64 resampled visual tokens per image, tanh-gated cross-attention that starts as the unchanged LM, and per-image attention masking over interleaved web pages for few-shot prompting.
+    \item \textbf{LLaVA made the recipe simple:} 158K instructions written by a text-only GPT-4, a projection into Vicuna, two training stages; LLaVA-1.5 (MLP, 336 px, format prompts, 1.2M public samples) and image tiling followed.
+    \item \textbf{Extending an LLM with vision is four decisions} (encoder, connector, entry point, token budget). In MM1, resolution and token count matter most and the connector type has little effect; attention cost grows with the square of the token count.
+    \item \textbf{MLLMs train in stages:} alignment, multimodal pretraining, instruction tuning, preference tuning (DPO). Native resolution with M-RoPE and boxes written as text tokens extend the same blueprint; early fusion drops the vision encoder and feeds patches or image codes straight to the LLM.
+    \item \textbf{Evaluation must separate perception from language priors:} match the benchmark to the skill, probe hallucination (POPE) and CLIP-blind pairs (MMVP: humans 95.7\%, GPT-4V 38.7\%), and report blind baselines.
+  \end{itemize}
+\end{frame}
+% ---- sections/vision-language-models/references ----
+\begin{frame}[allowframebreaks]{References}
+  \scriptsize
+  % parskip's global paragraph skip otherwise adds a blank line between entries
+  \setlength{\parskip}{0pt}
+  \begin{enumerate}\itemsep0.15em
+    \item Bai et al., ``Qwen-VL: A Versatile Vision-Language Model for Understanding, Localization, Text Reading, and Beyond,'' 2023. \href{https://arxiv.org/abs/2308.12966v3}{arXiv:2308.12966v3}
+    \item Karpathy and Fei-Fei, ``Deep Visual-Semantic Alignments for Generating Image Descriptions,'' CVPR 2015. \href{https://openaccess.thecvf.com/content_cvpr_2015/papers/Karpathy_Deep_Visual-Semantic_Alignments_2015_CVPR_paper.pdf}{OpenAccess}
+    \item Antol et al., ``VQA: Visual Question Answering,'' ICCV 2015. \href{https://openaccess.thecvf.com/content_iccv_2015/papers/Antol_VQA_Visual_Question_ICCV_2015_paper.pdf}{OpenAccess}
+    \item VQA evaluation page and official evaluation code. \href{https://visualqa.org/evaluation.html}{visualqa.org/evaluation.html}
+    \item Biten et al., ``Scene Text Visual Question Answering,'' ICCV 2019. \href{https://arxiv.org/abs/1905.13648v2}{arXiv:1905.13648v2}
+    \item Mathew et al., ``DocVQA: A Dataset for VQA on Document Images,'' WACV 2021. \href{https://arxiv.org/abs/2007.00398v3}{arXiv:2007.00398v3}
+    \item Li et al., ``Align before Fuse: Vision and Language Representation Learning with Momentum Distillation,'' NeurIPS 2021. \href{https://arxiv.org/abs/2107.07651v2}{arXiv:2107.07651v2}
+    \item Wei et al., ``Finetuned Language Models Are Zero-Shot Learners,'' ICLR 2022. \href{https://arxiv.org/abs/2109.01652v5}{arXiv:2109.01652v5}
+    \item The Vicuna Team, ``Vicuna: An Open-Source Chatbot Impressing GPT-4 with 90\%* ChatGPT Quality,'' LMSYS blog, 30 Mar.\ 2023. \href{https://www.lmsys.org/blog/2023-03-30-vicuna/}{lmsys.org/blog/2023-03-30-vicuna}
+    \item Yang et al., ``Qwen2 Technical Report,'' 2024. \href{https://arxiv.org/abs/2407.10671v4}{arXiv:2407.10671v4}
+    \item Hoffmann et al., ``Training Compute-Optimal Large Language Models,'' 2022. \href{https://arxiv.org/abs/2203.15556v1}{arXiv:2203.15556v1}
+    \item Zhang et al., ``OPT: Open Pre-trained Transformer Language Models,'' 2022. \href{https://arxiv.org/abs/2205.01068v4}{arXiv:2205.01068v4}
+    \item Chung et al., ``Scaling Instruction-Finetuned Language Models,'' 2022. \href{https://arxiv.org/abs/2210.11416v5}{arXiv:2210.11416v5}
+    \item Touvron et al., ``LLaMA: Open and Efficient Foundation Language Models,'' 2023. \href{https://arxiv.org/abs/2302.13971v1}{arXiv:2302.13971v1}
+    \item Qwen Team, ``Qwen2.5 Technical Report,'' 2024. \href{https://arxiv.org/abs/2412.15115v2}{arXiv:2412.15115v2}
+    \item Alayrac et al., ``Flamingo: a Visual Language Model for Few-Shot Learning,'' NeurIPS 2022. \href{https://arxiv.org/abs/2204.14198v2}{arXiv:2204.14198v2} (source of Figures~1--5 and the example of Figure~7)
+    \item Li et al., ``BLIP-2: Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models,'' ICML 2023. \href{https://arxiv.org/abs/2301.12597v3}{arXiv:2301.12597v3} (source of Figures~1--3)
+    \item Liu et al., ``Visual Instruction Tuning,'' NeurIPS 2023. \href{https://arxiv.org/abs/2304.08485v2}{arXiv:2304.08485v2} (source of Figure~1 and Table~1)
+    \item Wang et al., ``Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution,'' 2024. \href{https://arxiv.org/abs/2409.12191v2}{arXiv:2409.12191v2}
+    \item Bai et al., ``Qwen2.5-VL Technical Report,'' 2025. \href{https://arxiv.org/abs/2502.13923v1}{arXiv:2502.13923v1}
+    \item Jia et al., ``Scaling Up Visual and Vision-Language Representation Learning With Noisy Text Supervision,'' ICML 2021. \href{https://arxiv.org/abs/2102.05918v2}{arXiv:2102.05918v2} (source of Figure~2)
+    \item Zhai et al., ``Sigmoid Loss for Language Image Pre-Training,'' ICCV 2023. \href{https://arxiv.org/abs/2303.15343v4}{arXiv:2303.15343v4} (source of Figure~1)
+    \item Tschannen et al., ``SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features,'' 2025. \href{https://arxiv.org/abs/2502.14786v1}{arXiv:2502.14786v1} (source of Figure~1)
+    \item Wan et al., ``LocCa: Visual Pretraining with Location-aware Captioners,'' 2024. \href{https://arxiv.org/abs/2403.19596v2}{arXiv:2403.19596v2}
+    \item Beyer et al., ``PaliGemma: A versatile 3B VLM for transfer,'' 2024. \href{https://arxiv.org/abs/2407.07726v2}{arXiv:2407.07726v2}
+    \item Li et al., ``LLaVA-OneVision: Easy Visual Task Transfer,'' 2024. \href{https://arxiv.org/abs/2408.03326v3}{arXiv:2408.03326v3}
+    \item Gemma Team, ``Gemma 3 Technical Report,'' 2025. \href{https://arxiv.org/abs/2503.19786v1}{arXiv:2503.19786v1}
+    \item Liang et al., ``Mind the Gap: Understanding the Modality Gap in Multi-modal Contrastive Representation Learning,'' NeurIPS 2022. \href{https://arxiv.org/abs/2203.02053v2}{arXiv:2203.02053v2} (source of Figure~1)
+    \item Hessel et al., ``CLIPScore: A Reference-free Evaluation Metric for Image Captioning,'' EMNLP 2021. \href{https://arxiv.org/abs/2104.08718v3}{arXiv:2104.08718v3}
+    \item Yuksekgonul et al., ``When and why vision-language models behave like bags-of-words, and what to do about it?,'' ICLR 2023. \href{https://arxiv.org/abs/2210.01936v3}{arXiv:2210.01936v3} (data of the ARO chart, Table~6)
+    \item Thrush et al., ``Winoground: Probing Vision and Language Models for Visio-Linguistic Compositionality,'' CVPR 2022. \href{https://arxiv.org/abs/2204.03162v2}{arXiv:2204.03162v2}
+    \item Yu et al., ``CoCa: Contrastive Captioners are Image-Text Foundation Models,'' 2022. \href{https://arxiv.org/abs/2205.01917v2}{arXiv:2205.01917v2} (source of Figure~2)
+    \item Gadre et al., ``DataComp: In search of the next generation of multimodal datasets,'' NeurIPS 2023 Datasets and Benchmarks. \href{https://arxiv.org/abs/2304.14108v5}{arXiv:2304.14108v5}
+    \item Xu et al., ``Demystifying CLIP Data,'' 2023. \href{https://arxiv.org/abs/2309.16671v6}{arXiv:2309.16671v6}
+    \item Schuhmann et al., ``LAION-5B: An open large-scale dataset for training next generation image-text models,'' NeurIPS 2022 Datasets and Benchmarks. \href{https://arxiv.org/abs/2210.08402v1}{arXiv:2210.08402v1}
+    \item Li et al., ``BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation,'' ICML 2022. \href{https://arxiv.org/abs/2201.12086v2}{arXiv:2201.12086v2} (source of Figures~1--3)
+    \item Fang et al., ``EVA: Exploring the Limits of Masked Visual Representation Learning at Scale,'' 2022. \href{https://arxiv.org/abs/2211.07636v2}{arXiv:2211.07636v2}
+    \item Dai et al., ``InstructBLIP: Towards General-purpose Vision-Language Models with Instruction Tuning,'' 2023. \href{https://arxiv.org/abs/2305.06500v2}{arXiv:2305.06500v2}
+    \item Brown et al., ``Language Models are Few-Shot Learners,'' NeurIPS 2020. \href{https://arxiv.org/abs/2005.14165v4}{arXiv:2005.14165v4}
+    \item Brock et al., ``High-Performance Large-Scale Image Recognition Without Normalization,'' ICML 2021. \href{https://arxiv.org/abs/2102.06171v1}{arXiv:2102.06171v1}
+    \item Jaegle et al., ``Perceiver: General Perception with Iterative Attention,'' ICML 2021. \href{https://arxiv.org/abs/2103.03206v2}{arXiv:2103.03206v2}
+    \item Awadalla et al., ``OpenFlamingo: An Open-Source Framework for Training Large Autoregressive Vision-Language Models,'' 2023. \href{https://arxiv.org/abs/2308.01390v2}{arXiv:2308.01390v2}
+    \item Lauren\c{c}on et al., ``OBELICS: An Open Web-Scale Filtered Dataset of Interleaved Image-Text Documents,'' 2023. \href{https://arxiv.org/abs/2306.16527v2}{arXiv:2306.16527v2}
+    \item Lu et al., ``Learn to Explain: Multimodal Reasoning via Thought Chains for Science Question Answering'' (ScienceQA), NeurIPS 2022. \href{https://arxiv.org/abs/2209.09513v2}{arXiv:2209.09513v2}
+    \item OpenAI, ``GPT-4 Technical Report,'' 2023. \href{https://arxiv.org/abs/2303.08774v6}{arXiv:2303.08774v6} (example of Table~16)
+    \item Liu et al., ``Improved Baselines with Visual Instruction Tuning,'' CVPR 2024. \href{https://arxiv.org/abs/2310.03744v2}{arXiv:2310.03744v2} (source of Figures~1 and~2)
+    \item LLaVA-13B (v0) released model configuration, Hugging Face. \href{https://huggingface.co/liuhaotian/LLaVA-13b-delta-v0/blob/main/config.json}{huggingface.co/liuhaotian/LLaVA-13b-delta-v0}
+    \item Sharma et al., ``Conceptual Captions: A Cleaned, Hypernymed, Image Alt-text Dataset For Automatic Image Captioning,'' ACL 2018. \href{https://aclanthology.org/P18-1238/}{aclanthology.org/P18-1238}
+    \item Fu et al., ``MME: A Comprehensive Evaluation Benchmark for Multimodal Large Language Models,'' NeurIPS 2025 Datasets and Benchmarks. \href{https://arxiv.org/abs/2306.13394v5}{arXiv:2306.13394v5}
+    \item LLaVA official repository, \texttt{docs/Data.md} and \texttt{llava/mm\_utils.py}. \href{https://github.com/haotian-liu/LLaVA}{github.com/haotian-liu/LLaVA}
+    \item Liu et al., ``LLaVA-NeXT: Improved reasoning, OCR, and world knowledge,'' LLaVA blog, 30 Jan.\ 2024. \href{https://llava-vl.github.io/blog/2024-01-30-llava-next/}{llava-vl.github.io/blog/2024-01-30-llava-next}
+    \item LLaVA-NeXT (\texttt{llava-v1.6-vicuna-13b}) released model configuration, Hugging Face. \href{https://huggingface.co/liuhaotian/llava-v1.6-vicuna-13b/blob/main/config.json}{huggingface.co/liuhaotian/llava-v1.6-vicuna-13b}
+    \item Llama Team, AI @ Meta, ``The Llama 3 Herd of Models,'' 2024. \href{https://arxiv.org/abs/2407.21783v3}{arXiv:2407.21783v3}
+    \item Chen et al., ``How Far Are We to GPT-4V? Closing the Gap to Commercial Multimodal Models with Open-Source Suites'' (InternVL 1.5), 2024. \href{https://arxiv.org/abs/2404.16821v2}{arXiv:2404.16821v2}
+    \item OpenGVLab, InternVL-Chat-V1-5 model release (\texttt{dynamic\_preprocess} and \texttt{pixel\_shuffle} code), Hugging Face. \href{https://huggingface.co/OpenGVLab/InternVL-Chat-V1-5}{huggingface.co/OpenGVLab/InternVL-Chat-V1-5}
+    \item Cha et al., ``Honeybee: Locality-enhanced Projector for Multimodal LLM,'' CVPR 2024. \href{https://arxiv.org/abs/2312.06742v2}{arXiv:2312.06742v2}
+    \item McKinzie et al., ``MM1: Methods, Analysis \& Insights from Multimodal LLM Pre-training,'' 2024. \href{https://arxiv.org/abs/2403.09611v4}{arXiv:2403.09611v4} (values of Figure~4; source of Figure~5(a))
+    \item Tong et al., ``Cambrian-1: A Fully Open, Vision-Centric Exploration of Multimodal LLMs,'' NeurIPS 2024. \href{https://arxiv.org/abs/2406.16860v2}{arXiv:2406.16860v2}
+    \item Zhu et al., ``InternVL3: Exploring Advanced Training and Test-Time Recipes for Open-Source Multimodal Models,'' 2025. \href{https://arxiv.org/abs/2504.10479v3}{arXiv:2504.10479v3}
+    \item Rafailov et al., ``Direct Preference Optimization: Your Language Model is Secretly a Reward Model,'' NeurIPS 2023. \href{https://arxiv.org/abs/2305.18290v3}{arXiv:2305.18290v3}
+    \item Yu et al., ``RLHF-V: Towards Trustworthy MLLMs via Behavior Alignment from Fine-grained Correctional Human Feedback,'' CVPR 2024. \href{https://arxiv.org/abs/2312.00849v2}{arXiv:2312.00849v2} (answer excerpts from Figure~1)
+    \item Su et al., ``RoFormer: Enhanced Transformer with Rotary Position Embedding,'' 2021. \href{https://arxiv.org/abs/2104.09864v5}{arXiv:2104.09864v5}
+    \item Chameleon Team, ``Chameleon: Mixed-Modal Early-Fusion Foundation Models,'' 2024. \href{https://arxiv.org/abs/2405.09818v2}{arXiv:2405.09818v2} (source of Figure~1)
+    \item Adept AI, Fuyu-8B model card and \texttt{config.json}, Hugging Face, Oct.\ 2023. \href{https://huggingface.co/adept/fuyu-8b}{huggingface.co/adept/fuyu-8b}
+    \item Peng et al., ``Kosmos-2: Grounding Multimodal Large Language Models to the World,'' 2023. \href{https://arxiv.org/abs/2306.14824v3}{arXiv:2306.14824v3} (source of Figure~1)
+    \item Kosmos-2 decoding script, \texttt{kosmos-2/demo/decode\_string.py}, microsoft/unilm repository. \href{https://github.com/microsoft/unilm/blob/97e4923e97d3ee10b57e97013556e3fd0d207a9b/kosmos-2/demo/decode_string.py}{github.com/microsoft/unilm}
+    \item OpenGVLab, InternVL3-8B model card, Hugging Face. \href{https://huggingface.co/OpenGVLab/InternVL3-8B}{huggingface.co/OpenGVLab/InternVL3-8B}
+    \item Hugging Face Transformers v4.50.0, \texttt{models/gemma3/modeling\_gemma3.py}. \href{https://github.com/huggingface/transformers/blob/v4.50.0/src/transformers/models/gemma3/modeling_gemma3.py}{github.com/huggingface/transformers}
+    \item Goyal et al., ``Making the V in VQA Matter: Elevating the Role of Image Understanding in Visual Question Answering,'' CVPR 2017. \href{https://arxiv.org/abs/1612.00837v3}{arXiv:1612.00837v3}
+    \item Singh et al., ``Towards VQA Models That Can Read,'' CVPR 2019. \href{https://arxiv.org/abs/1904.08920v2}{arXiv:1904.08920v2}
+    \item Yue et al., ``MMMU: A Massive Multi-discipline Multimodal Understanding and Reasoning Benchmark for Expert AGI,'' CVPR 2024. \href{https://arxiv.org/abs/2311.16502v4}{arXiv:2311.16502v4}
+    \item Liu et al., ``MMBench: Is Your Multi-modal Model an All-around Player?,'' ECCV 2024. \href{https://arxiv.org/abs/2307.06281v5}{arXiv:2307.06281v5}
+    \item Li et al., ``Evaluating Object Hallucination in Large Vision-Language Models,'' EMNLP 2023. \href{https://arxiv.org/abs/2305.10355v3}{arXiv:2305.10355v3} (source of Figure~3)
+    \item Tong et al., ``Eyes Wide Shut? Exploring the Visual Shortcomings of Multimodal LLMs,'' CVPR 2024. \href{https://arxiv.org/abs/2401.06209v2}{arXiv:2401.06209v2} (source of Figures~2 and~7)
+    \item Chen et al., ``Are We on the Right Way for Evaluating Large Vision-Language Models?,'' NeurIPS 2024. \href{https://proceedings.neurips.cc/paper_files/paper/2024/hash/2f8ee6a3d766b426d2618e555b5aeb39-Abstract-Conference.html}{proceedings.neurips.cc}
+  \end{enumerate}
+\end{frame}
+
+\end{document}

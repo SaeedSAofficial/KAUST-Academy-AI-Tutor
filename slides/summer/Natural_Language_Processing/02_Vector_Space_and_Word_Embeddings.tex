@@ -1,0 +1,759 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/02_Vector_Space_and_Word_Embeddings.pdf
+% Flattened from LaTeX/Natural_Language_Processing/02_Vector_Space_and_Word_Embeddings.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Vector Space Models and Word Embeddings]{Vector Space Models \& Word Embeddings}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/vector-space/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{images/vector-space/cover.png}
+        \caption*{\tiny Source: adapted from the TensorFlow word2vec tutorial figure, \url{https://www.tensorflow.org/images/linear-relationships.png} (Country-Capital panel redrawn).}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/vector-space/motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Text is symbolic; machines require numerical representations to process it.
+        \item Classical NLP struggled with sparse, high-dimensional vectors.
+        \item Vector Space Models (VSMs) and Word Embeddings represent words in a continuous vector space.
+        \item These models capture semantic meaning and relationships geometrically.
+        \item Basis for modern NLP methods including Transformers.
+    \end{itemize}
+\end{frame}% ---- sections/vector-space/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Understand and implement basic Vector Space Models.
+        \item Differentiate between word-by-word and word-by-document designs.
+        \item Use similarity measures to compute semantic relatedness.
+        \item Explain the rationale behind One-Hot vs. Dense word vectors.
+        \item Understand and implement basic Word2Vec models (CBOW and Skip-gram).
+        \item Appreciate the improvements of GloVe and fastText over earlier models.
+    \end{itemize}
+\end{frame}% ---- sections/vector-space/introduction ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE Vector Space Model: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}{Why learn vector space models?}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{images/vector-space/why-vector-space.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+    \begin{itemize}
+        \item Words and sentences can have different meanings depending on context.
+        \item Vector space models help capture semantic similarity and differences.
+        \item Useful for tasks like paraphrase detection, question answering, and information retrieval.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Fundamental}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/vector-space-funda.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Vector Space Models (VSM)}
+    \begin{itemize}
+        \item VSM represents words or documents as vectors in an $n$-dimensional space.
+        \item Based on the \textbf{distributional hypothesis}: Words that occur in similar contexts have similar meanings.
+        \item Forms the foundation for information retrieval, document classification, and word embeddings.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Vector Space Models – Formal Definition}
+    \begin{itemize}
+        \item A \textbf{term-document matrix}: Rows represent words (terms), columns represent documents (or vice versa).
+        \item Each cell contains a value such as:
+        \begin{itemize}
+            \item Term Frequency (TF)
+            \item TF-IDF (Term Frequency-Inverse Document Frequency)
+            \item Co-occurrence count
+        \end{itemize}
+        \item The matrix is typically high-dimensional and sparse:
+        \begin{itemize}
+            \item Size = $|\text{Vocabulary}| \times |\text{Documents}|$
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Vector Space Model Applications}
+    \begin{itemize}
+        \item You eat \textit{cereal} from a \textit{bowl} $\rightarrow$ Capturing semantic similarity (paraphrase understanding)
+        \item You \textit{buy} something and someone else \textit{sells} it $\rightarrow$ Capturing relational meaning (analogies)
+    \end{itemize}
+    \begin{figure}    \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/vector-space-application.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+% ---- sections/vector-space/word-by-word-vs-word-by-document ----
+\section{Word-by-Word vs Word-by-Document Designs}
+\begin{frame}{}
+    \LARGE Word-by-Word vs Word-by-Document Designs
+\end{frame}
+
+\begin{frame}{Idea}
+    \begin{itemize}
+        \item Co-occurrence $\rightarrow$ Vector representation
+        \item Relationships between words/documents
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Word by Word Design}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/word-by-word-design.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Word by Document Design}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/word-by-doc-design.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Comparison: Word-by-Word vs Word-by-Document}
+    \begin{itemize}
+        \item \textbf{Word-by-Word:}
+        \begin{itemize}
+            \item Matrix built from co-occurrence counts between words.
+            \item Captures semantic similarity directly.
+            \item Better for word similarity tasks.
+        \end{itemize}
+        \item \textbf{Word-by-Document:}
+        \begin{itemize}
+            \item Matrix built from word frequencies in documents.
+            \item Useful for document classification and search.
+            \item Better for document-level tasks.
+        \end{itemize}
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Tradeoffs:} Choice depends on the task: word similarity vs. document analysis.
+\end{frame}% ---- sections/vector-space/similarity-measures ----
+\section{Similarity Measures}
+\begin{frame}{}
+    \LARGE Similarity Measures
+\end{frame}
+
+\begin{frame}{Vector Space}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/vector-space.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\subsection{Euclidean Distance}
+\begin{frame}[allowframebreaks]{Euclidean Distance}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{images/vector-space/euclidean-distance-1.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+    \begin{itemize}
+        \item Measures the straight-line distance between two points in space.
+        \item Formula: $d(\mathbf{x}, \mathbf{y}) = \sqrt{\sum_{i=1}^{n} (x_i - y_i)^2}$
+        \item Sensitive to the scale (magnitude) of the vectors.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/euclidean-distance-2.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Euclidean Distance for n-dimensional vectors}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/euclidean-distance-3.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Euclidean Distance in Python}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/euclidean-distance-4.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\subsection{Cosine Similarity}
+\begin{frame}[allowframebreaks]{Cosine Similarity}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{images/vector-space/cosine-similarity-1.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+    \begin{itemize}
+        \item Measures the cosine of the angle between two vectors.
+        \item Formula: $\text{cosine}(\mathbf{x}, \mathbf{y}) = \frac{\mathbf{x} \cdot \mathbf{y}}{\|\mathbf{x}\| \|\mathbf{y}\|}$
+        \item Ranges from -1 (opposite) to 1 (same direction).
+        \item Less sensitive to magnitude, focuses on orientation.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/cosine-similarity-2.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Euclidean distance vs Cosine similarity}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/euclidean-vs-cosine.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\end{frame}
+
+\subsection{Manipulating word vectors}
+\begin{frame}[allowframebreaks]{Manipulating word vectors}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/manipulate-word-vec-1.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/manipulate-word-vec-2.png}
+        \caption*{\tiny Slide source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3; the credit inside the figure is to Mikolov et al., 2013, for the analogy result it illustrates.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Visualization of word vectors}
+    \foreach \i in {1,...,3} {
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/vector-space/word-vec-vis-\i.png}
+            \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Classification and Vector Spaces} (Coursera), Week~3: Vector Space Models.}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+% ---- sections/vector-space/one-hot-vs-dense ----
+\section{Word Embedding: One-Hot vs. Dense Vectors}
+\begin{frame}{}
+    \LARGE Word Embedding: \textbf{One-Hot vs. Dense Vectors}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Integer Representation of Words}
+    \foreach \i in {1,...,2} {
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/vector-space/integer-repr-\i.png}
+            \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+
+\subsection{One-Hot Encoding}
+\begin{frame}[allowframebreaks]{One-hot vectors}
+    \foreach \i in {1,...,3} {
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/vector-space/one-hot-vector-\i.png}
+            \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+
+\begin{frame}{One-Hot Encoding}
+    \begin{itemize}
+        \item Each word is represented as a unique vector.
+        \item Vector has 1 at one position, 0 elsewhere.
+        \item \textbf{Problems:}
+        \begin{itemize}
+            \item High-dimensional and sparse.
+            \item No semantic meaning or similarity captured.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\subsection{Dense Embeddings}
+\begin{frame}{Dense Embeddings}
+    \begin{itemize}
+        \item Vectors are learned from data.
+        \item Low-dimensional (e.g., 100--300).
+        \item Capture semantic relationships.
+        \item Example: \texttt{"king"} $-$ \texttt{"man"} $+$ \texttt{"woman"} $\approx$ \texttt{"queen"}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Meaning as vectors}
+    \foreach \i in {1,...,2} {
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/vector-space/vector-meaning-\i.png}
+            \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Word embedding vectors}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/word-embed-vec.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Terminology}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.65\textheight,keepaspectratio]{images/vector-space/terminology.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Word embedding process}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/vector-space/word-embed-proc.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+% ---- sections/vector-space/word2vec ----
+\section{Embedding Method: Word2Vec}
+\begin{frame}{}
+    \LARGE Embedding Method: \textbf{Word2Vec}
+\end{frame}
+
+\begin{frame}{Word Embeddings – Intuition}
+    \begin{itemize}
+        \item Dense vector representations of words learned from context.
+        \item Encode syntactic and semantic meaning.
+        \item Vectors reflect relationships like synonymy, analogy, etc.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Basic Word Embedding Methods}
+    \begin{itemize}
+        \item \textbf{word2vec} (Google, 2013)
+        \begin{itemize}
+            \item Continuous bag-of-words (CBOW)
+            \item Continuous skip-gram / Skip-gram with negative sampling (SGNS)
+        \end{itemize}
+        \item \textbf{Global Vectors (GloVe)} (Stanford, 2014)
+        \item \textbf{fastText} (Facebook, 2016)
+        \begin{itemize}
+            \item Supports out-of-vocabulary (OOV) words
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Advanced Word Embedding Methods}
+    \begin{itemize}
+        \item Deep learning-based, contextual embeddings:
+        \begin{itemize}
+            \item \textbf{BERT} (Google, 2018)
+            \item \textbf{ELMo} (Allen Institute for AI, 2018)
+            \item \textbf{GPT-2} (OpenAI, 2019)
+        \end{itemize}
+        \item Tunable pre-trained models available
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Word2Vec Overview}
+    \begin{itemize}
+        \item Word2Vec learns word embeddings from large text corpora.
+        \item Two main architectures:
+        \begin{itemize}
+            \item Continuous Bag-of-Words (CBOW)
+            \item Skip-gram
+        \end{itemize}
+        \item Both models use neural networks to predict words based on context.
+    \end{itemize}
+\end{frame}
+
+\subsection{Word2Vec – Continuous Bag-of-Words (CBOW)}
+\begin{frame}[allowframebreaks]{Word2Vec – CBOW}
+    \begin{itemize}
+        \item \textbf{Goal:} Predict target word from context.
+        \item \textbf{Architecture:}
+        \begin{itemize}
+            \item \textbf{Input:} Surrounding words (context)
+            \item \textbf{Output:} Target word
+        \end{itemize}
+        \item Faster to train than Skip-gram.
+        \item \textbf{Example:}
+        \begin{itemize}
+            \item Context: ``the \_\_\_ sat on the mat'' $\rightarrow$ Predict ``cat''
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/vector-space/cbow_architecture_mikolov.png}
+        \caption{CBOW Architecture}
+        \caption*{\tiny Source: Mikolov et al., ``Efficient Estimation of Word Representations in Vector Space'', arXiv:1301.3781, Fig.~1 (left).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{images/vector-space/cbow-1.png}
+        \caption{CBOW in the embedding pipeline: the model fills in the missing centre word.}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Center word prediction: rationale}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/vector-space/center-word-pred.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Creating a training example}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/vector-space/training-example.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{From corpus to training}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/vector-space/corpus2training.png}
+        \caption*{\tiny Source: DeepLearning.AI, \textit{NLP with Probabilistic Models} (Coursera), Week~4: Word Embeddings with Neural Networks.}
+    \end{figure}
+\end{frame}
+
+\subsection{Word2Vec – Skip-Gram}
+\begin{frame}[allowframebreaks]{Word2Vec – Skip-Gram}
+    \begin{itemize}
+        \item \textbf{Goal:} Predict context words from a target word.
+        \item \textbf{Architecture:}
+        \begin{itemize}
+            \item \textbf{Input:} Target word
+            \item \textbf{Output:} Surrounding words (context)
+        \end{itemize}
+        \item Slower to train, but better for rare words.
+        \item \textbf{Example:}
+        \begin{itemize}
+            \item Input: ``cat'' $\rightarrow$ Output: ``the'', ``sat'', ``on'', ``the'', ``mat''
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/vector-space/skipgram_architecture_mikolov.png}
+        \caption{Skip-Gram Architecture}
+        \caption*{\tiny Source: Mikolov et al., ``Efficient Estimation of Word Representations in Vector Space'', arXiv:1301.3781, Fig.~1 (right).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/skipgram-2.png}
+        \caption*{\tiny Source: K. Ezra, ``Word Embedding [Complete Guide]'', OpenGenus IQ (carries no credit there); panel (a) reproduces Mikolov et al., arXiv:1301.3781, Fig.~1 (right).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{CBOW vs Skip-Gram}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/cbow-skipgram.png}
+        \caption*{\tiny Source: F. Omarzai, ``Word2Vec (CBOW, Skip-gram) In Depth'', Medium, 1 August 2024.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Limitations of Word2Vec}
+    \begin{itemize}
+        \item Does not consider sub-word information.
+        \item Same vector for all senses of a word (polysemy issue).
+        \item Ignores word order within the context window.
+    \end{itemize}
+\end{frame}% ---- sections/vector-space/glove ----
+\section{GloVe – Global Vectors}
+\begin{frame}{}
+    \LARGE GloVe – Global Vectors
+\end{frame}
+
+\begin{frame}[allowframebreaks]{GloVe – Global Vectors}
+    \textbf{Proposed by:} Pennington et al., 2014
+
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Combines global matrix factorization with local context windows.
+        \item Captures co-occurrence statistics of words across entire corpus.
+        \item Embeddings reflect ratios of co-occurrence probabilities.
+    \end{itemize}
+
+\framebreak
+    \textbf{Loss function:}
+    \[
+        J = \sum_{i,j=1}^{V} f(X_{ij}) \left( w_i^\top \tilde{w}_j + b_i + \tilde{b}_j - \log X_{ij} \right)^2
+    \]
+    where:
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item $X_{ij}$: number of times word $j$ occurs in the context of word $i$
+        \item $P_{ij}$: probability of word $j$ in the context of $i$
+        \item $w_i, \tilde{w}_j$: word and context word vectors
+        \item $b_i, \tilde{b}_j$: bias terms
+        \item $f$: weighting function
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/glove-2.png}
+        \caption*{\tiny Source: N. Birajdar, ``Word2Vec Research Paper Explained'', Towards Data Science, 16 March 2021 (figure by the author).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/vector-space/glove-1.png}
+        \caption*{\tiny Source: Batzdorfer et al., ``Conspiracy theories on Twitter: emerging motifs and temporal dynamics during the COVID-19 pandemic'', \textit{International Journal of Data Science and Analytics} 13(4), 2022, Fig.~1 (CC BY 4.0).}
+    \end{figure}
+\end{frame}% ---- sections/vector-space/fasttext ----
+\section{fastText – Subword Embeddings}
+\begin{frame}{}
+    \LARGE fastText – Subword Embeddings
+\end{frame}
+
+\begin{frame}[allowframebreaks]{fastText – Key Ideas}
+    \begin{itemize}
+        \item Developed by Facebook AI (2016)
+        \item Builds on Word2Vec's skip-gram model by incorporating character n-grams
+        \item Useful for morphologically rich languages and rare words
+        \item Better handling of OOV (out-of-vocabulary) words: an unseen word still has n-grams, so its vector is the sum of those
+        \item The same name also covers a companion supervised text classifier from the same group
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/vector-space/fasttext-1.png}
+        \caption*{\tiny Source: Joulin et al., ``Bag of Tricks for Efficient Text Classification'', EACL 2017, Fig.~1. This is the fastText \emph{classifier}, not the subword embedding model.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/vector-space/fasttext-2.png}
+        \caption*{\tiny Source: Balodis \& Deksne, ``FastText-Based Intent Detection for Inflected Languages'', \emph{Information} 10(5):161, 2019, Fig.~1.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{fastText – Example}
+    \begin{itemize}
+        \item Word \texttt{playing}, first padded with boundary symbols: \texttt{<playing>}
+        \item Character n-grams (n=3): \texttt{<pl}, \texttt{pla}, \texttt{lay}, \texttt{ayi}, \texttt{yin}, \texttt{ing}, \texttt{ng>}
+        \item The whole word is kept as one extra sequence: \texttt{<playing>}
+        \item Word vector = sum of n-gram vectors
+        \item The boundary symbols separate affixes from the same letters elsewhere: \texttt{<her>} (the word \emph{her}) is a different n-gram from \texttt{her} inside \emph{where}
+        \item In practice every n-gram with $3 \leq n \leq 6$ is used, not only $n = 3$
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Comparison: Word2Vec vs. GloVe vs. fastText}
+    \begin{table}[h!]
+        \centering
+        \renewcommand{\arraystretch}{1.6}
+        \begin{tabular}{lccc}
+            \toprule
+            \textbf{Feature} & \textbf{Word2Vec} & \textbf{GloVe} & \textbf{fastText} \\
+            \midrule
+            Trains on individual context windows  & \checkmark & --         & \checkmark \\
+            Trains on global co-occurrence counts & --         & \checkmark & --         \\
+            Subword Info                          & --         & --         & \checkmark \\
+            Handles OOV                           & --         & --         & \checkmark \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    \vspace{0.5em}
+    {\small GloVe does use a context window (ten words each side, weighted $1/d$) to build the co-occurrence matrix. The distinction is what it trains on afterwards: the aggregated counts, not the individual windows.}
+\end{frame}% ---- sections/vector-space/limitations ----
+\section{Limitations of Vector Space Models}
+\begin{frame}[allowframebreaks]{Limitations of Vector Space Models}
+    \begin{itemize}
+        \item \textbf{High Dimensionality:}
+        \begin{itemize}
+            \item Vectors can become very high-dimensional, leading to computational inefficiency.
+            \item Curse of dimensionality: distance metrics become less meaningful.
+        \end{itemize}
+        \item \textbf{Sparsity:}
+        \begin{itemize}
+            \item One-hot vectors are sparse, leading to inefficiencies in storage and computation.
+            \item Dense vectors mitigate this but still require large datasets for effective training.
+        \end{itemize}
+        \item \textbf{Lack of Context:}
+        \begin{itemize}
+            \item Traditional VSMs do not capture word context effectively.
+            \item Same word can have different meanings in different contexts (polysemy).
+        \end{itemize}
+\framebreak
+        \item \textbf{Semantic Limitations:}
+        \begin{itemize}
+            \item Cannot capture complex relationships like negation or antonymy.
+            \item One surface form can carry unrelated senses (e.g., ``bank'' as a financial institution vs. ``bank'' of a river), yet it gets a single vector.
+        \end{itemize}
+        \item \textbf{Scalability:}
+        \begin{itemize}
+            \item As vocabulary size increases, the term-document matrix becomes larger and more sparse.
+            \item Requires significant computational resources for training and inference.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/vector-space/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Summary
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \begin{itemize}
+        \item \textbf{Contextual embeddings} (ELMo, BERT, GPT): Word vectors depend on sentence context.
+        \item \textbf{Multilingual embeddings} and cross-lingual models.
+        \item \textbf{Graph-based embeddings} (e.g., knowledge graph completion).
+        \item \textbf{Hybrid embeddings}: Combining structured and unstructured data.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Key Takeaways}
+    \begin{itemize}
+        \item Vector Space Models (VSMs) are foundational for modern NLP.
+        \item Word embeddings capture semantic relationships in a continuous space.
+        \item Word2Vec, GloVe, and fastText are key methods for generating word vectors.
+        \item Dense embeddings outperform one-hot vectors in capturing meaning and relationships.
+        \item Future work focuses on contextual, multilingual, and hybrid embeddings.
+    \end{itemize}
+\end{frame}% ---- sections/vector-space/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE References
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \begin{thebibliography}{11}
+        \bibitem{mikolov2013}
+        Mikolov, T., Chen, K., Corrado, G., \& Dean, J. (2013).\\
+        Efficient Estimation of Word Representations in Vector Space.\\
+        \textit{arXiv:1301.3781}.
+
+        \bibitem{mikolov2013b}
+        Mikolov, T., Sutskever, I., Chen, K., Corrado, G. S., \& Dean, J. (2013).\\
+        Distributed Representations of Words and Phrases and their Compositionality.\\
+        \textit{Advances in Neural Information Processing Systems 26 (NIPS 2013)}. arXiv:1310.4546.\\
+        (Introduces negative sampling, hence SGNS.)
+
+        \bibitem{pennington2014}
+        Pennington, J., Socher, R., \& Manning, C. D. (2014).\\
+        GloVe: Global Vectors for Word Representation.\\
+        \textit{EMNLP}, 1532--1543.
+
+        \bibitem{bojanowski2017}
+        Bojanowski, P., Grave, E., Joulin, A., \& Mikolov, T. (2017).\\
+        Enriching Word Vectors with Subword Information.\\
+        \textit{TACL}, 5, 135--146.
+
+        \bibitem{joulin2017}
+        Joulin, A., Grave, E., Bojanowski, P., \& Mikolov, T. (2017).\\
+        Bag of Tricks for Efficient Text Classification.\\
+        \textit{EACL}, 427--431. arXiv:1607.01759.
+
+        \bibitem{jurafsky2026}
+        Jurafsky, D., \& Martin, J. H. (2026).\\
+        Speech and Language Processing (3rd ed. draft, release of January 6, 2026),\\
+        Chapter 5: Embeddings.\\
+        \url{https://web.stanford.edu/~jurafsky/slp3/}
+
+        \bibitem{stanfordnlp}
+        Stanford NLP Slides.\\
+        \url{https://web.stanford.edu/class/cs224n}
+
+        \bibitem{dlaiNLP}
+        DeepLearning.AI. Natural Language Processing Specialization (Coursera).\\
+        Course 1, \textit{NLP with Classification and Vector Spaces}, Week 3: Vector Space Models; and\\
+        Course 2, \textit{NLP with Probabilistic Models}, Week 4: Word Embeddings with Neural Networks.\\
+        \url{https://www.deeplearning.ai/courses/natural-language-processing-specialization/}\\
+        (Lecture slides, Creative Commons; source of most figures in this deck.)
+
+        \bibitem{fasttext}
+        Facebook AI Research (FAIR) – fastText.\\
+        \url{https://fasttext.cc}
+
+        \bibitem{goldberg2016}
+        Goldberg, Y. (2016).\\
+        A Primer on Neural Network Models for NLP.\\
+        \textit{JAIR}, 57, 345--420.
+
+        \bibitem{chrupala2019}
+        Chrupała, G., \& Alishahi, A. (2019).\\
+        Correlating Neural and Symbolic Representations of Language.\\
+        \textit{Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics}, 2952--2962.
+
+        \bibitem{balodis2019}
+        Balodis, K., \& Deksne, D. (2019).\\
+        FastText-Based Intent Detection for Inflected Languages.\\
+        \textit{Information}, 10(5), 161.
+
+        \bibitem{batzdorfer2022}
+        Batzdorfer, V., Steinmetz, H., Biella, M., \& Alizadeh, M. (2022).\\
+        Conspiracy Theories on Twitter: Emerging Motifs and Temporal Dynamics During the COVID-19 Pandemic.\\
+        \textit{International Journal of Data Science and Analytics}, 13(4), 315--333.
+    \end{thebibliography}
+\end{frame}
+
+
+\end{document} 

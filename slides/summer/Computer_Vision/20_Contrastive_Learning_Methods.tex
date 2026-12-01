@@ -1,0 +1,725 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/20_Contrastive_Learning_Methods.pdf
+% Flattened from LaTeX/Computer_Vision/20_Contrastive_Learning_Methods.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Contrastive Learning Methods]{Contrastive Learning Methods}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/ssl+contrastive/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://uvadlc-notebooks.readthedocs.io/en/latest/_images/simclr_contrastive_learning.png}{images/ssl+contrastive/cover.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{\scriptsize Source: UvA Deep Learning Tutorials (P. Lippe), SimCLR tutorial; figure credit Chen et al.\ (SimCLR).}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/contrastive/complete/motivation ----
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://framerusercontent.com/images/BTYwexvG8pobxihJcbBy0Vp4aE.png}{images/contrastive/architecture.png}{height=0.8\textheight,width=1\textwidth,keepaspectratio}
+        {\footnotesize [Source: \url{https://framerusercontent.com/images/BTYwexvG8pobxihJcbBy0Vp4aE.png}]}
+    \end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Recap \& Contrastive Learning: Motivation}
+
+\textbf{Where We Are}
+\begin{itemize}
+    \item Pretext tasks enable self-supervised learning by creating artificial labels.
+    \item Instance discrimination treats each image as its own class, encouraging unique representations.
+    \item MoCo framework uses a dynamic dictionary with a queue and momentum encoder for contrastive learning.
+    \item \textbf{Limitations of MoCo:}
+    \begin{itemize}
+        \item Need for large memory banks
+        \item Complexity of momentum encoders
+        \item Sensitivity to negative sampling
+    \end{itemize}
+    \end{itemize}
+
+\framebreak
+
+\textbf{Why Evolve?}
+\begin{itemize}
+    \item Wouldn't it be great if we could get rid of all that extra memory and complicated tricks?
+    \item Can we squeeze even more out of the positive pairs we already have?
+    \item What if our models could focus on the big picture, not just tiny pixel details?
+\end{itemize}
+
+\end{frame}% ---- sections/contrastive/complete/learning_outcomes ----
+\begin{frame}[allowframebreaks]{Contrastive Learning: Learning Outcomes}
+    By the end of this lecture, you will be able to:
+    \begin{itemize}
+        \setlength{\itemsep}{-0.1em}
+        \item Trace how contrastive learning evolved from MoCo $\rightarrow$ SimCLR $\rightarrow$ BYOL $\rightarrow$ DINO $\rightarrow$ iBOT.
+        \item Identify the design trade-offs: memory vs.\ compute, and negative sampling vs.\ representational collapse.
+        \item Explain how batch size and temperature ($\tau$) shape the learned embeddings.
+        \item Explain why the projection head is dropped when moving to downstream tasks.
+        \item Analyze how BYOL avoids representational collapse without negative pairs.
+        \item Illustrate why centering and sharpening the teacher's outputs prevent collapse in DINO.
+    \end{itemize}
+\end{frame}
+% ---- sections/contrastive/complete/simclr ----
+\section{Simple Framework for Contrastive Learning (SimCLR)}
+\begin{frame}{}
+    \LARGE Contrastive Learning: \textbf{Simple Framework for Contrastive Learning (SimCLR)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{SimCLR: Simple Framework for Contrastive Learning}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_72_1_img.png}
+\end{figure}
+
+\framebreak
+
+\textbf{What is SimCLR?}
+\begin{itemize}
+    \item A simple and powerful method for learning image features without labels.
+    \item Uses contrastive learning:
+    \begin{itemize}
+        \item Pulls similar images (augmentations of the same image) closer together.
+        \item Pushes different images (from different sources) further apart.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_73_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Kornblith, Norouzi \& Hinton, ``A Simple Framework for Contrastive Learning of Visual Representations,'' ICML 2020, Fig.~2.}
+
+\framebreak
+
+\textbf{Why was SimCLR created?}
+\begin{itemize}
+    \item Earlier contrastive learning methods needed extra tricks:
+    \begin{itemize}
+        \item Memory banks to store negative examples.
+        \item Special momentum encoders.
+    \end{itemize}
+    \item SimCLR avoids these by:
+    \begin{itemize}
+        \item Using very large batch sizes.
+        \item Always having plenty of negative examples in each batch.
+    \end{itemize}
+    \item This makes SimCLR simpler and easier to train.
+\end{itemize}
+
+\framebreak
+
+\textbf{How does SimCLR work?}
+\begin{itemize}
+    \item \textbf{Augmentation pipeline:}
+        \begin{itemize}
+            \item Each image is randomly cropped.
+            \item Color is changed.
+            \item Sometimes blurred.
+            \item This creates two different views of the same image.
+        \end{itemize}
+    \framebreak
+    \item \textbf{Encoder + Projection Head:}
+        \begin{itemize}
+            \item Both views go through a neural network encoder ($f(\cdot)$).
+            \item Then, they pass through a small MLP called the projection head ($g(\cdot)$).
+            \item This gives the final representations.
+        \end{itemize}
+    \framebreak
+    \item \textbf{Contrastive Loss (NT-Xent):}
+        \begin{itemize}
+            \item The model pulls together representations of two views of the same image.
+            \item It pushes apart representations of different images.
+            \item The loss function is:
+            \[
+            \ell_{i,j} = -\log \frac{\exp(\text{sim}(z_i, z_j)/\tau)}{\sum_{k \neq i} \exp(\text{sim}(z_i, z_k)/\tau)}
+            \]
+            \item $\text{sim}(z_i, z_j)$ is the similarity between two representations.
+            \item $\tau$ is a temperature parameter.
+        \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{images/contrastive/slide_74_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Kornblith, Norouzi \& Hinton, ``A Simple Framework for Contrastive Learning of Visual Representations,'' ICML 2020, Algorithm~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_75_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Kornblith, Norouzi \& Hinton, ``A Simple Framework for Contrastive Learning of Visual Representations,'' ICML 2020, Fig.~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_76_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Kornblith, Norouzi \& Hinton, ``A Simple Framework for Contrastive Learning of Visual Representations,'' ICML 2020, Fig.~7.}
+
+\framebreak
+
+\textbf{What did we learn from SimCLR?}
+\begin{itemize}
+    \item Using strong data augmentations is really important for learning good features.
+    \item Adding a nonlinear projection head (the MLP) helps the model learn better representations.
+    \item SimCLR needs large batch sizes, which means it requires a lot of computing power.
+\end{itemize}
+\end{frame}
+
+
+
+\begin{frame}[allowframebreaks]{MoCov2 vs. SimCLR}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_77_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Fan, Girshick \& He, ``Improved Baselines with Momentum Contrastive Learning,'' arXiv:2003.04297, 2020, Fig.~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_78_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Fan, Girshick \& He, ``Improved Baselines with Momentum Contrastive Learning,'' arXiv:2003.04297, 2020, Table~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_79_1_img.png}
+\end{figure}
+{\footnotesize Source: Chen, Fan, Girshick \& He, ``Improved Baselines with Momentum Contrastive Learning,'' arXiv:2003.04297, 2020, Table~2.}
+
+\end{frame}% ---- sections/contrastive/complete/byol ----
+\section{Bootstrap Your Own Latent (BYOL)}
+\begin{frame}{}
+    \LARGE Contrastive Learning: \textbf{Bootstrap Your Own Latent (BYOL)}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{BYOL (Bootstrap Your Own Latent)}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_80_1_img.jpg}
+\end{figure}
+
+\framebreak
+
+\textbf{Why BYOL?}
+\begin{itemize}
+    \item Most contrastive methods use both positive and negative pairs.
+    \item BYOL asks: Can we learn good features without negative pairs?
+    \item BYOL shows it is possible to skip negatives and still learn useful representations.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_81_1_img.jpg}
+\end{figure}
+{\footnotesize Source: Grill et al., ``Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning,'' NeurIPS 2020, Fig.~2.}
+
+\framebreak
+
+\textbf{How does BYOL work?}
+\begin{itemize}
+    \item There are two networks: an \textbf{online network} and a \textbf{target network}. Both start out the same.
+    \item Each network has an encoder (think of it as a feature extractor).
+    \item The online network has an extra part called the \textbf{predictor head}.
+    \item The target network's parameters are updated slowly using the online network's parameters (using something called an exponential moving average).
+    \item The goal is simple: make the online network's prediction as close as possible to the target network's output, using mean squared error between their normalized outputs.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/contrastive/slide_82_1_img.png}
+\end{figure}
+{\footnotesize Source: ResearchGate, ``BYOL neural architecture'' (\url{https://www.researchgate.net/figure/BYOL-neural-architecture_fig5_368988438}).}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.76\textheight,keepaspectratio]{images/contrastive/slide_83_1_img.jpg}
+\end{figure}
+{\footnotesize Source: Grill et al., ``Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning,'' NeurIPS 2020, Fig.~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_84_1_img.png}
+\end{figure}
+{\footnotesize Source: Grill et al., ``Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning,'' NeurIPS 2020, Table~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_85_1_img.png}
+\end{figure}
+{\footnotesize Source: Grill et al., ``Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning,'' NeurIPS 2020, Table~3.}
+
+\framebreak
+
+\textbf{What's special about BYOL?}
+\begin{itemize}
+    \item Even though there are no explicit negatives, the asymmetry between the online and target networks (the predictor plus the slowly updated target) prevents collapse.
+    \item This means we don't need huge batch sizes or to search for negative samples.
+    \item BYOL makes self-supervised learning simpler and more efficient!
+\end{itemize}
+\end{frame}% ---- sections/contrastive/complete/dino ----
+\section{Distillation with No Labels (DINO)}
+\begin{frame}{}
+    \LARGE Contrastive Learning: \textbf{Distillation with No Labels (DINO)}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{DINO (Distillation with No Labels)}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_86_1_img.jpg}
+\end{figure}
+
+\framebreak
+
+\textbf{Why DINO?}
+\begin{itemize}
+    \item Learns useful features from images without any labels.
+    \item Helps the model understand both the big picture and small details.
+    \item Shows that self-distillation alone, with no labels or negatives, produces strong features.
+\end{itemize}
+
+\framebreak
+
+\begin{columns}[b]
+    \column{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_87_1_img.jpg}
+        \end{figure}
+    \column{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_87_2_img.jpg}
+        \end{figure}
+\end{columns}
+{\footnotesize Source: Caron et al., ``Emerging Properties in Self-Supervised Vision Transformers,'' ICCV 2021, Fig.~2.}
+
+\framebreak
+
+\textbf{How does DINO work?}
+\begin{itemize}
+    \item \textbf{Student and Teacher Networks:} \\
+    There are two networks with the same design. The teacher is just a slowly updated version of the student (using EMA).
+    \item \textbf{Multi-crop Strategy:} \\
+    The model looks at the same image in different ways (two large views and several small crops) to learn features that work at different scales.
+    \item \textbf{No Negatives Needed:} \\
+    Instead of comparing with negative samples, DINO uses a cross-entropy loss on soft similarity scores between the student and teacher outputs.
+    \item \textbf{Avoiding Collapse:} \\
+    To make sure the model doesn't just output the same thing for every image, DINO centers and sharpens the teacher's outputs.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_88_1_img.jpg}
+\end{figure}
+{\footnotesize Source: Caron et al., ``Emerging Properties in Self-Supervised Vision Transformers,'' ICCV 2021, Algorithm~1.}
+
+\framebreak
+
+\begin{columns}[b]
+    \column{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_89_1_img.png}
+        \end{figure}
+    \column{0.5\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_89_2_img.png}
+        \end{figure}
+\end{columns}
+{\footnotesize Source: Caron et al., ``Emerging Properties in Self-Supervised Vision Transformers,'' ICCV 2021, Table~2.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{images/contrastive/slide_90_1_img.jpg}
+\end{figure}
+{\footnotesize Source: Caron et al., ``Emerging Properties in Self-Supervised Vision Transformers,'' ICCV 2021, Fig.~4.}
+
+\framebreak
+
+\textbf{What makes DINO special?}
+\begin{itemize}
+    \item Learning from both big and small image parts helps the model understand local details.
+    \item Using soft targets (from the teacher) gives the student more useful feedback than just using hard negatives.
+\end{itemize}
+\end{frame}% ---- sections/contrastive/complete/dinov2 ----
+\section{DINOv2: Improved DINO}
+\begin{frame}{}
+    \LARGE Contrastive Learning: \textbf{DINOv2: Learning Robust Visual Features without Supervision}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{DINOv2}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_93_1_img.png}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.80\textheight,keepaspectratio]{images/contrastive/slide_94_1_img.png}
+\end{figure}
+{\footnotesize Source: Oquab et al., ``DINOv2: Learning Robust Visual Features without Supervision,'' 2023, Table~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_95_1_img.png}
+\end{figure}
+{\footnotesize Source: Oquab et al., ``DINOv2: Learning Robust Visual Features without Supervision,'' 2023, Table~4.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.76\textheight,keepaspectratio]{images/contrastive/slide_96_1_img.png}
+\end{figure}
+{\footnotesize Source: Oquab et al., ``DINOv2: Learning Robust Visual Features without Supervision,'' 2023, Fig.~1.}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \setlength{\tabcolsep}{2pt}%
+    \begin{tabular}{cc}
+        \begin{minipage}{0.48\linewidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/contrastive/slide_97_4_img.png}
+            \captionof{figure}{Feature matching}
+        \end{minipage} &
+        \begin{minipage}{0.48\linewidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/contrastive/slide_97_3_img.png}
+            \captionof{figure}{Image retrieval}
+        \end{minipage} \\
+        \begin{minipage}{0.48\linewidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/contrastive/slide_97_2_img.png}
+            \captionof{figure}{Segmentation}
+        \end{minipage} &
+        \begin{minipage}{0.48\linewidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.30\textheight,keepaspectratio]{images/contrastive/slide_97_1_img.png}
+            \captionof{figure}{Depth prediction}
+        \end{minipage} \\
+    \end{tabular}
+\end{figure}
+{\footnotesize Source: Meta AI, DINOv2 interactive demo, \url{https://dinov2.metademolab.com/}.}
+\end{frame}% ---- sections/contrastive/complete/ibot ----
+\section{Image BERT (iBOT)}
+\begin{frame}{}
+    \LARGE Contrastive Learning: \textbf{Image BERT Pre-Training with Online Tokenizer (iBOT)}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{iBOT}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_91_2_img.png}
+\end{figure}
+    \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/contrastive/slide_91_1_img.png}
+\end{figure}
+{\footnotesize Source: Zhou et al., ``iBOT: Image BERT Pre-Training with Online Tokenizer,'' ICLR 2022, Fig.~3.}
+
+\framebreak
+
+\textbf{Why iBOT?}
+\begin{itemize}
+    \item Improves self-supervised learning for vision transformers.
+    \item Combines two main ideas:
+    \begin{itemize}
+        \item Learning from missing pieces of images (like solving a puzzle).
+        \item Learning by copying a smart teacher model.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\textbf{How does it work?}
+\begin{itemize}
+    \item \textbf{Masked Image Modeling (MIM):} Randomly hide some image patches, so the model has to guess what's missing.
+    \item \textbf{Online Distillation:} There's a student model and a teacher model. The student tries to predict both the overall image and the hidden patches, using hints from the teacher.
+    \item \textbf{Teacher as EMA:} The teacher isn't trained directly. Instead, it's a slow-moving average of the student, just like in DINO or BYOL.
+    \item \textbf{Losses:}
+    \begin{itemize}
+        \item \textbf{Image-level distillation:} The student learns to match the teacher's understanding of the whole image.
+        \item \textbf{Token-level distillation:} The student also learns to match the teacher's guesses for the hidden patches.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{columns}[b]
+    \column{0.35\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_92_2_img.png}
+        \end{figure}
+    \column{0.65\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/slide_92_1_img.png}
+        \end{figure}
+\end{columns}
+{\footnotesize Source: Zhou et al., ``iBOT: Image BERT Pre-Training with Online Tokenizer,'' ICLR 2022, Fig.~1 (left) and Table~6 (right).}
+
+\framebreak
+
+\textbf{Why is this cool?}
+\begin{itemize}
+    \item Mixing MIM and distillation helps the model learn both big-picture (global) and detailed (local) features.
+    \item iBOT gives strong linear-probe and fine-tuning results on ImageNet-1K (82.3\% linear, 87.8\% fine-tuned) and transfers well to dense tasks such as detection and segmentation.
+\end{itemize}
+\end{frame}% ---- sections/contrastive/complete/weak_supervised_learning ----
+\section{Weakly Supervised Learning (WSL)}
+\begin{frame}{}
+    \LARGE Weakly Supervised Learning (WSL)
+\end{frame}
+
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://ai.stanford.edu/blog/assets/img/posts/2019-03-03-weak_supervision/dp.png}{images/contrastive/wsl-architecture.png}{height=0.9\textheight,width=1\textwidth,keepaspectratio}
+        {\footnotesize Source: A. Ratner, P. Varma, B. Hancock, C. R\'e et al., ``Weak Supervision: A New Programming Paradigm for Machine Learning,'' Stanford AI Lab blog, 2019.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is Weakly Supervised Learning?}
+    \begin{itemize}
+        \item Sometimes, we don't have perfect data or labels for training.
+        \item \textbf{Weakly Supervised Learning (WSL)} helps us learn even when our labels are not ideal.
+        \item There are different ways labels can be ``weak'':
+        \begin{itemize}
+            \item \textbf{Incomplete labels:} Only some data points have labels.
+            \item \textbf{Inexact labels:} Labels are not very detailed (e.g., we know what’s in an image, but not where).
+            \item \textbf{Inaccurate labels:} Some labels might be wrong or noisy.
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.76\textheight,keepaspectratio]{images/contrastive/snorkel.png}
+    \end{figure}
+    {\footnotesize Source: K. Khvatova, ``Weakly Supervised Learning: Introduction and Best Practices,'' Data Science Milan, 2019 (slides).}
+
+    \framebreak
+    \textbf{Why do we use WSL?}
+    \begin{itemize}
+        \item Getting perfect labels for all data is expensive and slow.
+        \item Experts are needed to label some data, which costs a lot.
+        \item WSL lets us use cheaper, less perfect labels to train our models.
+    \end{itemize}
+
+    \framebreak
+    \textbf{When is WSL useful?}
+    \begin{itemize}
+        \item When we have lots of data but not enough labels (like in medical images).
+        \item When we can use rules or existing knowledge to help label data (like using a dictionary for text).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{WSL Taxonomy \& Approaches}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/contrastive/weak-supervised.png}
+    \end{figure}
+    {\footnotesize Adapted from Zhi-Hua Zhou, ``A Brief Introduction to Weakly Supervised Learning,'' \emph{National Science Review} 5(1), 2018, Fig.~1.}
+
+    \framebreak
+    \textbf{How can we do Weakly Supervised Learning?}
+    \begin{itemize}
+        \item \textbf{Programmatic Labeling (Data Programming)}
+        \begin{itemize}
+            \item Write simple rules (labeling functions) to label data automatically.
+            \item Use a tool like Snorkel to combine these noisy labels and clean them up.
+            \item Steps: Unlabeled data $\rightarrow$ Rules $\rightarrow$ Cleaned labels $\rightarrow$ Train model.
+            \item (Snorkel: Ratner et al., 2017)
+        \end{itemize}
+        \framebreak
+        \item \textbf{Multiple Instance Learning (MIL)}
+        \begin{itemize}
+            \item Sometimes we only know if a group (bag) has something, not which item.
+            \item Example: We know an image has a cat, but not where.
+            \item The model learns to find the right items inside each group.
+            \item Used in medical images, object detection, etc.
+        \end{itemize}
+        \framebreak
+        \item \textbf{Webly / Noisy Label Learning}
+        \begin{itemize}
+            \item Get labels from the internet or crowdsourcing; they can be messy!
+            \item Use special tricks to handle wrong or noisy labels (like Co-teaching).
+        \end{itemize}
+        \framebreak
+        \item \textbf{Hybrid Methods (Semi + Weak Supervision)}
+        \begin{itemize}
+            \item Mix a small set of good labels with lots of weak ones.
+            \item Use tricks like pseudo-labeling or learning in steps.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/contrastive/complete/summary ----
+\section{Summary}
+\begin{frame}[allowframebreaks]{Summary}
+\begin{itemize}
+    \item \textbf{SimCLR:}
+    \begin{itemize}
+        \item Simple framework for contrastive learning.
+        \item Uses data augmentation and contrastive loss.
+    \end{itemize}
+    \item \textbf{BYOL:}
+    \begin{itemize}
+        \item Self-supervised approach without negative pairs.
+        \item Uses two networks: online and target.
+    \end{itemize}
+    \item \textbf{DINO:}
+    \begin{itemize}
+        \item Self-distillation method without labels.
+        \item Uses teacher-student networks and knowledge distillation.
+    \end{itemize}
+
+    \framebreak
+
+    \item \textbf{DINOv2:}
+    \begin{itemize}
+        \item Improved version of DINO.
+        \item Enhanced training strategies and architectures.
+        \item Better performance and scalability.
+    \end{itemize}
+    \item \textbf{iBOT:}
+    \begin{itemize}
+        \item Combines contrastive learning with masked image modeling.
+        \item Uses BERT-style pretraining and vision transformers.
+    \end{itemize}
+\end{itemize}
+\end{frame}% ---- sections/contrastive/complete/references ----
+\begin{frame}{}
+    \LARGE Contrastive Learning: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\begin{thebibliography}{99}
+
+\bibitem{simclr}
+Ting Chen, Simon Kornblith, Mohammad Norouzi, Geoffrey Hinton. \emph{A Simple Framework for Contrastive Learning of Visual Representations.} ICML 2020. \href{https://arxiv.org/abs/2002.05709}{arXiv:2002.05709}.
+
+\bibitem{mocov2}
+Xinlei Chen, Haoqi Fan, Ross Girshick, Kaiming He. \emph{Improved Baselines with Momentum Contrastive Learning.} arXiv:2003.04297, 2020. \href{https://arxiv.org/abs/2003.04297}{arXiv:2003.04297}.
+
+\bibitem{byol}
+Jean-Bastien Grill et al. \emph{Bootstrap Your Own Latent: A New Approach to Self‑Supervised Learning.} NeurIPS 2020. \href{https://arxiv.org/abs/2006.07733}{arXiv:2006.07733}.
+
+\bibitem{dino}
+Mathilde Caron et al. \emph{Emerging Properties in Self‑Supervised Vision Transformers.} ICCV 2021. \href{https://arxiv.org/abs/2104.14294}{arXiv:2104.14294}.
+
+\bibitem{ibot}
+Jinghao Zhou, Chen Wei, Huiyu Wang, Wei Shen, Cihang Xie, Alan Yuille, Tao Kong. \emph{iBOT: Image BERT Pre-Training with Online Tokenizer.} ICLR 2022. \href{https://arxiv.org/abs/2111.07832}{arXiv:2111.07832}.
+
+\bibitem{dinov2}
+Maxime Oquab et al. \emph{DINOv2: Learning Robust Visual Features without Supervision.} arXiv:2304.07193, 2023. \href{https://arxiv.org/abs/2304.07193}{arXiv:2304.07193}.
+
+\bibitem{khvatova2019}
+Kristina Khvatova. \emph{Weakly Supervised Learning: Introduction and Best Practices.} Data Science Milan, 2019.
+
+\bibitem{zhou2018wsl}
+Zhi-Hua Zhou. \emph{A Brief Introduction to Weakly Supervised Learning.} National Science Review, 5(1), 2018.
+
+\bibitem{snorkel}
+Alex Ratner et al. \emph{Snorkel: Rapid Training Data Creation with Weak Supervision.} Proceedings of the VLDB Endowment, 2017. \href{https://arxiv.org/abs/1711.10160}{arXiv:1711.10160}.
+
+\bibitem{sail2019weaksup}
+Alex Ratner, Paroma Varma, Braden Hancock, Chris R\'e et al. \emph{Weak Supervision: A New Programming Paradigm for Machine Learning.} Stanford AI Lab blog, 2019. \href{https://ai.stanford.edu/blog/weak-supervision/}{ai.stanford.edu/blog/weak-supervision}.
+
+\bibitem{simsiam}
+\textbf{Related:} Xinlei Chen, Kaiming He. \emph{Exploring Simple Siamese Representation Learning.} CVPR 2021. \href{https://arxiv.org/abs/2011.10566}{arXiv:2011.10566}.
+
+\bibitem{lecun}
+\textbf{Tutorial:} Yann LeCun’s Lectures on Self‑Supervised Learning (YouTube).
+
+\bibitem{simclr-code}
+\textbf{Code:} \href{https://github.com/google-research/simclr}{SimCLR (TensorFlow)}
+
+\bibitem{byol-code}
+\textbf{Code:} \href{https://github.com/lucidrains/byol-pytorch}{BYOL (PyTorch)}
+
+\bibitem{dino-code}
+\textbf{Code:} \href{https://github.com/facebookresearch/dino}{DINO (PyTorch)}
+
+\bibitem{ibot-code}
+\textbf{Code:} \href{https://github.com/bytedance/ibot}{iBOT (PyTorch)}
+
+\end{thebibliography}
+\end{frame}
+\end{document}

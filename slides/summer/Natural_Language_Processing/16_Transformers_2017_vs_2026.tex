@@ -1,0 +1,775 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/16_Transformers_2017_vs_2026.pdf
+% Flattened from LaTeX/Natural_Language_Processing/16_Transformers_2017_vs_2026.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Transformers: 2017 vs 2026 (~90-minute graduate outline)
+% Narrative thread: hardware-aware scaling. Each section pairs the 2017 default
+% with what replaced it, so the sections are ordered by where the cost moved
+% (block internals, then memory traffic, then per-token compute), not by date.
+\documentclass[10pt,aspectratio=169]{beamer}
+
+
+\title[Transformers: 2017 vs 2026]{Transformers: 2017 vs 2026\\(Multimodal LLMs, MoE, Attention at Scale)}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/transformers-2017-v-2026/toc ----
+\begin{frame}[allowframebreaks]{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Roadmap: 2017 to 2026, five key engineering changes
+    \item Baseline (2017): encoder--decoder Transformer, self-attention, and multi-head attention
+    \item Positional information: sinusoidal encodings, RoPE, and ALiBi
+    \item Normalization: transformer block, Post-LN $\to$ Pre-LN, RMSNorm, and QK-Norm
+    \item Activations: from ReLU to SwiGLU
+    \item Inference memory and attention variants: KV cache, MQA/GQA, MLA, sliding windows, and decoder-only LLMs
+    \item FlashAttention: IO-aware exact attention
+    \item Mixture of Experts (MoE): routing, milestones, and Mixtral
+    \item State-space models: S4, Mamba, the SSD duality, and hybrid stacks
+    \item Multimodality: vision--language models and fusion patterns (early, middle, late)
+    \framebreak
+    \item Test-time compute: reasoning models and thinking tokens
+    \item Synthesis and discussion: 2017 vs.\ 2026 comparison and summary
+    \item References and further reading
+  \end{enumerate}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/roadmap ----
+% ============================================================================
+\section{Roadmap: 2017 to 2026}
+% ============================================================================
+
+\begin{frame}{Five Key Engineering Changes (2017 $\to$ 2026)}
+  \begin{enumerate}\itemsep0.1em
+    \item \textbf{New defaults inside the block:} relative positions (RoPE), normalization moved before each sublayer and simplified to RMSNorm, gated feed-forward blocks (SwiGLU), and biases dropped.
+    \item \textbf{Bandwidth matters more than just speed:} New attention methods like FlashAttention focus on moving data efficiently and using memory well.
+    \item \textbf{From fixed to flexible compute:} Models now adjust their computation and memory use based on the input (using tools like sparse MoE).
+    \item \textbf{From separate to unified input streams:} Instead of having different pieces for text, images, etc., everything is processed together in one sequence, with new practical challenges.
+    \item \textbf{More thinking during use:} Some new models use extra internal steps (``thinking tokens'') for harder questions, shifting cost to longer decoding instead of just bigger models.
+  \end{enumerate}
+  \vfill
+  {\scriptsize \textbf{Plus one thread that is not a change to the transformer:} state-space models replace attention with a fixed-size recurrent state. S4 (2021) $\to$ Mamba (2023) $\to$ Mamba-2, Jamba (2024) $\to$ hybrid stacks (2025+).}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/baseline-2017 ----
+\section{Baseline (2017): encoder--decoder Transformer}
+
+\begin{frame}{The 2017 Transformer}
+  \centering
+  \includegraphics[width=0.5\paperwidth,height=0.82\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_attention_overview_qkv_architecture.png}\\[0.2em]
+  {\scriptsize Composite overview slide, source unidentified; the encoder--decoder stacks are after Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{What the 2017 Design Optimized For}
+  \begin{itemize}
+    \item[$\blacktriangleright$] The 2017 target was \emph{training} throughput. Replacing recurrence with self-attention made every position computable at once, which cut the wall-clock time to convergence.
+    \item[$\blacktriangleright$] Nothing in that design was tuned for serving. Attention was written as three passes over an $N \times N$ score matrix in main memory, every head kept its own keys and values, and each generated token cost exactly one forward pass.
+    \item[$\blacktriangleright$] By 2026 the binding constraint has moved: a model is trained once and served billions of times, so memory traffic and cache size decide the cost per token.
+    \item[$\blacktriangleright$] Most of the changes in this lecture follow from that shift, and they leave the mathematics of attention largely intact.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The 2017 Building Blocks (Recap)}
+  \begin{columns}
+    \begin{column}{0.53\textwidth}
+      \begin{itemize}
+        \item[$\blacktriangleright$] Tokenization and input embeddings
+        \item[$\blacktriangleright$] Sinusoidal position encodings
+        \item[$\blacktriangleright$] Self-attention over Query, Key, Value
+        \item[$\blacktriangleright$] Multi-head attention
+        \item[$\blacktriangleright$] Feed-forward blocks with Add \& Norm
+        \item[$\blacktriangleright$] Encoder stack, decoder stack, masked and cross-attention
+      \end{itemize}
+\end{column}
+    \begin{column}{0.47\textwidth}
+      \centering
+      \includegraphics[width=0.9\linewidth,height=0.82\textheight,keepaspectratio]{images/introduction-to-transformers/transformer_vaswani_encoder_decoder_diagram.png}
+
+      {\scriptsize Source: Vaswani et al., ``Attention Is All You Need,'' NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Scaled Dot-Product and Multi-Head Attention (Recap)}
+  \textbf{Scaled dot-product attention:}
+  \begin{align*}
+    \text{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
+  \end{align*}
+
+  \vspace{0.5em}
+  \textbf{Multi-head attention:}
+  \[
+    \mathrm{MultiHead}(Q, K, V) = \mathrm{Concat}(\text{head}_1, \ldots, \text{head}_h)\, W^O
+  \]
+  \[
+    \text{head}_i = \mathrm{Attention}(Q W_i^Q,\; K W_i^K,\; V W_i^V)
+  \]
+
+  \vspace{0.5em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Every token attends to every other token: quadratic cost in sequence length.
+    \item[$\blacktriangleright$] In 2017 every head carries its own full $K$ and $V$ projections; MQA and GQA later relax this.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/positional-information ----
+\section{Positional information}
+
+\begin{frame}{2017: Sinusoidal Positional Encoding (Recap)}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Self-attention is permutation-invariant: without extra signal, the model cannot tell token order.
+    \item[$\blacktriangleright$] The 2017 Transformer adds a fixed sinusoidal vector to each input embedding.
+  \end{itemize}
+
+  \vspace{0.5em}
+  \begin{align*}
+    PE(pos, 2i) &= \sin\left(\frac{pos}{10000^{\frac{2i}{d_{\text{model}}}}}\right) \\
+    PE(pos, 2i+1) &= \cos\left(\frac{pos}{10000^{\frac{2i}{d_{\text{model}}}}}\right)
+  \end{align*}
+
+  \vspace{0.5em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] The encoding is absolute: each position gets its own vector, added once at the input.
+    \item[$\blacktriangleright$] Two problems surfaced at scale: absolute positions generalize poorly beyond the training length, and the signal is injected only once at the input, so every deeper layer receives it indirectly.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{2026: From Absolute Positions to RoPE and ALiBi}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Learnable position embeddings} (BERT, GPT-2): replace the fixed sinusoids with trained vectors. Adapt to the task, but still absolute and still capped at the training length.
+    \vspace{0.4em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Rotary Position Embeddings (RoPE)} (Su et al., 2021): instead of adding a position vector at the input, rotate each query and key by a position-dependent angle inside every attention layer.
+    \begin{itemize}
+      \item The dot product between a query at position $m$ and a key at position $n$ then depends only on the offset $m-n$: relative position, injected at every layer.
+      \item Rotary frequencies can be rescaled after training to stretch the context window: position interpolation compresses the position indices (Chen et al., 2023), and YaRN rescales the frequency bands unevenly (Peng et al., 2023).
+      \item RoPE is the dominant choice in 2026: LLaMA, Mistral, and Qwen all use it.
+    \end{itemize}
+    \vspace{0.4em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{ALiBi} (Press et al., 2022): no position embedding at all. Add a linear penalty to attention scores proportional to token distance, so attention decays with distance by construction. Extrapolates to longer sequences than it was trained on; used by BLOOM and MPT.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/normalization ----
+\section{Normalization}
+
+\begin{frame}{The Transformer Block and LayerNorm Placement (Recap)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+    \textbf{The 2017 block:}
+    \begin{itemize}
+      \item[\textcolor{red}{$\blacktriangleright$}] Multi-head attention
+      \item[\textcolor{red}{$\blacktriangleright$}] Add \& Norm
+      \item[\textcolor{red}{$\blacktriangleright$}] Feed-forward layer
+      \item[\textcolor{red}{$\blacktriangleright$}] Add \& Norm
+    \end{itemize}
+    \vspace{0.5em}
+    {\footnotesize Post-LN in the original paper: normalization applied after each sublayer.}
+
+    \column{0.56\textwidth}
+    \footnotesize
+    \begin{table}[ht]
+      \centering
+      \begin{tabular}{lcc}
+        \toprule
+        \textbf{Feature} & \textbf{Pre-LN} & \textbf{Post-LN} \\
+        \midrule
+        Stability & \checkmark\,More stable & \ding{55}\,Less stable \\
+        Gradient flow & \checkmark\,Better & \ding{55}\,Can explode/vanish \\
+        Used in & GPT-3, T5 & Original Transformer \\
+        \bottomrule
+      \end{tabular}
+    \end{table}
+    \vspace{0.5em}
+    {\footnotesize By 2020 nearly every large model had moved the norm before the sublayer (Pre-LN): gradients reach early layers directly through the residual path, so deep stacks train without warm-up tricks.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{2026: From LayerNorm to RMSNorm}
+  \textbf{LayerNorm} (Ba et al., 2016; used in the 2017 Transformer)\textbf{:} center, then scale.
+  \[
+    \mathrm{LN}(x) = \frac{x - \mu}{\sigma} \odot \gamma + \beta
+  \]
+
+  \textbf{RMSNorm} (Zhang \& Sennrich, 2019)\textbf{:} drop the mean subtraction and the bias; scale by the root mean square alone.
+  \[
+    \mathrm{RMSNorm}(x) = \frac{x}{\mathrm{RMS}(x)} \odot \gamma,
+    \qquad
+    \mathrm{RMS}(x) = \sqrt{\tfrac{1}{d}\textstyle\sum_{i=1}^{d} x_i^2}
+  \]
+  \framebreak 
+  \vspace{0.5em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] One reduction over the hidden dimension instead of two, and no bias parameters: cheaper at every layer of every token.
+    \item[$\blacktriangleright$] Quality matches or slightly beats LayerNorm at scale, so centering adds cost without benefit.
+    \item[$\blacktriangleright$] LLaMA, Mistral, and Qwen all combine Pre-LN placement with RMSNorm, the default in 2026.
+
+    \item[$\blacktriangleright$] Newer stacks also normalize inside attention: Qwen3, Gemma 3, and OLMo 2 apply RMSNorm to queries and keys (QK-Norm) to keep attention logits stable.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/activations ----
+\section{Activations and the feed-forward block}
+
+\begin{frame}{2017: The ReLU Feed-Forward Block (Recap)}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Each Transformer block ends with a position-wise feed-forward network: two linear maps with a ReLU between them.
+  \end{itemize}
+
+  \vspace{0.5em}
+  \[
+    \mathrm{FFN}(x) = \max(0,\; x W_1 + b_1)\, W_2 + b_2
+  \]
+
+  \vspace{0.5em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] The hidden width is typically $4 \times d_{\text{model}}$, so these blocks hold the largest single share of a Transformer's parameters (about 40\% of the 65M base model, and roughly two thirds of the non-embedding parameters in modern decoder-only stacks).
+    \item[$\blacktriangleright$] Attention mixes information across tokens; the feed-forward network transforms each token on its own, with the same weights at every position.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{2026: From ReLU to SwiGLU}
+  \textbf{GLU variants} (Shazeer, 2020)\textbf{:} replace the single hidden activation with the product of a value path and a gate path, using the gated linear unit of Dauphin et al.\ (2016) inside the feed-forward block.
+  \[
+    \mathrm{FFN}_{\text{SwiGLU}}(x) = \big(\mathrm{SiLU}(x W_1) \odot x W_3\big)\, W_2,
+    \qquad
+    \mathrm{SiLU}(z) = z \cdot \sigma(z)
+  \]
+
+  \vspace{0.4em}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Three weight matrices instead of two; the hidden width shrinks to roughly $\tfrac{2}{3}$ of $4 \times d_{\text{model}}$ so the parameter count stays matched.
+    \item[$\blacktriangleright$] Small but consistent quality gains at equal parameters and compute. The paper offers no theory for why: ``we attribute their success, as all else, to divine benevolence.''
+    \item[$\blacktriangleright$] Bias terms are dropped at the same time: modern stacks remove $b$ from attention and feed-forward projections with no measurable quality loss.
+    \item[$\blacktriangleright$] LLaMA, Mistral, Qwen, and PaLM all use SwiGLU; ReLU feed-forward blocks have essentially disappeared from frontier models.
+  \end{itemize}
+  \vfill
+  {\scriptsize Shazeer, ``GLU Variants Improve Transformer,'' \href{https://arxiv.org/abs/2002.05202}{arXiv:2002.05202}.}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/inference-memory ----
+\section{Inference memory and attention variants}
+
+\begin{frame}{KV Cache Memory}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \begin{itemize}\itemsep0.32em
+      \item[\textcolor{red}{$\blacktriangleright$}] While generating (one token per forward pass), each new token needs the key and value tensors of all earlier positions; caching them avoids recomputation, one cache per layer.
+      \item[\textcolor{red}{$\blacktriangleright$}] Serving memory consists of model weights plus the KV cache, and under batching every request needs its own cache, often the limiting factor before weights.
+      \item[\textcolor{red}{$\blacktriangleright$}] Cost grows linearly with batch size and context length, capping throughput and long-context use; MQA and GQA target this directly.
+    \end{itemize}
+
+    \column{0.45\textwidth}
+    \centering
+    \includegraphics[width=0.8\linewidth,height=0.72\textheight,keepaspectratio]{images/inference-optimisation/nvidia_blog_kv_caching_figure1.png}\\[-0.2em]
+    {\scriptsize Illustration of the key-value caching mechanism. Verma \& Vaidya, NVIDIA Technical Blog (2023).}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{MHA, MQA, GQA: shrinking the KV cache}
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/transformers-2017-v-2026/gqa_paper_page_2.png}
+  {\scriptsize
+    \begin{itemize}
+      \item \textbf{Multi-head attention (MHA)}: $H$ separate query, key, and value heads.
+      \item \textbf{Multi-query attention (MQA)}: single shared key and value heads for all query heads.
+      \item \textbf{Grouped-query attention (GQA)}: shares key and value heads for each \textit{group} of query heads.
+      \item GQA conceptually interpolates between multi-head and multi-query attention.
+    \end{itemize}
+  }
+  {\scriptsize \textit{Reference:} Ainslie et al., ``GQA,'' \href{https://arxiv.org/abs/2305.13245}{arXiv:2305.13245}, Figure~2.}
+\end{frame}
+
+\begin{frame}{Multi-Head Latent Attention (MLA)}
+  \begin{itemize}\itemsep0.15em
+    \item MQA and GQA shrink the cache by sharing key and value heads; aggressive sharing costs quality.
+    \item MLA (DeepSeek-V2, 2024) instead compresses keys and values into one low-rank latent per token, caches the latent rather than per-head keys and values, and reconstructs them at attention time.
+    \item Expressivity stays close to full MHA with a far smaller cache: DeepSeek-V2 reports 93.3\% less KV memory than DeepSeek 67B, already a GQA model. Used across the DeepSeek family (V2, V3, R1).
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.85\textwidth,height=0.28\textheight,keepaspectratio]{images/transformers-2017-v-2026/deepseek_v2_mla_vs_mha_gqa_mqa.png}\\[0.15em]
+  {\scriptsize DeepSeek-AI, ``DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model,'' \href{https://arxiv.org/abs/2405.04434}{arXiv:2405.04434}, Figure 3.}
+\end{frame}
+
+\begin{frame}{Sliding-Window and Hybrid Attention}
+  \begin{itemize}\itemsep0.15em
+    \item Sliding-window attention (Mistral 7B, 2023): each token attends only to the previous $W$ positions ($W = 4096$ in Mistral), capping the per-layer KV cache at $W$ entries no matter how long the context grows.
+    \item Information still travels further than $W$: after $L$ layers the receptive field reaches $L \times W$ tokens (32 layers $\times$ 4096 $\approx$ 131k in Mistral 7B).
+    \item The 2026 pattern is hybrid: stacks alternate windowed layers with occasional full-attention layers, keeping long-range retrieval while most layers stay cheap. Gemma~2 alternates 1:1, Gemma~3 uses five local layers per global one, and GPT-OSS alternates banded and dense blocks.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.72\textwidth,height=0.27\textheight,keepaspectratio]{images/transformers-2017-v-2026/mistral_sliding_window_attention.png}\\[0.15em]
+  {\scriptsize Jiang et al., ``Mistral 7B,'' \href{https://arxiv.org/abs/2310.06825}{arXiv:2310.06825}, Figure 1.}
+\end{frame}
+
+\begin{frame}{Decoder-only LLMs (post-2017 trend)}
+  \begin{itemize}\itemsep0.3em
+    \item As covered earlier, GPT-style stacks keep only \textbf{causal (masked) self-attention}, so one stack replaces the separate encoder and decoder.
+    \item That is the default for language and for most vision--language work: one stream of tokens, one set of weights, and a KV cache that grows in one place.
+    \item Encoder--decoder Transformers survive where the whole input is available before generation starts: machine translation, speech recognition (Whisper), and some captioning models.
+    \item The trade is explicit. Cross-attention reads a fixed encoder output, so its keys and values are computed once per input instead of growing with every generated token.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/flash-attention-2 ----
+\section{FlashAttention}
+
+\begin{frame}{FlashAttention: The Core Idea}
+    \begin{itemize}\itemsep0.4em
+        \item Standard attention writes the full $N \times N$ score matrix to GPU main memory (HBM), reads it back for the softmax, then reads it again to multiply with $V$: most of the time goes to memory traffic, not math.
+        \item On-chip SRAM is roughly an order of magnitude faster than HBM but only megabytes in size (on an A100, about 19\,TB/s across $\sim$20\,MB of SRAM against 1.5--2.0\,TB/s across 40--80\,GB of HBM).
+        \item FlashAttention (Dao et al., 2022) splits $Q$, $K$, $V$ into tiles that fit in SRAM and computes attention block by block with a running softmax, never materializing the $N \times N$ matrix.
+        \item The output is exact (no approximation), memory grows linearly instead of quadratically with sequence length, and wall-clock time drops because IO shrinks.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{FlashAttention: Memory Hierarchy and Tiling}
+    \centering
+    \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/transformers-2017-v-2026/flashattention_gpu_memory_hierarchy_tiling.jpg}\\[0.3em]
+    {\scriptsize GPU memory hierarchy, tiling scheme, and GPT-2 kernel timings. Dao et al., ``FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,'' \href{https://arxiv.org/abs/2205.14135}{arXiv:2205.14135}; figure from the \href{https://github.com/Dao-AILab/flash-attention}{official flash-attention repository}.}
+\end{frame}
+
+\begin{frame}{FlashAttention-2: Overview}
+    \begin{itemize}
+        \item \textbf{Paper:} Tri Dao (2023), \href{https://arxiv.org/abs/2307.08691}{arXiv:2307.08691}
+        \item \textbf{Highlights:}
+        \begin{itemize}
+            \item 50--73\% of theoretical peak FLOPs/s on A100, against 25--40\% for FlashAttention-1
+            \item Around 2$\times$ faster than FlashAttention-1, itself 2--4$\times$ faster than optimized standard attention
+        \end{itemize}
+        \item \textbf{Techniques:}
+        \begin{itemize}
+            \item Fewer non-matmul FLOPs
+            \item Parallelism over sequence length, not only batch and heads
+            \item Work partitioning across warps to cut shared-memory traffic
+        \end{itemize}
+        \item \textbf{Adoption:}
+        \begin{itemize}
+            \item Widely used in open training and serving stacks (Mistral among them)
+            \item The payoff is context length: 16k-context training at the price of 8k
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{FlashAttention-2: Key Improvements}
+    \begin{itemize}
+        \item \textbf{Fewer non-matmul FLOPs:}
+        \begin{itemize}
+            \item Algorithm tweaks reduce non-matmul operations (e.g., rescaling, masking).
+            \item Maximizes use of specialized GPU units (Tensor Cores).
+            \item Non-matmul FLOPs are up to 16$\times$ more expensive than matmul FLOPs.
+        \end{itemize}
+        \item \textbf{Better Parallelism:}
+        \begin{itemize}
+            \item Parallelizes over sequence length in addition to batch size and heads.
+            \item Improves GPU utilization for long sequences and small batches.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Improved Work Partitioning:}
+        \begin{itemize}
+            \item Splits Q across warps (instead of K/V), reducing shared memory communication.
+            \item Yields significant speedup by minimizing synchronization.
+        \end{itemize}
+        \item \textbf{New Features:}
+        \begin{itemize}
+            \item Supports head dimensions up to 256 (FlashAttention-1 stopped at 128).
+            \item Supports multi-query and grouped-query attention, so kernel speed and a smaller cache combine.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{FlashAttention-2: Tiling and Work Partitioning}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.80\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/flash-attention-2-arch.png}
+        \caption*{\scriptsize Tiled forward pass: attention is computed against one $K$/$V$ block at a time and the output rescaled to the correct denominator, so the $N \times N$ matrix never reaches HBM. Dao, ``FlashAttention-2,'' \href{https://arxiv.org/abs/2307.08691}{arXiv:2307.08691}, Figure~1.}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.80\textheight,width=\textwidth,keepaspectratio]{images/recent-advance/flash-attention-2.png}
+        \caption*{\scriptsize Work partitioning between warps in the forward pass. FlashAttention-1 (a) splits $K$ and $V$ across warps and must combine partial results through shared memory; FlashAttention-2 (b) splits $Q$ instead, so no warp-to-warp communication is needed. Dao, ``FlashAttention-2,'' \href{https://arxiv.org/abs/2307.08691}{arXiv:2307.08691}, Figure~3.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{FlashAttention-2: Performance Benchmarks}
+    \begin{itemize}
+        \item \textbf{Speed:}
+        \begin{itemize}
+            \item Up to 2$\times$ faster than FlashAttention-1, 9$\times$ faster than standard PyTorch attention.
+            \item Up to 230 TFLOPs/s on A100 and 335 TFLOPs/s on H100.
+        \end{itemize}
+        \item \textbf{End-to-End Training:}
+        \begin{itemize}
+            \item 1.3$\times$ speedup over an already FlashAttention-optimized model.
+            \item Up to 225 TFLOPs/s per A100 (72\% model FLOPs utilization).
+        \end{itemize}
+        \item \textbf{Example Results} (training speed, TFLOPs/s per GPU on 8$\times$A100)\textbf{:}
+            \begin{tabular}{lccc}
+                \toprule
+                Model & Baseline & FlashAttention & FlashAttention-2 \\
+                \midrule
+                GPT3-1.3B 2k & 142 & 189 & 196 \\
+                GPT3-1.3B 8k & 72 & 170 & 220 \\
+                GPT3-2.7B 2k & 149 & 189 & 205 \\
+                GPT3-2.7B 8k & 80 & 175 & 225 \\
+                \bottomrule
+            \end{tabular}
+        \item[] {\footnotesize Baseline: Megatron-LM without FlashAttention. Dao, \href{https://arxiv.org/abs/2307.08691}{arXiv:2307.08691}, Table 1.}
+    \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/mixture-of-experts ----
+% ============================================================================
+\section{Mixture of Experts (MoE)}
+% ============================================================================
+
+\begin{frame}[t]{Mixture of Experts (Recap)}
+  \begin{itemize}\itemsep0.45em
+    \item As covered earlier, an MoE block replaces the single dense feed-forward MLP with several smaller expert MLPs and a router that sends each token to a few of them.
+    \item What matters for the 2017-to-2026 comparison is the consequence: total parameters and per-token FLOPs stop being the same number. Capacity can grow while the arithmetic done for each token stays bounded.
+    \item This is the flexible-compute item from the roadmap. Sliding windows and MLA make the memory a token costs depend on the architecture; MoE makes the arithmetic it costs depend on the router.
+  \end{itemize}
+  \vfill
+  {\scriptsize Sources: Zhang et al., ``Mixture of Experts in Large Language Models,'' \href{https://arxiv.org/abs/2507.11181}{arXiv:2507.11181}; Kranen \& Nguyen, \href{https://developer.nvidia.com/blog/applying-mixture-of-experts-in-llm-architectures/}{NVIDIA Technical Blog} (Mar.\ 2024).}
+\end{frame}
+
+\begin{frame}[t]{MoE milestones}
+  \centering
+  \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/transformers-2017-v-2026/moe_survey_fig1_timeline.png}\\[0.3em]
+  {\scriptsize \textit{Reference:} Zhang et al., ``Mixture of Experts in Large Language Models,'' \href{https://arxiv.org/abs/2507.11181}{arXiv:2507.11181}, Figure~1.}
+\end{frame}
+
+\begin{frame}[t]{MoE for a decoder-only Transformer}
+  \centering
+  \includegraphics[width=\linewidth,height=0.60\textheight,keepaspectratio]{images/transformers-2017-v-2026/moe_survey_fig3_moe_layer.png}\\[0.2em]
+  {\scriptsize Top-$k$ routing with $k=2$ over four expert FFNs, in place of the dense feed-forward sub-block. \textit{Reference:} Zhang et al., \href{https://arxiv.org/abs/2507.11181}{arXiv:2507.11181}, Figure~3.}
+\end{frame}
+
+\begin{frame}[t]{Example: Mixtral 8$\times$7B, a common misconception}
+  \begin{itemize}
+    \item The name invites the arithmetic $8 \times 7\text{B} = 56\text{B}$, and the reading ``eight separate 7B models.'' The released architecture is neither.
+    \item Attention layers, norms, and embeddings are shared; only the feed-forward sub-block is replicated eight times. Mixtral 8$\times$7B is 46.7B parameters in total and spends 12.9B on each token, because the router fires only two experts per token.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.68\textwidth,height=0.42\textheight,keepaspectratio]{images/transformers-2017-v-2026/nvidia_blog_mixtral_misread_diagram.png}\\[0.15em]
+  {\scriptsize The mental model the name suggests, which is \textit{not} the released design. Kranen \& Nguyen, ``Applying Mixture of Experts in LLM Architectures,'' NVIDIA Technical Blog (2024), \href{https://developer.nvidia.com/blog/applying-mixture-of-experts-in-llm-architectures/}{article}. Parameter counts: Jiang et al., ``Mixtral of Experts,'' \href{https://arxiv.org/abs/2401.04088}{arXiv:2401.04088}.}
+\end{frame}
+
+\begin{frame}{MoE: Most Preferred Tokens By Experts}
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/transformers-2017-v-2026/most-common-tokens-processed-moe.png}\\[0.2em]
+  {\scriptsize Word clouds of the tokens each Mixtral expert processes most often, at layers 1, 16, and 32. The routing keys on token identity rather than on topic or domain, so ``experts'' are not subject specialists. \textit{Reference:} Kranen \& Nguyen, ``Applying Mixture of Experts in LLM Architectures,'' NVIDIA Technical Blog (2024), \href{https://developer.nvidia.com/blog/applying-mixture-of-experts-in-llm-architectures/}{article}.}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/state-space-models ----
+% ============================================================================
+\section{State-space models}
+% ============================================================================
+
+\begin{frame}[t]{Attention's cost, and the recurrent alternative}
+  \begin{itemize}\itemsep0.45em
+    \item Everything in this deck so far keeps attention and makes it cheaper. This section covers the one thread that asks a different question: does the sequence mixer have to be attention at all?
+    \item The motivation is the KV cache from earlier. Attention keeps every past token individually addressable, which is exactly why it can retrieve anything, and exactly why serving memory grows with context and batch size.
+    \item A recurrence trades the other way: history is compressed into a fixed-size state $h_t$, so a decoding step costs the same no matter how much context precedes it. 2017-era RNNs had that property, but they trained sequentially and lost long-range detail.
+    \item The state-space line asks for both at once: a constant-size state \emph{and} training that is parallel across the sequence. (Shrinking or paging the cache is the other answer to the same problem, and is covered later in the course.)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{S4: a structured linear recurrence}
+  \begin{itemize}\itemsep0.15em
+    \item Start from a continuous linear system $h'(t) = Ah(t) + Bx(t)$, $y(t) = Ch(t)$ and discretize it with a step size $\Delta$: $h_t = \bar{A}h_{t-1} + \bar{B}x_t$, $y_t = Ch_t$. A linear RNN, with no nonlinearity in the state update.
+    \item Because the parameters are the same at every position (linear time-invariant), unrolling gives a convolution $y = K * x$ with $K = (C\bar{B},\, C\bar{A}\bar{B},\, C\bar{A}^2\bar{B},\, \ldots)$: training is one global convolution instead of $L$ sequential steps.
+    \item S4 makes that practical. Initialize $A$ from HiPPO theory so the state holds a compressed summary of the history, and parameterize it as diagonal-plus-low-rank so $K$ can be computed stably as a Cauchy kernel.
+    \item It won on the regime transformers struggled with: state of the art on every Long Range Arena task, including the first solution of Path-X at length 16k.
+    \item The limitation is inside ``time-invariant'': one fixed kernel applies to every token, so the model cannot keep or discard something because of what that token is.
+  \end{itemize}
+  {\scriptsize Gu et al., ``Efficiently Modeling Long Sequences with Structured State Spaces,'' \href{https://arxiv.org/abs/2111.00396v3}{arXiv:2111.00396v3}.}
+\end{frame}
+
+\begin{frame}[t]{Mamba: selection breaks time-invariance}
+  \begin{itemize}\itemsep0.1em
+    \item Mamba's one change: let $B$, $C$, and the discretization step $\Delta$ be functions of the current token. $A$ stays fixed, but $\Delta_t$ modulates it through the discretization, so the effective $\bar{A}_t$ and $\bar{B}_t$ now vary along the sequence.
+    \item Read $\Delta_t$ as a gate. Large means reset the state toward the current token; small means ignore this token and hold what the state already has: content-based filtering inside a linear recurrence.
+    \item The evidence is synthetic and sharp: time-invariant models solve copying at fixed spacing, but fail selective copying and induction heads, which require deciding what to keep from the content.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.27\textheight,keepaspectratio]{images/transformers-2017-v-2026/mamba_paper_fig1_selective_ssm_overview.png}\\[0.1em]
+  {\scriptsize Gu \& Dao, ``Mamba: Linear-Time Sequence Modeling with Selective State Spaces,'' \href{https://arxiv.org/abs/2312.00752v2}{arXiv:2312.00752v2}, Figure~1.}
+\end{frame}
+
+\begin{frame}[t]{The Mamba block and the parallel scan}
+  \begin{itemize}\itemsep0.1em
+    \item Selectivity costs the convolution: per-token parameters leave no single kernel, so the recurrence must be run. Mamba runs it as a \textbf{hardware-aware parallel scan} keeping the expanded state in SRAM and recomputing it in the backward pass instead of writing it to HBM, FlashAttention's argument applied to a recurrence.
+    \item Cost model: training is linear in sequence length and still parallel; at inference the state is fixed size, so each step is $O(1)$ memory and $L$ tokens cost $O(L)$ time, with no cache that grows.
+    \item Reported payoff: roughly 5$\times$ the generation throughput of a same-size Transformer, with Mamba-3B matching Transformers about twice its size.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.70\textwidth,height=0.23\textheight,keepaspectratio]{images/transformers-2017-v-2026/mamba_paper_fig3_block_architecture.png}\\[0.1em]
+  {\scriptsize The block folds H3 (an earlier attention-free SSM layer) and a gated MLP into one unit. Gu \& Dao, \href{https://arxiv.org/abs/2312.00752v2}{arXiv:2312.00752v2}, Figure~3.}
+\end{frame}
+
+\begin{frame}[t]{Mamba-2: state-space duality}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.66\textwidth}
+    \begin{itemize}\itemsep0.35em
+      \item Write a linear SSM's whole sequence map as one matrix, $y = Mx$. That $M$ is \textbf{semiseparable}: its off-diagonal blocks are low rank.
+      \item Multiplying by $M$ as a recurrence is linear in $L$; materializing it and applying it row by row is a masked-attention form, quadratic in $L$. Structured state-space duality says these are two algorithms for one computation, not two model families.
+      \item Mamba-2 cashes that in: restricting $A$ to a scalar times the identity lets the layer run as large matmuls on tensor cores, 2--8$\times$ faster than Mamba's selective scan and with a far larger state.
+      \item So the efficient-attention thread and the SSM thread met in the middle. Linear attention, gated recurrences, and selective SSMs are one design space.
+    \end{itemize}
+
+    \column{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/transformers-2017-v-2026/mamba2_ssd_fig1_duality_roadmap.png}\\[0.15em]
+    {\scriptsize Dao \& Gu, ``Transformers are SSMs,'' \href{https://arxiv.org/abs/2405.21060v1}{arXiv:2405.21060v1}, Figure~1.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Hybrids: Jamba, Griffin, and after}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.64\textwidth}
+    \begin{itemize}\itemsep0.15em
+      \item \textbf{Jamba} (2024) interleaves Mamba layers, Transformer layers, and MoE. Its blocks are $l = 8$ layers at a 1:7 attention-to-Mamba ratio, with MoE every second layer: 52B total, 12B active, 256K context.
+      \item The number that explains the design: at 256K tokens the KV cache is 4\,GB, against 32\,GB for Mixtral, because only the attention layers keep one.
+      \item \textbf{Griffin} (2024) swaps the SSM for a real-gated linear recurrent unit interleaved with local sliding-window attention. Hawk (pure recurrence) exceeds Mamba's reported results; Griffin matches Llama-2 on 6$\times$ fewer tokens.
+      \item By 2025 hybrids are the shipping form, the sliding-window recipe with a cheaper layer type: Zamba2, Nemotron-H, Falcon-H1, RecurrentGemma.
+    \end{itemize}
+
+    \column{0.34\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{images/transformers-2017-v-2026/jamba_paper_fig1_block_and_layer_types.png}\\[0.15em]
+    {\scriptsize Lieber et al., ``Jamba: A Hybrid Transformer-Mamba Language Model,'' \href{https://arxiv.org/abs/2403.19887v1}{arXiv:2403.19887v1}, Figure~1.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Scorecard: what a fixed state costs}
+  \begin{itemize}\itemsep0.4em
+    \item A fixed-size state is a summary, and whatever the summary dropped is gone. Attention keeps every token addressable, and pays memory for that exact recall.
+    \item ``Repeat After Me'' makes it concrete: any fixed-state model provably fails to copy strings carrying more bits than its state holds, and empirically Transformers learn copying from far fewer samples, generalize to longer strings, and beat same-size Mamba at in-context lookup even where Mamba has the lower perplexity.
+    \item Jamba's own ablation agrees. At 1.3B, pure Mamba scores 48.8 on IMDB against 84.1 for pure attention, often failing to produce the answer format at all; the hybrid recovers it at 90.9. The authors read this as weak in-context learning, tied to the absence of induction heads.
+    \item The wins are real but narrower than the headlines: throughput and memory at long context, streaming inference, and modalities such as audio and genomics.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Copying and lookup: Transformers vs.\ SSMs}
+  \centering
+  \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{images/transformers-2017-v-2026/repeat_after_me_fig1_copying_and_lookup.png}\\[0.3em]
+  {\scriptsize Transformers (blues) against fixed-state models (reds) on copying and retrieval. (a) sample efficiency when learning to copy; (b) accuracy on strings longer than those seen in training, with the training length and context window marked; (c) pretrained Pythia against pretrained Mamba at comparable sizes, retrieving a number from an in-context phone book. \textit{Reference:} Jelassi et al., ``Repeat After Me: Transformers are Better than State Space Models at Copying,'' \href{https://arxiv.org/abs/2402.01032v2}{arXiv:2402.01032v2}, Figure~1.}
+\end{frame}
+
+\begin{frame}[t]{Verdict (2026)}
+  \begin{itemize}\itemsep0.45em
+    \item Attention was not replaced. What survived from this thread is a layer type, not an architecture: SSM and gated-recurrence layers carry most of the depth, and a handful of attention layers keep exact retrieval available.
+    \item That is the same economics as the sliding-window hybrids earlier in this deck. Make the common layer cheap in memory traffic, then pay for a few expensive layers where the capability actually lives.
+    \item Structured state-space duality dissolved the border between the two research programs, so ``attention versus SSM'' now reads better as a choice of mixing matrix inside one family.
+    \item Which is this deck's recurring lesson once more: the changes that stuck are the ones that move less memory per token. Byte-level and diffusion language models change the tokenizer and decoding order rather than the mixer; both come later in the course.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/multimodality ----
+% ============================================================================
+\section{Multimodality}
+% ============================================================================
+
+\begin{frame}[t]{Vision--Language Models: naming and motivation (Recap)}
+  \begin{itemize}\itemsep0.4em
+    \item As covered earlier, pairing vision with language lets a user specify a new task in words (``what species of bird is this?'', ``read the sign in the corner'') instead of collecting a fresh label set for every concept.
+    \item Nomenclature (informal): an \textbf{LLM} is language-first; a \textbf{VLM} adds a vision encoder so the stack can condition on images; an \textbf{MLLM} usually means several modalities (image, video, audio) in one family.
+    \item The architectural question this section answers is narrower: at what point in the stack do image tokens meet the language model, and what does each answer cost?
+  \end{itemize}
+  \vfill
+  {\scriptsize Bandaru, \textit{Vision Language Models} (blog, Aug.\ 2025), \href{https://rohitbandaru.github.io/blog/Vision-Language-Models/}{rohitbandaru.github.io/blog/Vision-Language-Models/}.}
+\end{frame}
+
+\begin{frame}[t]{Fusion Patterns: Where do image tokens meet the LLM?}
+  \begin{itemize}
+    \item Early fusion: build one long token sequence (visual tokens + text tokens) and run attention over the mixture. This is what most ``native'' VLMs aim for today.
+    \item Middle fusion: insert vision cross-attention inside some transformer blocks. This is the usual choice when retrofitting vision onto a stack that was already trained on text alone.
+    \item Late fusion: encode each modality separately and compare the two embeddings at the end. Right for retrieval and zero-shot scoring, as in CLIP, but too weak for open-ended captioning or VQA, because the language model never receives rich visual state.
+    \item Images create many tokens; good designs compress visual length (pooling, grouping, tiling) before the LLM sees them.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Early fusion: linear or MLP projector}
+  \begin{itemize}
+    \item Freeze (or lightly train) a strong ViT; map its patch tokens through a small projector into the LLM embedding width, then concatenate with text tokens.
+    \item Simple, stable, and very common in open recipes. The projector is a single linear map in LLaVA~v1 and PaliGemma~2, and a two-layer MLP in LLaVA-1.5, DeepSeek-VL, and LLaMA~4.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.46\textheight,keepaspectratio]{images/transformers-2017-v-2026/bandaru_vlm_llava_architecture.png}\\[0.15em]
+  {\scriptsize Liu et al., LLaVA, \href{https://arxiv.org/abs/2304.08485}{arXiv:2304.08485}, Figure~1; via Bandaru, \textit{Vision Language Models} (blog).}
+\end{frame}
+
+\begin{frame}[t]{Early fusion: cross-attention adapter}
+  \begin{itemize}
+    \item A small adapter uses learned query vectors that cross-attend to the ViT tokens and emit a fixed, short set of visual summaries (256 in Qwen-VL) that are then concatenated with the text tokens.
+    \item The cross-attention lives in the adapter, outside the language model, so the LLM stack is unchanged and still sees one mixed sequence. That is what keeps this early rather than middle fusion.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.40\textheight,keepaspectratio]{images/transformers-2017-v-2026/bandaru_vlm_qwen_vl_adapter.png}
+  \vfill
+  {\scriptsize Bai et al., Qwen-VL, \href{https://arxiv.org/abs/2308.12966}{arXiv:2308.12966}, Figure~3 (multi-task pre-training stage); via Bandaru, \textit{Vision Language Models} (blog).}
+\end{frame}
+
+\begin{frame}[t]{Middle fusion: Flamingo}
+  \begin{itemize}
+    \item Keep the pretrained vision encoder and LLM frozen; insert Perceiver resamplers (compress a variable number of vision features to a fixed 64 tokens) and gated cross-attention blocks inside the LLM stack.
+    \item The vision encoder here is an NFNet-F6, not a ViT: Flamingo predates the convention of pairing every LLM with a vision transformer.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.50\textheight,keepaspectratio]{images/transformers-2017-v-2026/bandaru_vlm_flamingo_architecture.png}
+  \vfill
+  {\scriptsize Alayrac et al., Flamingo, \href{https://arxiv.org/abs/2204.14198}{arXiv:2204.14198}, Figure~3; via Bandaru, \textit{Vision Language Models} (blog).}
+\end{frame}
+
+\begin{frame}[t]{Middle fusion: LLaMA 3}
+  \begin{itemize}\itemsep0.4em
+    \item \textbf{ViT encoder:} ViT-H/14 (630M parameters, 32 blocks) trained CLIP-style for image--text alignment; features are taken from several intermediate layers, not only the last.
+    \item \textbf{Decoder:} a cross-attention layer after every fourth self-attention layer, tanh-gated with the gates initialized to zero so the vision path starts as a no-op and is learned in. The language weights are never updated.
+    \item \textbf{Why middle fusion:} it suits LLaMA 3's text-first design, since vision is added to a finished language model. LLaMA 4 moves to early fusion so that text and image tokens can be trained together from the start.
+  \end{itemize}
+  \vfill
+  {\scriptsize Grattafiori et al., ``The Llama 3 Herd of Models,'' \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}, Sec.~7.}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/test-time-compute ----
+\section{Test-time compute}
+
+\begin{frame}{Reasoning Models and Thinking Tokens (Recap)}
+  \begin{itemize}
+    \item[$\blacktriangleright$] A 2017 Transformer spends one forward pass per generated token: every query receives the same compute, easy or hard.
+    \item[$\blacktriangleright$] Reasoning models (OpenAI o1, DeepSeek-R1) generate a long chain of thought before the final answer, so hard questions receive more decode steps than easy ones.
+    \item[$\blacktriangleright$] Accuracy scales with test-time compute: thinking longer or sampling more candidate solutions buys accuracy without retraining.
+    \item[$\blacktriangleright$] R1 shows this allocation can be learned: reinforcement learning on verifiable rewards teaches the model when and how long to think.
+  \end{itemize}
+  \vfill
+  {\scriptsize DeepSeek-AI, ``DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning,'' \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}.}
+\end{frame}
+
+\begin{frame}{What Thinking Tokens Mean for the Architecture}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Cost model:} serving cost is now dominated by decode length, not just parameter count. A smaller model that thinks longer can beat a larger one that answers immediately.
+    \item[$\blacktriangleright$] \textbf{KV cache:} every thinking token adds cache entries, so long traces multiply the memory pressure that GQA, MLA, and sliding-window attention exist to relieve.
+    \item[$\blacktriangleright$] \textbf{Kernels:} attention runs over reasoning traces tens of thousands of tokens long, exactly the regime FlashAttention targets.
+    \item[$\blacktriangleright$] \textbf{Sparsity:} MoE keeps per-token FLOPs bounded, so capacity can grow without making each thinking token slower.
+    \item[$\blacktriangleright$] The 2026 design trade: spend compute at training time (a bigger model) or at inference time (longer thinking), tuned per deployment.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/synthesis ----
+% ============================================================================
+\section{Synthesis and discussion}
+% ============================================================================
+
+\begin{frame}[t]{Summary: Transformers 2017 vs.\ 2026}
+  \footnotesize
+  \vspace{-0.2em}
+  \begin{center}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+      \textbf{Component} & \textbf{2017 Transformer} & \textbf{2026 consensus} \\
+      \hline
+      Attention mechanism & Multi-Head Attention (MHA) & Grouped-Query Attention (GQA) / Multi-Head Latent Attention (MLA) \\
+      \hline
+      Position encoding & Absolute sinusoidal (or learned absolute) & Rotary Positional Embeddings (RoPE) \\
+      \hline
+      Normalization & Post-Layer Normalization (post-LN) & Pre-Layer Normalization with RMSNorm \\
+      \hline
+      Activation & ReLU in the FFN & SwiGLU / gated linear units \\
+      \hline
+      Bias terms & Biases in linear layers common & Bias-free or minimal-bias architectures \\
+      \hline
+      Parameter density & Dense (all parameters active per forward) & Sparse activation (e.g., Mixture-of-Experts) \\
+      \hline
+      Attention span & Every token attends to all positions & Hybrid stacks: sliding-window layers + occasional full-attention layers \\
+      \hline
+      Sequence mixer & Softmax attention is the only mixer & Attention, with SSM / linear-recurrence layers as the cheap mixer in some hybrid stacks \\
+      \hline
+      Inference compute & Fixed: one forward pass per token & Test-time scaling: thinking tokens on hard queries \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Summary}
+  \begin{itemize}
+    \item The slowest part is often getting data in and out of memory, not just the math.
+    \item New models (2024--2026) are designed together, optimizing attention, normalization, position encoding, sparsity (MoE), and serving (cache size, kernels).
+    \item The main goals: cut down on moving data, adjust compute to the input's length and type, and add more parameters without needing a lot more computation per token.
+    \item One thread stayed outside the block: state-space models (S4 $\to$ Mamba $\to$ Mamba-2) swapped attention for a fixed-size recurrent state, and by 2026 survive mainly as the cheap layer type inside hybrid stacks that keep a few attention layers for exact recall.
+  \end{itemize}
+\end{frame}
+% ---- sections/transformers-2017-v-2026/references ----
+\begin{frame}[allowframebreaks,t]{References and Further Reading}
+  \footnotesize
+  \begin{enumerate}
+    \item Vaswani et al., ``Attention Is All You Need'', NeurIPS 2017, \href{https://arxiv.org/abs/1706.03762}{arXiv:1706.03762}.
+    \item Su et al., ``RoFormer: Enhanced Transformer with Rotary Position Embedding'', \href{https://arxiv.org/abs/2104.09864}{arXiv:2104.09864}.
+    \item Chen et al., ``Extending Context Window of Large Language Models via Positional Interpolation'', \href{https://arxiv.org/abs/2306.15595}{arXiv:2306.15595}; Peng et al., ``YaRN: Efficient Context Window Extension of Large Language Models'', \href{https://arxiv.org/abs/2309.00071}{arXiv:2309.00071}.
+    \item Touvron et al., ``LLaMA: Open and Efficient Foundation Language Models'', \href{https://arxiv.org/abs/2302.13971}{arXiv:2302.13971}; ``LLaMA~2: Open Foundation and Fine-Tuned Chat Models'', \href{https://arxiv.org/abs/2307.09288}{arXiv:2307.09288}.
+    \item Shazeer, ``Fast Transformer Decoding: One Write-Head is All You Need'', \href{https://arxiv.org/abs/1911.02150}{arXiv:1911.02150} (MQA).
+    \item Ainslie et al., ``GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints'', \href{https://arxiv.org/abs/2305.13245}{arXiv:2305.13245}.
+    \item Fedus et al., ``Switch Transformers: Scaling to Trillion Parameter Models'', JMLR 2022, \href{https://arxiv.org/abs/2101.03961}{arXiv:2101.03961}.
+    \item Dao et al., ``FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness'', NeurIPS 2022, \href{https://arxiv.org/abs/2205.14135}{arXiv:2205.14135}.
+    \item Dao, ``FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning'', ICLR 2024, \href{https://arxiv.org/abs/2307.08691}{arXiv:2307.08691}.
+    \item Liu et al., ``Visual Instruction Tuning'' (LLaVA), \href{https://arxiv.org/abs/2304.08485}{arXiv:2304.08485}.
+    \item Kwon et al., ``Efficient Memory Management for Large Language Model Serving with PagedAttention'', \href{https://arxiv.org/abs/2309.06180}{arXiv:2309.06180} (vLLM).
+    \item Zhang et al., ``Mixture of Experts in Large Language Models'', \href{https://arxiv.org/abs/2507.11181}{arXiv:2507.11181}.
+    \item Bai et al., ``Qwen-VL: A Versatile Vision-Language Model for Understanding, Localization, Text Reading, and Beyond'', \href{https://arxiv.org/abs/2308.12966}{arXiv:2308.12966}.
+    \item Alayrac et al., ``Flamingo: a Visual Language Model for Few-Shot Learning'', NeurIPS 2022, \href{https://arxiv.org/abs/2204.14198}{arXiv:2204.14198}.
+    \item Grattafiori et al., ``The Llama 3 Herd of Models'', \href{https://arxiv.org/abs/2407.21783}{arXiv:2407.21783}.
+    \item Jiang et al., ``Mixtral of Experts'', \href{https://arxiv.org/abs/2401.04088}{arXiv:2401.04088}.
+    \item Dauphin et al., ``Language Modeling with Gated Convolutional Networks'', \href{https://arxiv.org/abs/1612.08083}{arXiv:1612.08083} (gated linear units).
+    \item Shazeer, ``GLU Variants Improve Transformer'', \href{https://arxiv.org/abs/2002.05202}{arXiv:2002.05202} (SwiGLU).
+    \item Ba, Kiros \& Hinton, ``Layer Normalization'', \href{https://arxiv.org/abs/1607.06450}{arXiv:1607.06450}.
+    \item Zhang \& Sennrich, ``Root Mean Square Layer Normalization'', NeurIPS 2019, \href{https://arxiv.org/abs/1910.07467}{arXiv:1910.07467}.
+    \item Press et al., ``Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation'', \href{https://arxiv.org/abs/2108.12409}{arXiv:2108.12409} (ALiBi).
+    \item DeepSeek-AI, ``DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model'', \href{https://arxiv.org/abs/2405.04434}{arXiv:2405.04434} (MLA).
+    \item Jiang et al., ``Mistral 7B'', \href{https://arxiv.org/abs/2310.06825}{arXiv:2310.06825} (sliding-window attention).
+    \item DeepSeek-AI, ``DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning'', \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}.
+    \item Kranen \& Nguyen, ``Applying Mixture of Experts in LLM Architectures,'' NVIDIA Technical Blog, 2024, \href{https://developer.nvidia.com/blog/applying-mixture-of-experts-in-llm-architectures/}{developer.nvidia.com/blog/...}.
+    \item Bandaru, ``Vision Language Models,'' blog, Aug.\ 2025, \href{https://rohitbandaru.github.io/blog/Vision-Language-Models/}{rohitbandaru.github.io/blog/Vision-Language-Models/}.
+    \item Sorte (Medium), \href{https://medium.com/@angelosorte1/transformer-architectures-in-2026-foundations-code-and-practical-resources-88022b521369}{Transformer architectures in 2026: foundations and resources}.
+    \item Patro \& Agneeswaran, ``LLMOrbit: A Circular Taxonomy of Large Language Models, From Scaling Walls to Agentic AI Systems'', 2026, \href{https://arxiv.org/abs/2601.14053}{arXiv:2601.14053}.
+    \item Aman (Medium), \href{https://medium.com/@yugank.aman/inside-the-architecture-of-every-frontier-model-what-22-open-weight-llms-reveal-b054ae601980}{Inside frontier open-weight LLM architectures}.
+    \item MDPI survey, \href{https://www.mdpi.com/2673-2688/7/4/142}{Mapping the LLM landscape} (architectures and benchmarks).
+    \item MIT course notes, \href{https://introml.mit.edu/notes/transformers.html}{Transformers} (6.390).
+    \item Shui, \href{https://syhya.github.io/posts/2025-01-16-group-query-attention/}{MHA vs.\ MQA vs.\ GQA}.
+    \item DataHacker.rs, \href{https://datahacker.rs/llms-from-scratch-003-modern-transformer-architectures-a-deep-dive-into-design-principles-and-training}{Modern transformer architectures} (LLMs from scratch series).
+    \item Rishiraj Acharya, Hugging Face blog, \href{https://huggingface.co/blog/rishiraj/what-changed-in-the-transformer-architecture}{What changed in the Transformer architecture}.
+    \item Tan, \href{https://jytan.net/blog/2025/transformer-architectures/}{The crystallization of transformer architectures (2017--2025)}.
+    \item Bandaru, \href{https://rohitbandaru.github.io/blog/Transformer-Design-Guide-Pt2/}{Transformer design guide (modern architecture)}.
+    \item NVIDIA, \href{https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/}{Mastering LLM techniques: inference optimization}.
+    \item Genc (Medium), \href{https://medium.com/@mustafa.gencc94/transformers-llms-part-13-kv-cache-pagedattention-and-mla-e9cec8744345}{KV cache, PagedAttention, and MLA}.
+    \item PythonAlchemist, \href{https://www.pythonalchemist.com/llm-architectures/attention-variants}{Attention variants explained (MHA, GQA, MQA, MLA, SWA, \ldots)}.
+    \item Shah et al., ``FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision'', NeurIPS 2024, \href{https://arxiv.org/abs/2407.08608}{arXiv:2407.08608} (\href{https://tridao.me/publications/flash3/flash3.pdf}{PDF}).
+    \item Lightly, \href{https://www.lightly.ai/blog/introduction-to-vision-language-models}{Introduction to vision--language models}.
+    \item Stanford CS224N, \href{https://web.stanford.edu/class/cs224n/}{NLP with deep learning} (course hub).
+    \item Marek Suppa, \href{https://mareksuppa.com/teaching/nlp-2026/}{NLP 2026} (teaching resources).
+    \item Gu et al., ``Efficiently Modeling Long Sequences with Structured State Spaces'', ICLR 2022, \href{https://arxiv.org/abs/2111.00396}{arXiv:2111.00396} (S4).
+    \item Fu et al., ``Hungry Hungry Hippos: Towards Language Modeling with State Space Models'', ICLR 2023, \href{https://arxiv.org/abs/2212.14052}{arXiv:2212.14052} (H3).
+    \item Gu \& Dao, ``Mamba: Linear-Time Sequence Modeling with Selective State Spaces'', \href{https://arxiv.org/abs/2312.00752}{arXiv:2312.00752}.
+    \item Dao \& Gu, ``Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality'', ICML 2024, \href{https://arxiv.org/abs/2405.21060}{arXiv:2405.21060} (Mamba-2 / SSD).
+    \item Lieber et al., ``Jamba: A Hybrid Transformer-Mamba Language Model'', \href{https://arxiv.org/abs/2403.19887}{arXiv:2403.19887}.
+    \item De et al., ``Griffin: Mixing Gated Linear Recurrences with Local Attention for Efficient Language Models'', \href{https://arxiv.org/abs/2402.19427}{arXiv:2402.19427}.
+    \item Jelassi et al., ``Repeat After Me: Transformers are Better than State Space Models at Copying'', ICML 2024, \href{https://arxiv.org/abs/2402.01032}{arXiv:2402.01032}.
+    \item Glorioso et al., ``The Zamba2 Suite: Technical Report'', \href{https://arxiv.org/abs/2411.15242}{arXiv:2411.15242}; NVIDIA, ``Nemotron-H: A Family of Accurate and Efficient Hybrid Mamba-Transformer Models'', \href{https://arxiv.org/abs/2504.03624}{arXiv:2504.03624}; ``Falcon-H1'', \href{https://arxiv.org/abs/2507.22448}{arXiv:2507.22448}; ``RecurrentGemma'', \href{https://arxiv.org/abs/2404.07839}{arXiv:2404.07839}.
+  \end{enumerate}
+\end{frame}
+
+\end{document}

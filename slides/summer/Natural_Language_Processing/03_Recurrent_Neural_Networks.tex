@@ -1,0 +1,963 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/03_Recurrent_Neural_Networks.pdf
+% Flattened from LaTeX/Natural_Language_Processing/03_Recurrent_Neural_Networks.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Recurrent Neural Networks (RNNs)]{Recurrent Neural Networks (RNNs)}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/rnn-lstm-gru/toc ----
+\begin{frame}{Table of Contents}
+    \small
+    \begin{enumerate}\itemsep0.12em
+        \item Motivation
+        \item Learning Outcomes
+        \item Introduction
+        \item RNN Architectures
+        \item RNN Training Challenges
+        \item Vanishing and Exploding Gradients
+        \item LSTM - Long Short-Term Memory
+        \item GRU - Gated Recurrent Unit
+        \item LSTM vs GRU
+        \item Bidirectional RNNs
+        \item Future Directions
+        \item Summary
+        \item References
+    \end{enumerate}
+\end{frame}% ---- sections/rnn-lstm-gru/motivation ----
+\section{Motivation}
+\begin{frame}{Motivation: Why Do We Need RNNs?}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.7\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_unrolled_computation_graph.png}
+    \caption*{\tiny Source: B. Khuong, ``The Basics of Recurrent Neural Networks (RNNs),'' Towards AI, 2019}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Motivation: Why Do We Need RNNs?}
+\begin{itemize}
+    \item Traditional feedforward networks don't handle sequential data effectively.
+    \item Many applications (language modeling, time-series prediction, speech recognition) require memory of past inputs.
+    \item RNNs enable temporal dynamic behavior by maintaining hidden states.
+\end{itemize}
+\textbf{Examples Where Order Matters:} 
+\begin{itemize}
+    \item Translating ``I am happy'' vs ``Happy I am''
+    \item Predicting next stock price based on past trends 
+    \item Understanding a sentence word-by-word 
+\end{itemize}
+\textbf{Key Idea:} Add a feedback loop to remember previous computations.
+\end{frame}% ---- sections/rnn-lstm-gru/learning-outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \begin{itemize}
+        \item Understand the structure and working of Recurrent Neural Networks (RNNs).
+        \item Recognize various RNN architectures (One-to-One, One-to-Many, Many-to-One, Many-to-Many).
+        \item Explain the concept of shared parameters in RNNs.
+        \item Describe teacher forcing and the exposure bias it introduces.
+        \item Explain why RNNs suffer from vanishing and exploding gradients.
+        \item Understand how Long Short-Term Memory (LSTM) and Gated Recurrent Unit (GRU) architectures solve these problems.
+        \item Compare LSTM and GRU architectures in terms of performance and complexity.
+        \item Explain how a bidirectional RNN combines forward and backward context, and why decoders cannot be bidirectional.
+        \item Recognize limitations and future directions in sequence modeling.
+    \end{itemize}
+\end{frame}% ---- sections/rnn-lstm-gru/introduction ----
+\section{Introduction}
+\begin{frame}{}
+  \LARGE RNNs : \textbf{Introduction}
+\end{frame}
+
+\begin{frame}{Traditional Language Models}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_translation_sequence_probability.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{N-grams}
+  \begin{itemize}
+      \item Bigrams: $P(w_{2}|w_{1})=\frac{\mathrm{count}(w_{1},w_{2})}{\mathrm{count}(w_{1})}$
+      \item Trigrams: $P(w_{3}|w_{1},w_{2})=\frac{\mathrm{count}(w_{1},w_{2},w_{3})}{\mathrm{count}(w_{1},w_{2})}$
+      \item $P(w_{1},w_{2},w_{3})=P(w_{1})\times P(w_{2}|w_{1})\times P(w_{3}|w_{1},w_{2})$
+      \item \textbf{Limitations:} Large N-grams need significant space and RAM.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{N-grams: Limitations}
+  \begin{itemize}
+      \item N-gram tables consume a lot of memory.
+      \item \textbf{Fixed context window:} only the previous $(n-1)$ words are conditioned on.
+      \item \textbf{Data sparsity:} larger $n$ implies exponentially many $n$-grams; many combinations are rare or unseen in training data.
+      \item \textbf{No learning or adaptability:} probabilities come from counting and normalizing, so nothing is shared between words with similar meanings.
+      \item Different types of \textbf{RNNs} are the \textbf{preferred alternative}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What is an RNN?}
+  A neural network with loops allowing information to persist.
+  \textbf{Core Elements:}
+  \begin{itemize}
+      \item Hidden State $h_{t}$ captures memory of previous inputs.
+      \item Input $x_{t}$, Output $y_{t}$.
+      \item Parameter sharing: Same weights used across time steps.
+  \end{itemize}
+  \textbf{Mathematical Formulation:}
+  \begin{itemize}
+      \item $h_{t}=\tanh(W_{hh}h_{t-1}+W_{xh}x_{t}+b_{h})$
+      \item $y_{t}=W_{hy}h_{t}+b_{y}$
+  \end{itemize}
+  \textbf{This recurrence allows information to propagate through time.}
+\end{frame}
+
+\begin{frame}{Why Use RNNs?}
+  \begin{itemize}
+      \item RNNs target \textbf{sequential data} where order matters (language, time series, speech).
+      \item \textbf{Capturing context:} a hidden state carries information from previous steps.
+      \item Example: word meaning often depends on preceding words; RNNs model such dependency.
+      \item \textbf{Variable-length inputs} within a single architecture.
+      \item \textbf{Temporal patterns} in language modeling, speech, financial series, etc.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Use RNNs?}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_next_word_prediction_candidates.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNNs Basic Structure}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_language_model_next_word.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+% ---- sections/rnn-lstm-gru/rnn-architectures ----
+\section{RNN Architectures}
+\begin{frame}{}
+  \LARGE RNN : \textbf{Architecture}
+\end{frame}
+
+\begin{frame}{RNN Architecture: Unrolled View}
+  \begin{columns}[c]
+    \begin{column}{0.52\textwidth}
+      \textbf{Unrolled RNN:} \\
+      An RNN is essentially a chain of repeating neural network modules, one for each time step.
+      \vspace{0.5em}
+
+      \textbf{Each time step shares the same parameters:}
+      \begin{itemize}
+        \item[\textcolor{red}{$\blacktriangleright$}] Input $x_t$
+        \item[\textcolor{red}{$\blacktriangleright$}] Hidden state $h_t$
+        \item[\textcolor{red}{$\blacktriangleright$}] Output $y_t$
+      \end{itemize}
+
+      \textcolor{blue}{\textbf{Key Idea}} \\
+      Temporal representation without increasing parameter count!
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{figure}
+        \centering
+        \includegraphics[width=0.99\linewidth,keepaspectratio]{images/rnn-lstm-gru/rnn_unrolled_computation_graph_full.png}
+        \caption*{\tiny Source: B. Khuong, ``The Basics of Recurrent Neural Networks (RNNs),'' Towards AI, 2019}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Vanilla Neural Network}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_one_to_one_vanilla.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks; figure after A. Karpathy, ``The Unreasonable Effectiveness of Recurrent Neural Networks'' (2015)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{One to One}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_laliga_real_madrid_example.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Process Sequences}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.8\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_one_to_many_image_captioning.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks; figure after A. Karpathy, ``The Unreasonable Effectiveness of Recurrent Neural Networks'' (2015)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{One to Many}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_caption_generation_brown_puppy.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Process Sequences}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_many_to_one_sentiment.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks; figure after A. Karpathy, ``The Unreasonable Effectiveness of Recurrent Neural Networks'' (2015)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Many to One}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_sentiment_analysis_tweet.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Process Sequences}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_many_to_many_machine_translation.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks; figure after A. Karpathy, ``The Unreasonable Effectiveness of Recurrent Neural Networks'' (2015)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Many to Many}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_encoder_decoder_translation.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Process Sequences}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_many_to_many_video_classification.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks; figure after A. Karpathy, ``The Unreasonable Effectiveness of Recurrent Neural Networks'' (2015)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Recurrent Neural Network}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_internal_state_key_idea.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Unrolled RNN}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_unrolled_cells_sequence.png}
+\end{frame}
+
+\begin{frame}{}
+  \LARGE RNN : \textbf{Mathematical Formulations}
+\end{frame}
+
+\begin{frame}{Math in Simple RNNs}
+  \begin{itemize}
+  \item How RNNs propagate information (Through time!)
+  \item How RNNs make predictions
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{A Vanilla RNN}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_forward_pass_equations.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{A Vanilla RNN}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_cell_internal_computation.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{A Vanilla RNN}
+  \begin{columns}[c]
+    \column{0.4\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/rnn-lstm-gru/rnn_single_cell_recurrence.png}
+    \column{0.6\textwidth}
+      \small
+      \textbf{The state consists of a single ``hidden'' vector $\mathbf{h}$:}
+      \vspace{0.5em}
+      \begin{align*}
+        \mathbf{h}_t &= f_W(\mathbf{h}_{t-1}, \mathbf{x}_t)
+        \\
+        \mathbf{h}_t &= \tanh(W_{hh}\mathbf{h}_{t-1} + W_{xh}\mathbf{x}_t)
+        \\
+        \mathbf{y}_t &= W_{hy} \mathbf{h}_t
+      \end{align*}
+      \vspace{0.5em}
+      \begin{itemize}
+        \item Sometimes called a ``Vanilla RNN'' or an \emph{Elman RNN} after Prof. Jeffrey Elman.
+      \end{itemize}
+      {\scriptsize
+      \textit{Adapted from: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks.}
+      }
+  \end{columns}
+\end{frame}
+
+\begin{frame}{}
+  \LARGE RNN : \textbf{Parameter Sharing}
+\end{frame}
+
+\begin{frame}{RNN: Computation Graph}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_computational_graph_step1.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Computation Graph}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_computational_graph_step2.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Computation Graph}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_computational_graph_unrolled.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN: Computation Graph}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_shared_weights_hidden.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN Computation Graph - Many to Many}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_shared_weights_with_outputs.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN Computation Graph - Many to Many}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_per_timestep_loss.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN Computation Graph - Many to Many}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_total_loss_aggregation.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+  \end{figure}
+\end{frame}
+% ---- sections/rnn-lstm-gru/rnn-training-challenges ----
+\section{RNN Training Challenges}
+\begin{frame}{}
+  \LARGE RNN : \textbf{Challenges}
+\end{frame}
+
+\begin{frame}{RNN Basic Structure}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_long_sequence_goal_prediction.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN Training Challenges}
+  \textbf{Backpropagation Through Time (BPTT)}
+  \begin{itemize}
+    \item Training RNNs involves unfolding the network across time steps.
+    \item Standard backpropagation is applied through this unrolled structure.
+    \end{itemize}
+  \end{frame}
+
+\begin{frame}{RNN: Backpropagation through time}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_bptt_forward_backward.png}
+\end{frame}
+
+\begin{frame}{Backpropagation through time}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_gradient_product_chain.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Backpropagation through time}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_gradient_distance_dependence.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Backpropagation through time}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/rnn_vanishing_exploding_gradient.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{RNN Training Challenges}
+  \textbf{Problems}
+  \begin{itemize}
+    \item \textbf{Vanishing Gradients:} Gradients shrink as they are propagated back, making it hard to learn long-term dependencies.
+    \item \textbf{Exploding Gradients:} Gradients grow exponentially, leading to unstable updates.
+    \end{itemize}
+    \textbf{Solutions (covered next)}
+    \begin{itemize}
+      \item Use of LSTM and GRU architectures
+      \item Gradient Clipping
+      \end{itemize}
+\end{frame}
+
+\begin{frame}{Teacher Forcing}
+  \textbf{The problem when training generative RNNs}
+  \begin{itemize}
+    \item A generating RNN predicts token $y_t$ from its own previous output $\hat{y}_{t-1}$.
+    \item Early in training the model's outputs are mostly wrong, so errors feed back as inputs and compound across the sequence.
+  \end{itemize}
+  \vspace{0.5em}
+  \textbf{Teacher forcing}
+  \begin{itemize}
+    \item During training, feed the ground-truth token $y_{t-1}$ as the input at step $t$, regardless of what the model predicted.
+    \item Every step is trained on a correct prefix, so learning is faster and more stable.
+    \item At inference there is no ground truth: the model must consume its own predictions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Exposure Bias and Scheduled Sampling}
+  \begin{itemize}
+    \item \textbf{Exposure bias:} with teacher forcing, the model is trained only on ground-truth prefixes but tested on its own imperfect prefixes. One early mistake at inference can push it into states it never saw during training.
+    \item \textbf{Scheduled sampling} (Bengio et al., 2015): during training, feed the model its own prediction instead of the ground truth with some probability, and increase that probability over the course of training.
+    \item The model gradually learns to recover from its own mistakes while keeping the stability of teacher forcing early on.
+  \end{itemize}
+\end{frame}
+% ---- sections/rnn-lstm-gru/vanishing-and-exploding-gradients ----
+\section{Vanishing and Exploding Gradients}
+\begin{frame}{Vanishing and Exploding Gradients}
+  \small
+  \textbf{Backpropagation Through Time (BPTT)} spreads gradients across many time steps.
+  
+  \vspace{1em}
+  {\color{red}\textbf{Vanishing Gradients:}}
+  \begin{align*}
+    \left\| \frac{\partial \mathcal{L}}{\partial h_t} \right\| \rightarrow 0
+  \end{align*}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Early layers barely learn
+    \item[\textcolor{red}{$\blacktriangleright$}] Forget long-term dependencies
+  \end{itemize}
+  \vspace{0.5em}
+  {\color{blue}\textbf{Exploding Gradients:}}
+  \begin{align*}
+    \left\| \frac{\partial \mathcal{L}}{\partial h_t} \right\| \rightarrow \infty
+  \end{align*}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Unstable updates, diverging weights
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Solving for vanishing or exploding gradients}
+  \begin{itemize}
+    \item Identity RNN with ReLU activation
+    \hfill
+    \(
+      \left[
+        \begin{array}{ccccc}
+          1 & 0 & 0 & 0 & 0 \\
+          0 & 1 & 0 & 0 & 0 \\
+          0 & 0 & 1 & 0 & 0 \\
+          0 & 0 & 0 & 1 & 0 \\
+          0 & 0 & 0 & 0 & 1 \\
+        \end{array}
+      \right]
+    \)
+    \item Gradient clipping
+    \item Skip connections
+      \begin{center}
+        \begin{tikzpicture}[every node/.style={font=\small},thick,scale=1.0]
+          % Nodes
+          \node[left] (x) at (0,1) {$x$};
+          \node[draw,rounded corners=3pt,fill=blue!20,minimum width=0.7cm,minimum height=1cm] (block) at (1.7,1) {$F$};
+          \node[circle,draw,inner sep=0pt,minimum size=0.3cm] (plus) at (3.1,1) {$\oplus$};
+          \node[right] (out) at (4,1) {$F(x)+x$};
+
+          % Arrows: forward
+          \draw[->,thick] (x) -- (block);
+          \draw[->,thick] (block) -- (plus);
+          \draw[->,thick] (plus) -- (out);
+
+          % Skip connection: carries x unchanged past the block
+          \draw[->,thick] (x) |- (2.1,0.3) -| (plus);
+          \node[below] at (2.1,0.3) {$x$};
+
+        \end{tikzpicture}
+      \end{center}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Gradient Clipping}
+  Exploding gradients are a problem of \emph{magnitude}, so they have a cheap fix: after
+  backpropagation, rescale the gradient whenever it grows past a threshold $\tau$.
+  \vspace{0.3em}
+  \begin{align*}
+    g \leftarrow \frac{\partial \mathcal{L}}{\partial \theta},
+    \qquad \text{if } \|g\| > \tau \quad\text{then}\quad g \leftarrow \frac{\tau}{\|g\|}\, g
+  \end{align*}
+  \vspace{-0.3em}
+  \begin{itemize}
+    \item The rescaling uses the norm of the gradient over \emph{all} parameters at once, so the
+      update \emph{direction} is preserved and only its length is capped.
+    \item $\tau$ is a hyperparameter. Pascanu et al.\ (2013) suggest setting it from the average
+      gradient norm observed over a stable stretch of training.
+    \item It stops one bad batch from destroying the weights, but it does \emph{not} address
+      vanishing gradients: rescaling a gradient that has already decayed recovers no information
+      about distant time steps. That is what gating is for.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{RNN tradeoffs}
+  \textbf{RNN Advantages}
+  \begin{itemize}
+    \item Can process any length input.
+    \item Computation for step t can (in theory) use information from many steps back.
+    \item Model size doesn’t increase for longer input.
+    \item Same weights applied on every timestep, so there is symmetry in how inputs
+    are processed.
+    \end{itemize}
+    \textbf{RNN Disadvantages}
+    \begin{itemize}
+      \item Recurrent computation is slow
+      \item In practice, difficult to access information from many steps back
+      \end{itemize} 
+\end{frame}
+% ---- sections/rnn-lstm-gru/lstm-long-short-term-memory ----
+\section{LSTM - Long Short-Term Memory}
+\begin{frame}{}
+  \LARGE LSTM : \textbf{Long Short-Term Memory}
+\end{frame}
+
+\begin{frame}{LSTM - Long Short-Term Memory}
+  \small
+  \textbf{Introduced by Hochreiter \& Schmidhuber (1997)}\\[0.8em]
+  \textbf{Core Idea:} LSTM uses \textbf{gates} to control what to keep, forget, and output.
+
+  \vspace{1em}
+  \textbf{Key Components:}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Forget Gate} $f_t$
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Input Gate} $i_t$
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Cell State} $C_t$
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Output Gate} $o_t$
+  \end{itemize}
+
+  \vspace{0.8em}
+  The 1997 architecture had only the input and output gates. The forget gate was added by
+  Gers, Schmidhuber \& Cummins (2000), and the three-gate unit below is what ``LSTM'' now means.
+\end{frame}
+
+\begin{frame}{LSTM - Long Short-Term Memory}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_vs_vanilla_rnn_equations.png}
+\end{frame}
+
+\begin{frame}{LSTM - Long Short-Term Memory: Equations}
+  \textbf{Equations:}
+  \vspace{0.7em}
+
+  \begin{align*}
+    f_t &= \sigma\left(W_f[x_t, h_{t-1}] + b_f\right) \\
+    i_t &= \sigma\left(W_i[x_t, h_{t-1}] + b_i\right) \\
+    \tilde{C}_t &= \tanh\left(W_c[x_t, h_{t-1}] + b_c\right) \\
+    C_t &= f_t * C_{t-1} + i_t * \tilde{C}_t \\
+    o_t &= \sigma\left(W_o[x_t, h_{t-1}] + b_o\right) \\
+    h_t &= o_t * \tanh\left(C_t\right)
+  \end{align*}
+
+  \vspace{1.5em}
+  
+  {\color{blue} \textbf{Helps retain long-term dependencies}}
+\end{frame}
+
+\begin{frame}{LSTMs - A Memorable Solution}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Learns when to remember and when to forget
+    \item[$\blacktriangleright$] \textbf{Basic anatomy:}
+      \begin{itemize}
+        \item[] \hspace{-1.2em} $\circ$ A cell state
+        \item[] \hspace{-1.2em} $\circ$ A hidden state
+        \item[] \hspace{-1.2em} $\circ$ Multiple gates
+      \end{itemize}
+    \vspace{1em}
+    \item[$\blacktriangleright$] Gates allow gradients to avoid vanishing and exploding
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Long Short-Term Memory}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_four_gates_weight_matrix.png}
+\end{frame}
+
+\begin{frame}{Long Short-Term Memory}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_gate_gate_write_to_cell.png}
+\end{frame}
+
+\begin{frame}{Long Short-Term Memory}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_output_gate_reveal_cell.png}
+\end{frame}
+
+\begin{frame}{Long Short-Term Memory}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_cell_diagram_gates.png}
+\end{frame}
+
+\begin{frame}{Gates in LSTM}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_unit_block_gates_overview.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Gates in LSTM}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_sigmoid_gate_open_closed.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Candidate Cell State}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_candidate_cell_state.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{New Cell State}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_new_cell_state_forget_input.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{New Hidden State}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_new_hidden_state_output_gate.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 3 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{LSTM: Gradient Flow}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_backprop_cell_state_flow.png}
+\end{frame}
+
+\begin{frame}{LSTM: Gradient Flow}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_uninterrupted_gradient_flow.png}
+\end{frame}
+
+\begin{frame}{LSTM: Gradient Flow}
+  \centering
+  \includegraphics[width=\linewidth,height=0.95\paperheight,keepaspectratio]{images/rnn-lstm-gru/lstm_gradient_flow_resnet_highway.png}
+\end{frame}
+
+\begin{frame}{Do LSTMs solve the vanishing gradient problem?}
+  \begin{itemize}
+    \item The LSTM architecture makes it easier for the RNN to preserve information over many timesteps.
+    \begin{itemize}
+      \item e.g.\ if the forget gate $f = 1$ and input gate $i = 0$, then the information of that cell is preserved indefinitely.
+      \item By contrast, it is harder for a vanilla RNN to learn a recurrent weight matrix $W_h$ that preserves information in the hidden state.
+    \end{itemize}
+    \item LSTM \textcolor{red}{\textbf{doesn't guarantee}} that there is no vanishing/exploding gradient, but it does provide an easier way for the model to learn long-distance dependencies.
+  \end{itemize}
+\end{frame}
+% ---- sections/rnn-lstm-gru/gru-gated-recurrent-unit ----
+\section{GRU - Gated Recurrent Unit}
+\begin{frame}{}
+  \LARGE GRU : \textbf{Gated Recurrent Unit}
+\end{frame}
+
+\begin{frame}{GRU - Gated Recurrent Unit}
+  \small
+  \textbf{Introduced by Cho et al.\ (2014)}\\[0.8em]
+  \textbf{Core Idea:} GRU merges the cell state into the hidden state and uses two gates to control how much of the past to keep and how much of the new candidate to write.
+
+  \vspace{1em}
+  \textbf{Key Components:}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Update Gate} $z_t$
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Reset Gate} $r_t$
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{GRU - Gated Recurrent Unit: Equations}
+  \textbf{Equations:}
+  \vspace{0.7em}
+
+  \begin{align*}
+    z_t &= \sigma(W_z[x_t, h_{t-1}] + b_z) \\
+    r_t &= \sigma(W_r[x_t, h_{t-1}] + b_r) \\
+    \tilde{h}_t &= \tanh(W_h[x_t, r_t * h_{t-1}] + b_h) \\
+    h_t &= (1 - z_t) * h_{t-1} + z_t * \tilde{h}_t
+  \end{align*}
+
+  \vspace{1.5em}
+  
+  {\color{blue} \textbf{Comparable performance to LSTM}} \\
+  {\color{blue} \textbf{Often faster to train, fewer parameters}}
+\end{frame}
+
+\begin{frame}{GRU - Gated Recurrent Units}
+  \begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/gru_long_range_dependency_example.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{GRU - Gated Recurrent Unit}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/gru_cell_diagram_equations.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Vanilla RNN vs GRUs}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.9\paperwidth,height=0.66\paperheight,keepaspectratio]{images/rnn-lstm-gru/gru_vs_vanilla_rnn_comparison.png}
+    \caption*{\tiny Source: DeepLearning.AI NLP Specialization, Course 3: Natural Language Processing with Sequence Models, Week 2 (Y. Bensouda Mourri \& L. Kaiser)}
+  \end{figure}
+\end{frame}
+% ---- sections/rnn-lstm-gru/lstm-vs-gru ----
+\section{LSTM vs GRU}
+\begin{frame}{LSTM vs GRU}
+  \small
+  \begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|c|}
+      \hline
+      \textbf{Feature} & \textbf{LSTM} & \textbf{GRU} \\
+      \hline
+      Gates & 3 (i, f, o) & 2 (z, r) \\
+      Memory Cell & Yes & No \\
+      Complexity & Higher & Lower \\
+      Training Speed & Slower & Often faster \\
+      Performance & \multicolumn{2}{c|}{Comparable; which one wins depends on the task} \\
+      \hline
+    \end{tabular}
+  \end{table}
+  \vspace{0.5em}
+  Chung et al.\ (2014) compared the two units under matched parameter counts and could not
+  declare a winner: the better choice varied with the dataset and the task.
+  \vspace{0.5em}
+
+  \textbf{\textcolor{blue}{Tip:}} Try GRU first for faster results; switch to LSTM if performance suffers.
+\end{frame}
+
+\begin{frame}{Use Cases for GRU/LSTM}
+  \small
+  \textbf{NLP Tasks:}
+  \begin{itemize}
+    \item Language Modeling
+    \item Machine Translation
+    \item Sentiment Analysis
+    \item Chatbots
+  \end{itemize}
+  \textbf{Audio \& Time Series:}
+  \begin{itemize}
+    \item Music Generation
+    \item Speech Recognition
+    \item Anomaly Detection
+  \end{itemize}
+  \textbf{Video \& Sequential Vision:}
+  \begin{itemize}
+    \item Action Recognition
+    \item Video Captioning
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations of GRU/LSTM}
+  \small
+  \begin{itemize}
+    \item \textcolor{red}{Sequential computation: hard to parallelize across time steps}
+    \item \textcolor{red}{Gating mitigates but does not remove the problem; very long dependencies are still lost}
+    \item \textcolor{red}{Slow training due to sequential nature}
+    \item \textcolor{red}{Batching variable-length sequences requires padding and masking}
+  \end{itemize}
+\end{frame}
+% ---- sections/rnn-lstm-gru/bidirectional-rnns ----
+\section{Bidirectional RNNs}
+\begin{frame}{}
+  \LARGE RNN : \textbf{Bidirectional RNNs}
+\end{frame}
+
+\begin{frame}{Bidirectional RNNs}
+  \begin{itemize}
+    \item A standard RNN reads left to right: $h_t$ summarizes only the past $x_1, \dots, x_t$.
+    \item Many tasks need context from both sides. In ``The bank of the river'', the meaning of ``bank'' depends on words that come later.
+    \item A \textbf{bidirectional RNN} (Schuster and Paliwal, 1997) runs two RNNs over the sequence: a forward RNN producing $\overrightarrow{h}_t$ and a backward RNN producing $\overleftarrow{h}_t$.
+    \item The representation of each position is the concatenation $h_t = [\overrightarrow{h}_t; \overleftarrow{h}_t]$: past and future context at every step.
+  \end{itemize}
+
+  \vspace{0.5em}
+  \centering
+  \begin{tikzpicture}[node distance=0.9cm, every node/.style={font=\scriptsize}]
+    \foreach \i/\w in {1/the, 2/bank, 3/of, 4/the, 5/river} {
+      \node (x\i) at (1.8*\i, 0) {$x_{\i}$ (\w)};
+      \node[draw, rounded corners=2pt, minimum width=0.9cm, minimum height=0.5cm, fill=blue!10] (f\i) at (1.8*\i, 0.9) {$\overrightarrow{h}_{\i}$};
+      \node[draw, rounded corners=2pt, minimum width=0.9cm, minimum height=0.5cm, fill=red!10] (b\i) at (1.8*\i, 1.8) {$\overleftarrow{h}_{\i}$};
+      \draw[->] (x\i) -- (f\i);
+      \draw[->] (x\i.north east) to[out=55, in=-55] (b\i.south east);
+    }
+    \foreach \i/\j in {1/2, 2/3, 3/4, 4/5} {
+      \draw[->, blue!60] (f\i) -- (f\j);
+      \draw[<-, red!60] (b\i) -- (b\j);
+    }
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Where Bidirectionality Works, and Where It Cannot}
+  \begin{itemize}
+    \item \textbf{Works for encoding:} the full input is available before any output is produced.
+    \begin{itemize}
+      \item Part-of-speech tagging, named entity recognition, sequence classification.
+      \item BiLSTMs were the standard sentence encoder before transformers.
+    \end{itemize}
+    \item \textbf{Does not work for generation:} when producing text token by token, the future does not exist yet, so the backward RNN has nothing to read. Decoders stay unidirectional.
+    \item This encoder/decoder split carries into modern models: bidirectional encoders and left-to-right decoders.
+  \end{itemize}
+\end{frame}
+% ---- sections/rnn-lstm-gru/future-directions ----
+\section{Future Directions}
+\begin{frame}{Future Directions}
+  \small
+  \begin{itemize}
+    \item \textbf{Transformers:} Fully parallelized sequence modeling using attention
+    \item \textbf{Efficient Attention:} Longformer, Linformer, etc.\ for long sequences
+    \item \textbf{Neural Memory Networks:} Explicit memory read/write
+    \item \textbf{Recurrent Attention Models}
+    \item \textbf{Hybrid Architectures:} RNN + CNN + Attention
+  \end{itemize}
+  \vspace{1em}
+  \textcolor{blue}{\textbf{RNNs are still used in edge devices for efficient modeling}}
+\end{frame}% ---- sections/rnn-lstm-gru/summary ----
+\section{Summary}
+\begin{frame}{Summary}
+  \small
+  \begin{itemize}
+    \item RNNs struggle with long dependencies due to vanishing/exploding gradients
+    \item GRU and LSTM improve memory retention using gating mechanisms
+    \item GRU is simpler and faster; LSTM is more expressive
+    \item Attention and transformers now dominate, but RNNs remain relevant in many domains
+  \end{itemize}
+\end{frame}
+% ---- sections/rnn-lstm-gru/references ----
+\section{References}
+\begin{frame}{References}
+  These slides have been adapted from
+  \begin{itemize}
+    \item Younes Mourri \& Lukasz Kaiser, \href{https://www.deeplearning.ai/specializations/natural-language-processing}{Natural Language Processing Specialization, DeepLearning.AI}
+    \item Fei-Fei Li, Jiajun Wu \& Ruohan Gao, \href{http://cs231n.stanford.edu/slides/2022/lecture_10_ruohan.pdf}{Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+    \item Andrej Karpathy, \href{https://karpathy.github.io/2015/05/21/rnn-effectiveness/}{The Unreasonable Effectiveness of Recurrent Neural Networks} (2015)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{References}
+  \small
+  \textbf{Foundational Papers:}
+  \begin{itemize}
+    \item Elman, J. L. (1990). \textit{Finding Structure in Time}. Cognitive Science, 14(2).
+    \item Bengio, Y., Simard, P., \& Frasconi, P. (1994). \textit{Learning long-term dependencies with gradient descent is difficult}. IEEE Transactions on Neural Networks.
+    \item Hochreiter, S., \& Schmidhuber, J. (1997). \textit{Long Short-Term Memory}. Neural Computation.
+    \item Schuster, M., \& Paliwal, K. K. (1997). \textit{Bidirectional Recurrent Neural Networks}. IEEE Transactions on Signal Processing.
+    \item Gers, F. A., Schmidhuber, J., \& Cummins, F. (2000). \textit{Learning to Forget: Continual Prediction with LSTM}. Neural Computation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{References}
+  \small
+  \textbf{Foundational Papers (continued):}
+  \begin{itemize}
+    \item Pascanu, R., Mikolov, T., \& Bengio, Y. (2013). \textit{On the difficulty of training recurrent neural networks}. ICML.
+    \item Cho, K., van Merriënboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H., \& Bengio, Y. (2014). \textit{Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation}. EMNLP.
+    \item Chung, J., Gulcehre, C., Cho, K., \& Bengio, Y. (2014). \textit{Empirical Evaluation of Gated Recurrent Neural Networks on Sequence Modeling}. arXiv:1412.3555.
+    \item Le, Q. V., Jaitly, N., \& Hinton, G. E. (2015). \textit{A Simple Way to Initialize Recurrent Networks of Rectified Linear Units}. arXiv:1504.00941.
+    \item Bengio, S., Vinyals, O., Jaitly, N., \& Shazeer, N. (2015). \textit{Scheduled Sampling for Sequence Prediction with Recurrent Neural Networks}. NeurIPS.
+    \item Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, L., \& Polosukhin, I. (2017). \textit{Attention Is All You Need}. NeurIPS.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{References}
+  \textbf{Resources:}
+  \begin{itemize}
+    \item Karpathy's RNN Blog:\\
+    \href{https://karpathy.github.io/2015/05/21/rnn-effectiveness/}{\texttt{https://karpathy.github.io/2015/05/21/rnn-effectiveness/}}
+    \item CS231n Lecture Notes on RNNs and LSTM
+    \item DeepLearning.AI NLP Specialization (Coursera)
+    \item MIT 6.S191 Deep Learning Lecture Slides
+  \end{itemize}
+\end{frame}
+
+
+\end{document}

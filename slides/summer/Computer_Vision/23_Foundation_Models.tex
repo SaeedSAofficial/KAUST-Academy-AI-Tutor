@@ -1,0 +1,741 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/23_Foundation_Models.pdf
+% Flattened from LaTeX/Computer_Vision/23_Foundation_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Foundation Models: Modern Advances and Applications
+\documentclass[10pt,aspectratio=169]{beamer}
+
+
+\title[Foundation Models: Modern Advances and Applications]{Foundation Models: Modern Advances and Applications}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/foundation-models/toc ----
+% --- Table of Contents ---
+\begin{frame}{Table of Contents}
+  \small
+  \begin{enumerate}\itemsep0.12em
+    \item Recap: from self-supervised pretraining to foundation models
+    \item Foundation models: definition, impact, types, and adaptation (probes, LoRA, prompting)
+    \item Foundation models vs.\ LLMs and ecosystem implications (Bommasani et al.)
+    \item Historical arc and vision FM taxonomy (representation vs.\ generative)
+    \item CLIP: joint image--text representations and zero-shot transfer
+    \item Grounding DINO and DINOv2: open-vocabulary detection and representation learning
+    \item SAM 1, SAM 2, and SAM 3: promptable segmentation and data engines
+    \item SEEM: segmentation from multimodal prompts
+    \item Depth Anything and SuperGlue: monocular depth and geometric matching
+    \item TabPFN and TRIBE v2: tabular and brain-response foundation models
+    \item InternVideo2: large-scale video foundation modeling
+    \item Limitations, summary, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/foundation-models/recap_bridge ----
+% --- Recap / bridge from earlier lectures ---
+\begin{frame}{Recap: From Pretraining Methods to Foundation Models}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{Covered earlier:} pretext tasks, contrastive learning (SimCLR, MoCo), and self-distillation (BYOL, DINO, DINOv2) learn features from unlabeled data.
+    \item \textbf{Also covered earlier:} latent prediction (I-JEPA, V-JEPA 2) trains encoders that serve many tasks from frozen features; V-JEPA 2 already behaves like a video foundation model.
+    \item Those lectures answered \emph{how to pretrain}. Today we look at the pretrained models the field actually builds on: what they are, what data they use, and how they are adapted.
+    \item Working definition (Bommasani et al., 2021): a \textbf{foundation model} is trained on broad data at scale and can be \textbf{adapted} to a wide range of downstream tasks.
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/introduction ----
+% --- Foundation models: definition, impact, types, and adaptation ---
+\begin{frame}{What are Foundation Models?}
+  \begin{itemize}
+    \item \textbf{Foundation models} are large, general AI models pretrained on massive, diverse datasets.
+    \item They provide a universal base that can be adapted (via fine-tuning or prompting) across many domains and tasks.
+    \item The key shift: build powerful, flexible models for reuse, rather than training a new model for each task from scratch.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.98\textwidth]{images/foundation-models/crfm2108_fig1_emergence_homogenization.png}\\[0.1em]
+  {\scriptsize Emergence and homogenization from ML $\rightarrow$ deep learning $\rightarrow$ foundation models (Bommasani et al., arXiv:2108.07258).}
+\end{frame}
+
+% --- Why Foundation Models? Their Impact ---
+\begin{frame}{Why Do Foundation Models Matter?}
+  \begin{itemize}
+    \item \textbf{Accelerate innovation:} Dramatically reduce time and resources needed to create high-performing AI applications.
+    \item \textbf{Expand accessibility:} Lower the expertise required for deploying AI, empowering domain experts (not just AI researchers).
+    \item \textbf{Enable new capabilities:} Support advanced ``few-shot'' and ``zero-shot'' learning, allowing for rapid adaptation to new tasks.
+    \item \textbf{Transform industries:} Fuel advances in medicine, science, robotics, business, and beyond.
+    \item \textbf{Introduce new challenges:} Require careful management of data/computational resources, fairness, safety, and responsible use.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{One Foundation Model, Many Tasks}
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/foundation-models/crfm2108_fig2_modalities_to_tasks.png}\\[0.1em]
+  {\scriptsize Diverse modalities feed training; one foundation model supports many downstream tasks via adaptation (Bommasani et al., arXiv:2108.07258).}
+\end{frame}
+
+% --- Types of Foundation Models ---
+\begin{frame}{Types of Foundation Models}
+  \begin{itemize}
+    \item \textbf{Language models:} Trained on text data, these models can generate, summarize, and understand language.\\
+      {\footnotesize Examples: BERT, GPT}
+    \item \textbf{Vision models:} Trained on images/videos, they can recognize objects, segment scenes, and more.\\
+      {\footnotesize Examples: CLIP, SAM}
+    \item \textbf{Multi-modal models:} Learn to connect information across text, images, audio, or video.\\
+      {\footnotesize Examples: CLIP (text-image), Flamingo, GPT-4V, Gemini}
+    \item \textbf{Other domains:} Foundation models exist for structured (tabular) data, medical data, code, and scientific domains.\\
+      {\footnotesize Examples: TabPFN (tabular), TRIBE (brain responses); both appear later in this lecture}
+  \end{itemize}
+\end{frame}
+
+% --- How Do Foundation Models Work? ---
+\begin{frame}{How Do Foundation Models Work?}
+  \begin{itemize}\footnotesize
+    \item \textbf{Pretraining at scale:} Train on enormous datasets (text, images, etc.) using self-supervision; learn generalized representations.
+    \item \textbf{Adaptation:} Foundation models can be quickly adapted to new tasks using:
+      \begin{itemize}
+        \item Fine-tuning on small amounts of labeled data
+        \item Prompting (providing instructions or context)
+        \item In-context learning (few-shot or zero-shot)
+      \end{itemize}
+    \item \textbf{Transfer learning:} Reuse knowledge across tasks and domains, reducing the need for bespoke model training.
+    \item \textbf{Unified architectures:} Many foundation models use architectures like transformers, enabling processing across modalities.
+  \end{itemize}
+\end{frame}
+
+% --- Adaptation methods in practice ---
+\begin{frame}{Adaptation in Practice: From Frozen Probes to LoRA}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{Frozen probes:} keep the backbone fixed and train a small head on top (linear or attentive probe, as covered earlier). Cheapest option; also the standard way to \emph{evaluate} a foundation model.
+    \item \textbf{Full fine-tuning:} update all weights on the downstream task. Strongest task performance, highest cost, and the model can forget general capabilities.
+    \item \textbf{Parameter-efficient fine-tuning (PEFT):} train small added modules while the backbone stays frozen. \textbf{LoRA} (Hu et al., 2022) learns a low-rank update $\Delta W = BA$ next to each frozen weight matrix $W$, typically well under 1\% of the parameters.
+    \item \textbf{Prompting and in-context learning:} no weight updates at all; instructions or examples are given at inference time. TabPFN (later this lecture) classifies whole tabular datasets this way.
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/fm_vs_llm ----
+% --- Foundation models vs.\ LLMs and ecosystem implications ---
+\begin{frame}{Key Differences: Modalities, Tasks, and Adaptation}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \textbf{Foundation models}
+      \begin{itemize}\footnotesize
+        \item Trained on \textbf{heterogeneous} data: text, images, speech, structured data, 3D/signals, and more.
+        \item \textbf{Homogenization:} one pretrained model is adapted to many applications; \textbf{emergence:} capabilities (e.g.\ in-context learning) from scale were not explicitly programmed.
+        \item Objectives: self-supervised, contrastive, masked, or alignment losses, not only next-token prediction.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{LLMs}
+      \begin{itemize}\footnotesize
+        \item \textbf{Language-first:} data are primarily text; core loss is usually autoregressive or masked LM.
+        \item \textbf{Downstream:} generation, QA, summarization, code; multimodal \textbf{variants} pair an LLM with other encoders.
+        \item Same ``pretrain then adapt'' pattern, but the \textbf{scope of pretraining data} is narrower than that of full multi-modal foundation models.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+\end{frame}
+
+% --- Implications: Use Cases and Limitations ---
+\begin{frame}{Implications: Ecosystem and Deployment}
+  \begin{itemize}\footnotesize
+    \item \textbf{Foundation models} enable transfer across domains (vision--language, robotics, biomedicine, \ldots) but concentrate capability in a few shared pretrained artifacts.
+    \item \textbf{LLMs} excel at language and code; for vision, video, or tabular data they are usually \textbf{one component} of a larger system unless trained multi-modally from the start.
+    \item \textbf{Limitations:} compute and data scale, inherited biases from pretraining, evaluation and safety gaps as the same ``foundation'' is reused widely.
+  \end{itemize}
+  \vspace{0.15cm}
+  \centering
+  \includegraphics[width=0.5\textwidth]{images/foundation-models/crfm2108_fig3_ecosystem_pipeline.png}\\[0.1em]
+  {\scriptsize Fig.~3: From people and data through training and adaptation to deployment (Bommasani et al., arXiv:2108.07258).}
+\end{frame}
+% ---- sections/foundation-models/historical_taxonomy ----
+% --- Historical arc and vision FM taxonomy ---
+\begin{frame}{2012: Deep learning emerges in AI}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/imagenet_challenge_alexnet.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{Convergence of key ingredients of deep learning}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/imagenet_algorithms_compute_data.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{2015: Very deep convnets and challenging vision tasks}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/imagenet_depth_progression_resnet.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{2018: Breakthroughs in deep learning for NLP (sequences)}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/bert_pretraining_finetuning.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{2020: Very large-scale text generation models}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/gpt3_unicorns_foundation_models.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{2021: Transformers \& foundation models reach computer vision}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/vit_vision_transformer_patches.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{2022: Major improvements in text-to-image generation models}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/generative_dalle_stable_diffusion.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+\begin{frame}{Late 2022: ChatGPT reaches public mainstream}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/chatgpt_example_conversation.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy).}
+\end{frame}
+
+
+\begin{frame}{Two major classes of vision foundation models}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      {\color{KAUSTblue}\textbf{Representation Learners}} \\[0.5em]
+      {\color{KAUSTred}Train on huge amounts of data} \\[0.2em]
+      \textbf{Objective:} learn powerful generalist feature extractors that can be used for downstream computer vision tasks.
+      \begin{itemize}\itemsep0.32em
+        \item Vision Only (e.g.\ DINOv2)
+        \item Vision-Language (e.g.\ CLIP)
+      \end{itemize}
+    \column{0.04\textwidth}
+    \column{0.48\textwidth}
+      {\color{KAUSTcyan}\textbf{Generative Models}} \\[0.5em]
+      {\color{KAUSTred}Train on huge amounts of data} \\[0.2em]
+      \textbf{Objective:} learn to generate images and/or text.
+      \begin{itemize}\itemsep0.32em
+        \item Text $\rightarrow$ Image (e.g.\ Stable Diffusion, DALL-E)
+        \item Text, Image $\rightarrow$ Text (e.g.\ Flamingo, GPT-4V)
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% --- Generative class in brief ---
+\begin{frame}{The Generative Class in Brief}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{Text-to-image diffusion} (Stable Diffusion, DALL-E): start from random noise and iteratively \textbf{denoise} it, conditioned on a text prompt. The denoiser is trained on billions of captioned images; latent diffusion (Rombach et al., 2022) runs the process in a compressed latent space to cut cost.
+    \item \textbf{Vision-language generative models} (Flamingo, GPT-4V, LLaVA): a vision encoder's output reaches an \textbf{LLM} either as visual tokens through a small projector (LLaVA, the same pattern as the V-JEPA 2 language alignment covered earlier) or through cross-attention layers inserted in the LLM (Flamingo). The LLM then generates text about the image.
+    \item Text conditioning in both cases relies on strong text encoders; Stable Diffusion uses \textbf{CLIP's} text encoder, which we cover next.
+    \item This lecture focuses on the \textbf{representation-learning} class; generative modeling is covered in its own lectures elsewhere in the course.
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/clip ----
+% --- CLIP: joint image--text representation learning ---
+\begin{frame}{CLIP: Learning Vision from Natural Language}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{CLIP} (Radford et al., 2021; covered earlier): trained on \textbf{400 million} image--text pairs collected from the web; no class labels at all. Here we look at how it works and why it became infrastructure.
+    \item Two encoders: an \textbf{image encoder} (ResNet or ViT) and a \textbf{text encoder} (transformer), each mapping its input to a shared embedding space.
+    \item Training pulls each image toward \emph{its own caption} and away from the other captions in the batch.
+    \item Same contrastive idea as SimCLR (covered earlier), but the two ``views'' come from \textbf{different modalities}: an image and its natural-language description.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CLIP: Contrastive Pre-training}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/clip_contrastive_pretraining.png}\\[0.1em]
+  {\scriptsize Radford et al., ``Learning Transferable Visual Models From Natural Language Supervision,'' ICML 2021, Fig.~1.}
+\end{frame}
+
+\begin{frame}{CLIP: The Objective}
+  For a batch of $N$ pairs, compute the $N \times N$ matrix of cosine similarities $s_{ij}$ between image embeddings $I_i$ and text embeddings $T_j$. The loss is a symmetric cross-entropy that treats the diagonal as correct:
+  \begin{equation*}
+    \mathcal{L} \;=\; -\frac{1}{2N}\sum_{i=1}^{N}\left[\,
+      \log \frac{e^{s_{ii}/\tau}}{\sum_{j} e^{s_{ij}/\tau}}
+      \;+\;
+      \log \frac{e^{s_{ii}/\tau}}{\sum_{j} e^{s_{ji}/\tau}}
+    \,\right]
+  \end{equation*}
+  \begin{itemize}\itemsep0.25em
+    \item First term: match each \textbf{image} to the right \textbf{caption}; second term: match each \textbf{caption} to the right \textbf{image}.
+    \item $\tau$ is a learned \textbf{temperature}; large batches (up to 32{,}768 pairs) supply many negatives, as in the contrastive methods seen earlier.
+    \item The result is a \textbf{joint embedding space} where semantically matching images and texts are close.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CLIP: Objective in Practice}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/clip_contrastive_objective_training.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy); diagram from Radford et al., ICML 2021, Fig.~1.}
+\end{frame}
+
+\begin{frame}{CLIP: Zero-Shot Classification via Prompts}
+  \begin{itemize}\itemsep0.28em
+    \item A classifier can be built \textbf{from label names alone}: embed prompts such as ``a photo of a \{label\}'' with the text encoder, embed the image, and pick the label with the highest similarity.
+    \item No training on the target dataset: this is \textbf{zero-shot transfer}. Prompt wording matters, and ensembling several templates improves accuracy.
+    \item The largest CLIP matches the accuracy of the original supervised ResNet-50 on ImageNet \textbf{without seeing a single labeled ImageNet example}, and is notably more robust to distribution shift.
+    \item Known weaknesses: fine-grained categories, counting objects, and reading text in images; the web training data also carries social biases.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CLIP: Zero-Shot Classification}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/clip_zero_shot_classification.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy); diagram from Radford et al., ICML 2021, Fig.~1.}
+\end{frame}
+
+\begin{frame}{CLIP as Infrastructure}
+  \begin{itemize}\itemsep0.3em
+    \item CLIP's encoders became \textbf{building blocks} across the field:
+    \begin{itemize}\itemsep0.15em
+      \item \textbf{Stable Diffusion} conditions image generation on CLIP text embeddings.
+      \item \textbf{Open-vocabulary detection} (Grounding DINO, next section) grounds detections in text.
+      \item \textbf{SAM 3} segments ``any concept'' described by a short text prompt.
+      \item Vision-language assistants (LLaVA and similar) use a CLIP-style vision tower.
+    \end{itemize}
+    \item \textbf{OpenCLIP} and the \textbf{LAION} datasets reproduce CLIP openly, so the recipe is fully public.
+    \item In practice: when a task can be phrased in language, a CLIP-family model often gives a strong zero-shot baseline before any training.
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/grounding_dino_dinov2 ----
+% --- Grounding DINO and DINOv2 ---
+% --- Detection: Grounding DINO ---
+\begin{frame}{Detection Foundation Model: Grounding DINO}
+  \begin{itemize}
+    \item Open-vocabulary detection with natural-language grounding.
+    \item Uses transformer-based backbone for both image and text encoding.
+    \item Matches object proposals in an image with user-provided text prompts (e.g.\ ``a red backpack'').
+    \item Produces bounding boxes, labels, and confidence scores for detected objects.
+    \item \textbf{Key architectural mechanisms}:
+      \begin{itemize}
+        \item \textbf{Feature enhancer neck} with deep image--text cross-attention (not only late fusion).
+        \item \textbf{Language-guided query selection} to initialize decoder queries on relevant regions.
+        \item \textbf{Cross-modality decoder head} for iterative region-text refinement.
+      \end{itemize}
+    \item \textbf{Result:} strong transfer to unseen categories and prompts; the text branch is a BERT encoder trained with GLIP-style grounded pre-training (region-word alignment), a different route from CLIP's contrastive image-text objective.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Grounding DINO: How It Works}
+  \centering
+  \includegraphics[width=0.8\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/grounding_dino_example.png}\\[0.1em]
+  {\scriptsize Liu et al., ``Grounding DINO,'' ECCV 2024, Fig.~3.}
+\end{frame}
+
+\begin{frame}{DINOv2: A Vision-Only Foundation Backbone}
+  \begin{itemize}\itemsep0.28em
+    \item Scales the \textbf{self-distillation} recipe covered earlier (DINO image-level loss + iBOT masked-token loss) into a foundation model.
+    \item \textbf{Curated data instead of raw web data:} LVD-142M is built by retrieving images similar to curated seed datasets from a large web pool, with deduplication. Data curation is a core part of the recipe.
+    \item Train a large ViT ($\sim$1.1B parameters), then \textbf{distill} it into smaller ViTs for deployment.
+    \item \textbf{Frozen features} transfer to classification, segmentation, depth, and retrieval without fine-tuning; Depth Anything (later this lecture) uses a DINOv2 encoder.
+    \item \textbf{DINOv3} (2025) scales further (7B-parameter ViT) and adds a gram-anchoring loss to keep \textbf{dense} patch features clean at long training schedules.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{DINOv2: Self-Supervised Training at Scale}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/dino_self_supervised_training.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy); diagram from Caron et al.\ 2021 / Oquab et al.\ 2023.}
+\end{frame}
+
+\begin{frame}{DINOv2: One Frozen Backbone, Many Downstream Tasks}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/dinov2_backbone_downstream_tasks.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy); visualizations from Caron et al.\ 2021 / Oquab et al.\ 2023.}
+\end{frame}
+% ---- sections/foundation-models/sam ----
+% --- SAM 1, SAM 2, and SAM 3 ---
+\begin{frame}{Segment Anything Model (SAM): Promptable Segmentation}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/sam_promptable_segmentation_overview.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy); diagram from Kirillov et al., ``Segment Anything,'' ICCV 2023, Fig.~1.}
+\end{frame}
+
+\begin{frame}{SAM: Zero-Shot Segmentation Examples}
+  \centering
+  \includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{images/foundation-models/sam_zero_shot_segmentation_examples.png}\\[0.1em]
+  {\scriptsize Stanford BIODS 276, Lecture 1 (S.\ Yeung-Levy); examples from \href{https://segment-anything.com/}{segment-anything.com}.}
+\end{frame}
+
+
+
+\begin{frame}{How Does SAM Work?}
+  \begin{itemize}
+    \item A heavy \textbf{image encoder} (MAE-pretrained ViT) embeds the image once; a light \textbf{prompt encoder} and \textbf{mask decoder} then run interactively in milliseconds.
+    \item User or downstream model provides prompts (points, boxes, masks).
+    \item The decoder predicts \textbf{several candidate masks} to resolve ambiguous prompts (a click on a shirt could mean the shirt or the person).
+    \item Produces high-quality object masks across a wide range of settings without fine-tuning; masks are class-agnostic (no labels attached).
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/foundation-models/sam_schema.png}\\[0.1em]
+  {\scriptsize Kirillov et al., ``Segment Anything,'' ICCV 2023, Fig.~4.}
+\end{frame}
+
+% --- SAM 1: data engine and SA-1B ---
+\begin{frame}{SAM 1: The Data Engine Behind SA-1B}
+  \begin{itemize}\itemsep0.3em
+    \item There was no billion-mask dataset to train on, so Meta built one \textbf{with the model in the loop}, in three stages:
+    \begin{enumerate}\itemsep0.15em
+      \item \textbf{Assisted-manual:} annotators refine masks proposed by an early SAM.
+      \item \textbf{Semi-automatic:} SAM proposes confident masks; annotators add what it missed.
+      \item \textbf{Fully automatic:} SAM is prompted with a grid of points and annotates images alone.
+    \end{enumerate}
+    \item Result: \textbf{SA-1B} with 11M licensed images and \textbf{1.1B masks}, orders of magnitude larger than prior segmentation datasets.
+    \item The pattern (model annotates, humans verify, retrain, repeat) recurs in SAM 2 and SAM 3; for foundation models, the \textbf{data engine} is as important as the architecture.
+  \end{itemize}
+\end{frame}
+
+% --- SAM 2: video and streaming memory ---
+\begin{frame}{SAM 2: Promptable Segmentation in Video}
+  \begin{itemize}\itemsep0.3em
+    \item Extends promptable segmentation to \textbf{video}: prompt on any frame, and the model propagates the object mask (a \emph{masklet}) through the clip.
+    \item \textbf{Streaming memory:} a memory bank stores features and object pointers from past frames; each new frame \textbf{cross-attends} to this memory before decoding its mask.
+    \item Corrections are interactive: extra clicks on any frame refine the whole track.
+    \item Trained with its own data engine, producing the \textbf{SA-V} dataset ($\sim$51K videos, $\sim$600K masklets); also faster than SAM 1 on still images.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SAM 1, SAM 2, and SAM 3: What's the Difference?}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \textbf{SAM 1}
+      \begin{itemize}\footnotesize
+        \item Segments any object in any image.
+        \item Requires as little as a single click to segment an object.
+        \item Refine prediction with a few clicks.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{SAM 2}
+      \begin{itemize}\footnotesize
+        \item Segments and tracks any object in any image or video.
+        \item Uses click, box, or mask prompts.
+        \item Tracks segment predictions across video frames.
+        \item Refine prediction with a few clicks.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{SAM 3}
+      \begin{itemize}\footnotesize
+        \item Detect, segment, and track every instance of any object category in an image or video.
+        \item Uses text or examples as prompts.
+        \item Segments and tracks objects from a click.
+        \item Tracks segment predictions across frames.
+        \item Detects and segments matching instances.
+        \item Refine detection with visual examples.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+
+\begin{frame}{SAM 3 Architecture: Data Engine}
+  \centering
+  \includegraphics[width=0.82\textwidth, height=0.86\textheight, keepaspectratio]{images/foundation-models/sam3_data_engine.png}\\[0.1em]
+  {\scriptsize SAM 3 data-engine loop from the Meta AI blog, ``SAM 3.1'' (\url{https://ai.meta.com/blog/segment-anything-model-3/}).}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize
+    \item Getting masks \emph{with text labels} across many categories and domains is the hard part; SAM 3 scales the SAM data-engine pattern to concepts.
+    \item AI models and annotators (human and Llama-based) collaborate in a feedback loop to mine, annotate, and verify data, yielding \textbf{4M+} annotated concepts across diverse domains.
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{SAM 3 Architecture: Core Model}
+  \centering
+  \includegraphics[width=0.82\textwidth, height=0.86\textheight, keepaspectratio]{images/foundation-models/sam3_page4_architecture_overview.png}\\[0.15em]
+  {\scriptsize SAM 3 model summary and detector/tracker architecture. [Carion et al., ``SAM 3: Segment Anything with Concepts,'' 2025, Fig.~4]}\\[0.2em]
+  \footnotesize
+  A dual encoder-decoder transformer serves as the \textbf{detector} for image-level capabilities and is used together with a \textbf{tracker} and memory for video. Both receive vision-language features from an aligned Perception Encoder (PE) backbone.
+\end{frame}
+
+
+\begin{frame}{SAM 3.1 Inference Architecture: Object Multiplexing}
+  \centering
+  \includegraphics[width=0.68\textwidth, height=0.6\textheight, keepaspectratio]{images/foundation-models/sam3_vs_sam31_video_computation.png}\\[0.1em]
+  {\scriptsize SAM 3.1 multiplexed inference versus per-object computation. [Source: Meta AI blog, ``SAM 3.1,'' \url{https://ai.meta.com/blog/segment-anything-model-3/}]}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize
+    \item Process multiple tracked objects in one forward pass (\emph{multiplexing}) instead of one pass per object.
+    \item Shared object-level context reduces redundant compute and helps crowded-scene tracking.
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/seem ----
+% --- SEEM: Segment Everything Everywhere All at Once ---
+\begin{frame}[allowframebreaks]{Segment Everything Everywhere All at Once (SEEM)}
+
+\begin{center}
+    \includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{images/recent-advance/seem-paper.png}
+\end{center}
+
+\framebreak
+
+\textbf{Proposed by Zou et al., UW-Madison and Microsoft Research, NeurIPS 2023 (arXiv:2304.06718)}
+
+SEEM is a promptable panoptic segmentation model designed to segment any region, object, or stuff in an image using various input modalities such as text, points, boxes, or masks.
+
+\begin{itemize}
+    \item \textbf{Unified Segmentation:} Supports instance, semantic, and panoptic segmentation.
+    \item \textbf{Versatility:} Works with any image, any resolution, and enables zero-shot segmentation.
+    \item \textbf{Multimodal Prompts:} Accepts prompts in multiple forms, including text, points, boxes, and masks.
+    \item \textbf{Video and Open Vocabulary:} Capable of segmenting video frames and handling open vocabulary tasks.
+    \item \textbf{Foundation for Interactive Systems:} Serves as a foundation for real-time, interactive vision systems.
+\end{itemize}
+
+\framebreak
+
+\begin{center}
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/recent-advance/seem-overview.png}\\[0.1em]
+    {\scriptsize Zou et al., ``Segment Everything Everywhere All at Once,'' NeurIPS 2023.}
+\end{center}
+
+\framebreak
+
+\begin{center}
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/recent-advance/seem-query-prompt.png}\\[0.1em]
+    {\scriptsize Zou et al., ``Segment Everything Everywhere All at Once,'' NeurIPS 2023.}
+\end{center}
+
+\framebreak
+
+\begin{center}
+    \includegraphics[width=\textwidth,height=0.86\textheight,keepaspectratio]{images/recent-advance/seem-pseudocode.png}\\[0.1em]
+    {\scriptsize Zou et al., ``Segment Everything Everywhere All at Once,'' NeurIPS 2023.}
+\end{center}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{SEEM - Results}
+    \foreach \i in {1,...,4} { % Integers from 1 to 4
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.86\textheight,width=1\textwidth,keepaspectratio]{images/recent-advance/seem-result-\i.png}
+            \caption*{\scriptsize Zou et al., ``Segment Everything Everywhere All at Once,'' NeurIPS 2023.}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+% ---- sections/foundation-models/depth_superglue ----
+% --- Depth Anything and SuperGlue ---
+% --- Depth Estimation: Depth Anything ---
+\begin{frame}{Depth Estimation Foundation Model: Depth Anything}
+  \begin{itemize}
+    \item Foundation model for single image depth estimation.
+    \item Trained with a large-scale teacher--student pipeline:
+      \begin{itemize}
+        \item $\sim$1.5M labeled images + $\sim$62M unlabeled images
+      \end{itemize}
+    \item Encoder priors from DINOv2 improve cross-domain geometric understanding.
+    \item Robust transfer across indoor/outdoor domains with limited task-specific supervision.
+    \item Depth Anything V2 (2024) trains the teacher on synthetic images with exact labels, improving fine detail and robustness.
+    \item Applications:
+      \begin{itemize}
+        \item Robotics and autonomous driving
+        \item Virtual/augmented reality
+        \item 3D scene understanding and reconstruction
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{How Depth Anything Works}
+  \begin{itemize}\footnotesize
+    \item \textbf{Teacher--student pipeline} on labeled depth plus large-scale unlabeled RGB: pseudo-labels from the teacher.
+    \item DINOv2-style encoder + prediction head maps RGB to per-pixel depth.
+    \item Outputs dense depth maps that transfer to segmentation and other geometric downstream tasks.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/foundation-models/depth_anything_cvpr2024_fig2_pipeline.png}\\[0.15em]
+  {\scriptsize Yang et al., ``Depth Anything,'' CVPR 2024 (\href{https://openaccess.thecvf.com/content/CVPR2024/papers/Yang_Depth_Anything_Unleashing_the_Power_of_Large-Scale_Unlabeled_Data_CVPR_2024_paper.pdf}{OpenAccess}).}
+\end{frame}
+
+% % --- Keypoint Detection: SuperGlue ---
+\begin{frame}{SuperGlue: Reusable Matching for Geometric Vision}
+  \begin{itemize}
+    \item Combines graph neural networks and attention to find matches between sets of keypoints in different images.
+    \item Generalizes across scenes and keypoint detector types.
+    \item Applications: Visual localization and mapping, 3D reconstruction, Object pose estimation.
+    \item A caveat on terminology: SuperGlue (2020) predates the foundation-model era and is task-specific; it appears here as the standard \emph{reusable component} for matching, a role foundation models now play for other tasks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SuperGlue: Model Architecture}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}\scriptsize
+            \item Two main components: an attentional graph neural network (GNN) and an optimal matching layer.
+            \item GNN uses keypoint encoder to combine each keypoint's position and visual descriptor into single vector.
+            \item Alternating self-attention and cross-attention layers create powerful feature representations.
+            \item The optimal matching layer builds an $M\times N$ score matrix between keypoints of both images, appends additional rows/columns (``dustbins'') for potential unmatched keypoints.
+            \item Uses Sinkhorn algorithm for $T$ iterations to find optimal partial matching assignment.
+          \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{images/foundation-models/superglue_cvpr2020_fig3_architecture.png}\\[0.2em]
+      {\scriptsize Sarlin et al., ``SuperGlue: Learning Feature Matching with Graph Neural Networks,'' CVPR 2020 (\href{https://openaccess.thecvf.com/content_CVPR_2020/papers/Sarlin_SuperGlue_Learning_Feature_Matching_With_Graph_Neural_Networks_CVPR_2020_paper.pdf}{OpenAccess}).}
+    \end{column}
+  \end{columns}
+\end{frame}
+% ---- sections/foundation-models/tabpfn_tribe ----
+% --- TabPFN and TRIBE v2 ---
+\begin{frame}{TabPFN: Prior-Data Fitted Network}
+  \begin{itemize}
+    \item Trained to ``meta-learn'' classification solutions for tabular datasets; pretraining uses millions of \textbf{synthetic} datasets, never real data.
+    \item A new dataset is handled by \textbf{in-context learning}: the training rows go in as context, and predictions come out in one forward pass, in under a second.
+    \item Zero-shot predictions for new, small tabular datasets.
+    \item TabPFN v2 (published in \emph{Nature}, 2025) extends this to regression, missing values, and larger tables.
+    \item Applications: Science data analysis, health records, finance.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{TabPFN: Architecture and Capabilities}
+  \centering
+  \includegraphics[width=0.85\textwidth, height=0.56\textheight, keepaspectratio]{images/foundation-models/tabpfn_summary.png}\\[0.15em]
+  {\scriptsize Hollmann et al., ``Accurate Predictions on Small Data with a Tabular Foundation Model,'' \emph{Nature}, 2025, Fig.~1 (\href{https://doi.org/10.1038/s41586-024-08328-6}{doi:10.1038/s41586-024-08328-6})}\\[0.15em]
+  \begin{itemize}\footnotesize
+    \item Learns a prior over tabular tasks by pretraining on large synthetic task distributions.
+    \item Performs in-context learning on a new dataset in one forward pass.
+    \item Two-way attention captures dependencies across both rows and features.
+  \end{itemize}
+\end{frame}
+
+% --- Medical Foundation Models: Tribe v2 ---
+\begin{frame}{Medical Foundation Models: TRIBE v2}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}
+        \item Model of brain-response dynamics.
+        \item Frozen encoders for video/audio/text + transformer integration backbone.
+        \item Supports zero-shot transfer to unseen subjects/tasks at population level.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{images/foundation-models/tribe_v2_arxiv_fig1_approach.png}\\[0.15em]
+      {\scriptsize Figure from Meta AI's TRIBE v2 announcement: data $\rightarrow$ pretrained embeddings $\rightarrow$ predicted cortical response vs.\ measured mean response}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{TRIBE v2: Encoding Performance (Results)}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{images/foundation-models/tribe_v2_arxiv_fig2_encoding_results.png}\\[0.15em]
+      {\scriptsize Figure from Meta AI's TRIBE v2 announcement: Cortical/subcortical encoding scores; vs.\ linear baseline; scaling with training data.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\footnotesize
+        \item \textbf{Accurate whole-brain prediction:} TRIBE v2 accurately predicts fMRI responses across the entire brain.
+        \item \textbf{Cortical encoding scores:} Achieves high encoding scores in key cortical regions.
+        \item \textbf{Subcortical encoding performance:} Robust encoding in 8 subcortical regions.
+        \item \textbf{Per-subject overview:} Individual subject encoding scores, with dots for TRIBE v2.
+        \item \textbf{Scaling laws:} Demonstrates average encoding scores on the Algonauts dataset improve as more training data hours per participant are used.   
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+% ---- sections/foundation-models/internvideo ----
+% --- InternVideo ---
+\begin{frame}{Video Foundation Model: InternVideo2}
+  \begin{itemize}
+    \item Large-scale pre-trained video foundation model (InternVideo family; InternVideo2, Wang et al., 2024).
+    \item Developed to generalize across diverse video understanding tasks by learning rich spatio-temporal features adaptable to unseen video domains.
+    \item Capabilities: Recognition, localization, captioning, segmentation, search, QA, and multi-modal video reasoning.
+    \item Complements V-JEPA 2 (covered earlier): same goal of general video representations, but built from masked reconstruction plus contrastive alignment rather than latent prediction.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{InternVideo2: How It Works}
+  \begin{itemize}\footnotesize
+        \item Stage 1: Spatiotemporal perception (masked reconstruction)
+        \item Stage 2: Semantic alignment (video-text/audio contrastive learning)
+        \item Stage 3: World-modeling style reasoning (next-token objectives)
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/foundation-models/internvideo2_arxiv2403_fig2_three_stages.png}\\[0.25em]
+  {\scriptsize Wang et al., InternVideo2 (\href{https://arxiv.org/abs/2403.15377}{arXiv:2403.15377}), Fig.~2: the three consecutive training stages.}
+\end{frame}
+% ---- sections/foundation-models/limitations ----
+% --- Limitations and critical perspective ---
+\begin{frame}{Limitations and a Critical Perspective}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{Homogenization risk:} when many applications share one backbone, they inherit the same failure modes and biases (Bommasani et al.).
+    \item \textbf{Data provenance:} web-scale corpora raise licensing, privacy, and bias questions; curation (DINOv2's LVD-142M) and licensed collection (SA-1B) are partial answers, not full solutions.
+    \item \textbf{Evaluation:} zero-shot numbers depend on prompt engineering, and at web scale it is hard to rule out that benchmark images appeared in training data.
+    \item \textbf{Compute concentration:} pretraining budgets limit who can build these models; most practitioners work at the \textbf{adaptation} layer (probes, LoRA, prompting).
+    \item \textbf{Task coverage:} strong global features do not guarantee strong \emph{dense} features (segmentation, depth); DINOv3's gram anchoring targets exactly this gap.
+    \item \textbf{Source bias:} most of today's headline vision foundation models come from a handful of industry labs; treat their benchmark selections critically.
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/summary ----
+% --- Summary and discussion ---
+% --- Summary / Final Thoughts ---
+\begin{frame}{Summary and Discussion}
+  \begin{itemize}
+    \item Foundation models are reshaping AI across all domains (vision, language, tabular, medicine, video).
+    \item Key trends: Scalability, data diversity, task generalization, multi-modal grounding.
+    \item Challenges: Compute costs, ethical issues, responsible deployment, domain adaptation.
+    \item \textbf{Discussion:}
+      \begin{itemize}
+        \item How will foundation models change your research?
+        \item What domains remain out-of-reach for today's foundation models?
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/foundation-models/references ----
+% --- References ---
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{enumerate}\itemsep0.08em
+    \item Bommasani et al., ``On the Opportunities and Risks of Foundation Models.'' arXiv:2108.07258.
+    \item Radford et al., ``Learning Transferable Visual Models From Natural Language Supervision (CLIP),'' ICML 2021. arXiv:2103.00020.
+    \item Oquab et al., ``DINOv2: Learning Robust Visual Features without Supervision,'' TMLR 2024. arXiv:2304.07193.
+    \item Sim\'eoni et al., ``DINOv3,'' 2025. arXiv:2508.10104.
+    \item Liu et al., ``Grounding DINO: Marrying DINO with Grounded Pre-Training for Open-Set Object Detection,'' ECCV 2024. arXiv:2303.05499.
+    \item Kirillov et al., ``Segment Anything,'' ICCV 2023. arXiv:2304.02643.
+    \item Ravi et al., ``SAM 2: Segment Anything in Images and Videos,'' ICLR 2025. arXiv:2408.00714.
+    \item Carion et al.\ (Meta), ``SAM 3: Segment Anything with Concepts,'' 2025. arXiv:2511.16719 (SAM 3.1 update: Meta AI blog).
+    \item Zou et al., ``Segment Everything Everywhere All at Once'' (SEEM), NeurIPS 2023. arXiv:2304.06718.
+    \item Yang et al., ``Depth Anything: Unleashing the Power of Large-Scale Unlabeled Data,'' CVPR 2024. arXiv:2401.10891.
+    \item Yang et al., ``Depth Anything V2,'' NeurIPS 2024. arXiv:2406.09414.
+    \item Sarlin et al., ``SuperGlue: Learning Feature Matching with Graph Neural Networks,'' CVPR 2020.
+    \item Hollmann et al., ``TabPFN: A Transformer That Solves Small Tabular Classification Problems in a Second,'' ICLR 2023. arXiv:2207.01848.
+    \item Hollmann et al., ``Accurate Predictions on Small Data with a Tabular Foundation Model,'' \emph{Nature} 637:319--326, 2025. \href{https://doi.org/10.1038/s41586-024-08328-6}{doi:10.1038/s41586-024-08328-6} (source of the TabPFN architecture figure).
+    \item Meta AI, ``Introducing TRIBE v2: A Predictive Foundation Model Trained to Understand How the Human Brain Processes Complex Stimuli'' (blog). \url{https://ai.meta.com/blog/tribe-v2-brain-predictive-foundation-model/}; d'Ascoli et al., ``TRIBE: TRImodal Brain Encoder for Whole-Brain fMRI Response Prediction,'' 2025. arXiv:2507.22229.
+    \item Wang et al., ``InternVideo2: Scaling Foundation Models for Multimodal Video Understanding,'' ECCV 2024. arXiv:2403.15377.
+    \item Hu et al., ``LoRA: Low-Rank Adaptation of Large Language Models,'' ICLR 2022. arXiv:2106.09685.
+    \item Rombach et al., ``High-Resolution Image Synthesis with Latent Diffusion Models,'' CVPR 2022.
+    \item Alayrac et al., ``Flamingo: a Visual Language Model for Few-Shot Learning,'' NeurIPS 2022.
+    \item Liu et al., ``Visual Instruction Tuning (LLaVA),'' NeurIPS 2023.
+    \item Ramesh et al., ``Zero-Shot Text-to-Image Generation (DALL-E),'' ICML 2021.
+    \item Schuhmann et al., ``LAION-5B: An Open Large-Scale Dataset for Training Next Generation Image-Text Models,'' NeurIPS 2022. OpenCLIP: \url{https://github.com/mlfoundations/open_clip}.
+    \item Yeung-Levy, S., Stanford BIODS 276: Advanced Topics in Computer Vision and Biomedicine, Lecture 1 (source of the history-arc and taxonomy figures).\\
+    \url{https://web.stanford.edu/class/biods276/lectures/lecture1.pdf}
+  \end{enumerate}
+\end{frame}
+
+\end{document}

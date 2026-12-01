@@ -1,0 +1,1071 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/01_Introduction_to_Computer_Vision_and_CNNs.pdf
+% Flattened from LaTeX/Computer_Vision/01_Introduction_to_Computer_Vision_and_CNNs.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Computer Vision]{Introduction to Computer Vision \\ \& CNNs}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/cv-intro/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+\begin{itemize}
+    \item Understand the basic concepts of Computer Vision and its real-world applications.
+    \item Describe how images are represented and processed in a computer.
+    \item Explain the fundamental building blocks of Convolutional Neural Networks (CNNs): convolution, kernels/filters, padding, strides, pooling, activation functions, and fully connected layers.
+\end{itemize}
+\end{frame}
+% ---- sections/cv-intro/introduction ----
+\section{Introduction to Computer Vision}
+\begin{frame}{}
+    \LARGE Computer Vision: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}{Computer Vision}
+\centering
+Building artificial systems that process, perceive, and reason about visual data
+\end{frame}
+
+\begin{frame}{Computer Vision is Everywhere}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.76\textheight,keepaspectratio]{images/cv-intro/cv_1.png}
+\caption*{\scriptsize [Source: \url{https://machinelearningmastery.com/stanford-convolutional-neural-networks-for-visual-recognition-course-review/}]}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Some Applications}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_2.png}
+        \caption*{\scriptsize Source: Krizhevsky, Sutskever \& Hinton, ``ImageNet Classification with Deep Convolutional Neural Networks'', NIPS 2012, Fig.~4 (left).}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_3.png}
+        \caption*{\scriptsize Source: Krizhevsky, Sutskever \& Hinton, ``ImageNet Classification with Deep Convolutional Neural Networks'', NIPS 2012, Fig.~4 (right).}
+    \end{figure}
+
+    \framebreak
+
+    % cv_4 -- cv_13 were previously emitted by a \foreach loop; unrolled so the
+    % figures that carry no credit inside the bitmap can take their own caption.
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_4.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_5.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_6.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_7.png}
+        \caption*{\scriptsize [Source: \url{https://www.researchgate.net/figure/Convolutional-Neural-Network-Architecture-Design-for-Human-Activity-Recognition_fig1_330333654}]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_8.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_9.png}
+        \caption*{\scriptsize [Source: \url{https://ai.stanford.edu/~danilevy/pdf/LevyJain16.pdf}]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_10.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_11.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_12.png}
+        \caption*{\scriptsize [Source: \url{https://cs231n.stanford.edu/reports/2017/pdfs/401.pdf}]}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/cnn/cv_13.png}
+    \end{figure}
+
+    \framebreak
+\end{frame}
+
+\section{Image Representation}
+\begin{frame}{How to represent an image?}
+\begin{itemize}
+    \item Images are represented as Matrices with elements in $[0,255]$
+    \item Grayscale images have one channel.
+\end{itemize}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.65\textheight,keepaspectratio]{images/cnn/represent_image.png}
+\caption*{\scriptsize Source: V7 Labs, \textit{Image Recognition: Definition, Algorithms \& Uses}.}
+\end{figure}
+\end{frame}
+
+\begin{frame}{How to represent an image?}
+\begin{itemize}
+    \item RGB images have 3 channels.
+\end{itemize}
+\begin{figure}
+\centering
+\includegraphics[width=1.5\textwidth,height=0.65\textheight,keepaspectratio]{images/cv-intro/RGB.png}
+\caption*{\scriptsize [Source: \url{https://tech.ardswc.gov.tw/EPaper/Home/EPaper?PaperID=c57d55d5-109a-4319-816b-cc899e65f7a1}]}
+\end{figure}
+\end{frame}
+% ---- sections/cnn/complete/motivation ----
+\section{Motivation}
+
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \item Humans are amazing at understanding images: recognizing faces, reading signs, identifying objects. Computers need to learn patterns in the pixel values instead.
+        \item \textbf{Automatic feature learning:} CNNs learn features directly from raw pixels, so we do not have to hand-design edge or texture detectors ourselves.
+        \item \textbf{Hierarchy:} early layers pick up edges and colors, later layers combine them into parts and whole objects.
+        \item \textbf{Wide applications:} image classification, object detection, facial recognition, medical image analysis, self-driving cars.
+        \item Convolution and CNNs are the backbone of modern computer vision.
+    \end{itemize}
+\end{frame}
+% ---- sections/cv-intro/why_cnns ----
+\section{Building Vision Models}
+\begin{frame}{}
+    \LARGE Computer Vision: \textbf{How Can We Build Vision Models?}
+\end{frame}
+
+\begin{frame}{How can we build vision models?}
+\begin{itemize}
+    \item So far, we’ve worked with tabular data, where each sample consists of structured features. We processed this data using Fully Connected Neural Networks.
+\end{itemize}
+\begin{figure}
+\centering
+\includegraphics[width=0.8\textwidth,height=0.55\textheight,keepaspectratio]{images/cnn/nn.jpg}
+\caption*{\scriptsize [Source: \url{https://www.christophercoverdale.com/blog/neural-networks-101-part-7-data-preprocessing/}]}
+\end{figure}
+\begin{itemize}
+    \item But can we apply the same approach to images?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{How can we build vision models?}
+\begin{itemize}
+    \item Let's try.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{How can we build vision models?}
+\begin{itemize}
+    \item Let's consider each pixel as a feature.
+\end{itemize}
+
+\begin{figure}
+\centering
+\includegraphics[width=0.8\textwidth,height=0.55\textheight,keepaspectratio]{images/cv-intro/images_nn.png}
+\caption*{\scriptsize [Source: \url{https://link.springer.com/chapter/10.1007/978-981-97-2977-7_13}]}
+\end{figure}
+\begin{itemize}
+    \item This should work! But...
+\end{itemize}
+\end{frame}
+% ---- sections/cnn/complete/introduction ----
+\section{Introduction to Convolutional Neural Networks}
+\begin{frame}{}
+    \LARGE CNN: \textbf{Introduction to Convolutional Neural Networks}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Why Do We Need Special Models for Images?}
+    Images are grids/matrices of numbers!
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.55\textheight,width=0.8\textwidth,keepaspectratio]{images/cnn/represent_image.png}
+        \caption*{\scriptsize Source: V7 Labs, \textit{Image Recognition: Definition, Algorithms \& Uses}.}
+    \end{figure}
+    Images are \textbf{BIG} (e.g., $256 \times 256 \times 3 \approx 200,\!000$ numbers)
+
+    \framebreak
+
+    \begin{columns}
+        \begin{column}{0.35\textwidth}
+            \textbf{Fully Connected Neural Networks:} \\[2em]
+            \begin{itemize}
+                \setlength{\itemsep}{1em}
+                \item Too many parameters
+                \item Miss spatial information
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.65\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[height=0.62\textheight,width=1.0\textwidth,keepaspectratio]{images/cnn/nn.jpg}
+                \caption*{\tiny [Source: \url{https://www.christophercoverdale.com/blog/neural-networks-101-part-7-data-preprocessing/}]}
+            \end{figure}
+
+            $$z = W_1x_1 + W_2x_2 + \cdots + W_n x_n + b$$
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Drawbacks of Fully-Connected Neural Networks}
+    \begin{itemize}
+        \item The number of trainable parameters becomes extremely large
+    \end{itemize}
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/nn_2.png}
+    \caption*{\scriptsize [Source: \url{https://thome.isir.upmc.fr/talks/BSG_THOME_18.pdf}]}
+    \end{figure}
+
+\framebreak
+
+    \begin{itemize}
+        \item Little or no invariance to shifting, scaling, and other forms of distortion
+    \end{itemize}
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.65\textheight,keepaspectratio]{images/cnn/nn_3.png}
+    \caption*{\scriptsize [Source: \url{https://medium.com/@Mustafa77/deep-learning-specialization-c4w1-b493f31e5182}]}
+    \end{figure}
+
+\framebreak
+
+    \begin{itemize}
+        \item Little or no invariance to shifting, scaling, and other forms of distortion
+    \end{itemize}
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.65\textheight,keepaspectratio]{images/cnn/nn_4.png}
+    \caption*{\scriptsize [Source: \url{https://medium.com/@Mustafa77/deep-learning-specialization-c4w1-b493f31e5182}]}
+    \end{figure}
+
+\framebreak
+
+    \begin{itemize}
+        \item The topology of the input data is completely ignored
+        \item For a $32 \times 32$ image, we have
+        \begin{itemize}
+            \item Black and white patterns: $2^{32\times 32} = 2^{1024}$
+            \item Grayscale patterns: $256^{32\times 32} = 256^{1024}$
+        \end{itemize}
+    \end{itemize}
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.55\textheight,keepaspectratio]{images/cnn/nn_5.png}
+    \caption*{\scriptsize [Source: \url{https://www.hellot.net/news/article_print.html?no=42061}]}
+    \end{figure}
+
+\end{frame}
+
+\begin{frame}
+    \begin{center}
+        We need something smarter: \\
+        \LARGE \textbf{Convolution!}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Convolutional Neural Networks (CNNs)}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/cnn/cnn-architecture.png}
+        \caption*{\scriptsize Source: MathWorks, \textit{What Is a Convolutional Neural Network?}}
+    \end{figure}
+
+$$z_{i,j} = (W * x)_{i,j} = \sum_{a=0}^{m-1}\sum_{b=0}^{n-1} W_{ab}x_{(i+a)(j+b)}$$
+\end{frame}
+
+\begin{frame}{What is Convolution?}
+    \begin{itemize}
+        \item A way to process local areas of the image
+        \item Slide a small filter (kernel) over the image
+        \item At each step, do element-wise multiply and sum
+        \item Outputs a feature map (like a filtered image)
+    \end{itemize}
+\end{frame}% ---- sections/cv-intro/cnn_overview ----
+\begin{frame}{What do we need?}
+\begin{itemize}
+    \item We need a model that can:
+    \begin{itemize}
+        \item \textbf{Find Patterns in Images}: Recognize small features like edges and shapes in different parts of the image.
+        \item \textbf{Work Efficiently}: Avoid looking at every pixel separately by focusing on groups of pixels together.
+        \item \textbf{Handle Changes}: Still recognize the same object even if it shifts position in the image (robustness to rotation and scale comes later, from data augmentation).
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{What do we need?}
+\begin{itemize}
+    \item We need a model that can:
+    \begin{itemize}
+        \item \textbf{Find Patterns in Images}: Recognize small features like edges and shapes in different parts of the image.
+        \item \textbf{Work Efficiently}: Avoid looking at every pixel separately by focusing on groups of pixels together.
+        \item \textbf{Handle Changes}: Still recognize the same object even if it shifts position in the image (robustness to rotation and scale comes later, from data augmentation).
+    \end{itemize}
+    \item We need \textbf{Convolutional Neural Networks (CNNs)!}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Convolutional Neural Networks (CNNs)}
+\begin{itemize}
+        \item CNNs are neural networks designed for image processing and consist of two main parts:
+        \begin{itemize}
+            \item \textbf{Feature Extractor}: Automatically learns patterns (features) such as edges, textures, and shapes from the image.
+            \item \textbf{Classifier}: The extracted features are flattened into a vector and passed to a standard neural network (like the ones we used before) for classification.
+    \end{itemize}
+\end{itemize}
+
+\begin{figure}
+        \centering
+        \includegraphics[width=0.9\textwidth,height=0.45\textheight,keepaspectratio]{images/cnn/cnn-fully-connected.jpeg}
+        \caption*{\scriptsize [Source: \url{https://medium.com/@korrabimadjid111/understanding-convolutional-neural-networks-cnns-from-image-to-prediction-79f6c959db4f}]}
+\end{figure}
+\end{frame}
+
+\begin{frame}{Convolutional Neural Networks (CNNs)}
+\begin{itemize}
+    \item The feature extractor consists of three essential components:
+    \begin{itemize}
+        \item \textbf{Convolution Layers}: Detect local patterns such as edges, textures, and shapes by applying filters to the image.
+        \item \textbf{Activation Function (ReLU)}: Adds non-linearity.
+        \item \textbf{Pooling Layers}: Reduce the spatial size of extracted features.
+    \end{itemize}
+    \item Let's start with the convolution layer.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Components of a CNN}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cv-intro/components.png}
+\caption*{\scriptsize [Source: \url{https://velog.io/@nameunzz/CS231n-Convolutional-Networks}]}
+\end{figure}
+\end{frame}
+% ---- sections/cnn/complete/cnn_working ----
+\section{How Does Convolution Work?}
+\begin{frame}{}
+    \LARGE CNN: \textbf{How Does Convolution Work?}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{How Does Convolution Work?}
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_2.png}
+\caption*{\scriptsize [Source: \url{https://www.flickr.com/photos/99146227@N00/}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_3.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/the-mission/up-to-speed-on-deep-learning-july-update-part-2-baacc835d8ab}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_4.png}
+\caption*{\scriptsize [Source: \url{https://www.researchgate.net/figure/An-input-tile-processed-through-neural-network_fig5_333507222}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_5.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@ageitgey/machine-learning-is-fun-part-3-deep-learning-and-convolutional-neural-networks-f40359318721}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_6.png}
+\caption*{\scriptsize [Source: \url{https://cs229.stanford.edu/notes2022fall/cs229-conv_nets_slides.pdf}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_7.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_8.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_9.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_10.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@nghihuynh_37300/convolutional-neural-networks-for-image-recognition-7148a19f981f}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_11.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@nghihuynh_37300/convolutional-neural-networks-for-image-recognition-7148a19f981f}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_12.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/analytics-vidhya/understanding-convolution-operations-in-cnn-1914045816d4}]}
+\end{figure}
+
+\end{frame}
+% ---- sections/cnn/complete/kernels_and_filters ----
+\subsection{Kernels and Filters}
+\begin{frame}{}
+    \LARGE CNN Hyperparameter: \textbf{Kernels and Filters}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Kernels and Filters}
+    \begin{itemize}
+        \item The terms kernel and filter are often used interchangeably in CNNs; strictly, a filter stacks one 2D kernel per input channel.
+        \item They are small matrices used to extract features from input data.
+        \item The kernel \textbf{slides over} the input image, performing \textbf{element-wise} multiplication and summation.
+        \item This process is known as \textbf{convolution}.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/conv_12.png}
+        \caption*{\scriptsize [Source: \url{https://medium.com/analytics-vidhya/understanding-convolution-operations-in-cnn-1914045816d4}]}
+    \end{figure}
+
+    \framebreak
+    \begin{itemize}
+        \item The kernel size is typically smaller than the input image (e.g., 3x3, 5x5).
+        \item Multiple kernels can be used in a single convolutional layer to extract different features.
+        \item Each kernel produces a feature map, which is a transformed version of the input image highlighting specific features.
+        \item The number of filters (kernels) in a layer determines the depth of the output feature map.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Convolutions on RGB images}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.85\textheight,keepaspectratio]{images/cnn/rgb-convolution.png}
+    \caption*{\scriptsize [Source: Andrew Ng, \textit{Deep Learning Specialization}, Course 4: Convolutional Neural Networks (Coursera).]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Multiple Channels \& Multiple Filters}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/mutiple-filters.png}
+    \caption*{\scriptsize [Source: Andrew Ng, \textit{Deep Learning Specialization}, Course 4: Convolutional Neural Networks (Coursera).]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Number of Parameters?}
+    \LARGE If you have 10 filters of size $3 \times 3 \times 3$ in one layer of a neural network, how many parameters does that layer have?
+
+\framebreak
+    Each filter has size $3 \times 3 \times 3 = 27$ parameters (weights).  \\[2em]
+    With 10 filters: $10 \times 27 = 270$ weights.  \\[2em]
+    If each filter also has a bias term, add 10 more parameters: {\boldmath$270 + 10 = 280$} parameters in total.
+\end{frame}% ---- sections/cnn/complete/padding ----
+\subsection{Padding}
+\begin{frame}{}
+    \LARGE CNN Hyperparameter: \textbf{Padding}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Padding}
+\begin{itemize}
+    \item Applying convolution like this shrinks the output and loses information at the borders.
+    \item Sometimes this is not desirable.
+    \item We can pad the border with zeros.
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.55\textheight,keepaspectratio]{images/cnn/pad_1.png}
+\caption*{\scriptsize [Source: \url{https://www.bpesquet.fr/mlhandbook/algorithms/convolutional_neural_networks.html}]}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item Same Convolution: Output is the same size as input
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/pad_3.png}
+\caption*{\scriptsize [Source: \url{https://www.bpesquet.fr/mlhandbook/algorithms/convolutional_neural_networks.html}]}
+\end{figure}
+
+
+\framebreak
+
+\begin{itemize}
+    \item Full Convolution: output size = input size + kernel size - 1
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/pad_2.png}
+\caption*{\scriptsize [Source: \url{https://www.bpesquet.fr/mlhandbook/algorithms/convolutional_neural_networks.html}]}
+\end{figure}
+    
+\end{frame}% ---- sections/cnn/complete/strides ----
+\subsection{Strides}
+\begin{frame}{}
+    \LARGE CNN Hyperparameter: \textbf{Strides}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Strided Convolution}
+
+\begin{itemize}
+    \item Kernel slides along the image with a step $>$ 1
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/stride_1.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+
+
+\framebreak
+
+\begin{itemize}
+    \item Kernel slides along the image with a step $>$ 1
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/stride_2.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+    
+\end{frame}% ---- sections/cnn/complete/padding_and_strides ----
+\subsection{Padding \& Strides Together}
+\begin{frame}{}
+    \LARGE CNN Hyperparameter: \textbf{Padding \& Strides Together}
+\end{frame}
+
+\begin{frame}[fragile]{Padding \& Strides}
+\begin{block}{Padding:}
+    \begin{itemize}
+        \item “same” preserves spatial size by adding zeros around the input.
+        \item “valid” reduces spatial size by not adding any padding.
+        \item Padding is used to control the spatial size of the output feature map.
+        \item Padding is added to the input image before applying the convolution operation.
+    \end{itemize}
+\end{block}
+
+\begin{block}{Strides:}
+    \begin{itemize}
+        \item Strides control how much the filter moves across the input image.
+        \item Strides can be set independently for height and width.
+        \item Strides are used to control the spatial size of the output feature map.
+        \item Strides are set in the convolutional layer.
+    \end{itemize}
+\end{block}
+
+\begin{lstlisting}[language=Python, caption={Code snippet (PyTorch)}, basicstyle=\ttfamily\footnotesize]
+import torch.nn as nn
+
+conv_valid = nn.Conv2d(3, 16, 3, stride=2, padding=0) # "Valid": no padding (padding=0)
+conv_same  = nn.Conv2d(3, 16, 3, stride=1, padding=1) # "Same": preserve size
+\end{lstlisting}
+\end{frame}  
+
+\begin{frame}{Padding \& Strides}
+    \begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/padding-stride.png}
+    \caption*{\scriptsize Source: Dumoulin \& Visin, \textit{A guide to convolution arithmetic for deep learning}, arXiv:1603.07285.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Dilated Convolution}
+    \begin{itemize}
+        \item Kernel is spread out, step $>$ 1 between kernel elements
+    \end{itemize}
+
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/dilated.png}
+        \caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+    \end{figure}
+
+\end{frame}
+
+\begin{frame}{Output Shape}
+    \begin{itemize}
+        \item Output shape can be calculated as:
+        \[
+        O = \left\lfloor \frac{I + 2P - K}{S} + 1 \right\rfloor
+        \]
+        where:
+        \begin{itemize}
+            \item \(O\) = output size
+            \item \(I\) = input size
+            \item \(P\) = padding
+            \item \(K\) = kernel size
+            \item \(S\) = stride
+        \end{itemize}
+        \item This assumes a dilation of 1. With dilation \(D\), replace \(K\) by the effective
+        kernel size \(K' = D(K-1) + 1\), so a dilated \(3 \times 3\) kernel with \(D = 2\)
+        spans a \(5 \times 5\) area.
+    \end{itemize}
+\end{frame}% ---- sections/cnn/complete/pooling_layer ----
+\section{Pooling Layers}
+\begin{frame}{}
+    \LARGE CNN Layer: \textbf{Pooling Layers}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pooling}
+
+\begin{itemize}
+    \item Compute mean or max over small windows to reduce resolution
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.7\textheight,keepaspectratio]{images/cnn/pool_1.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/cnn/pool_2.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@mohamedhedifkir/convolutional-neural-network-23a6acb08d6a}]}
+\end{figure}
+    
+\end{frame}
+
+\begin{frame}[fragile]{Pooling Layers}
+\begin{block}{Purpose:}
+    \begin{itemize}
+        \item Downsample feature maps, reduce spatial dims and parameters, add tolerance to small shifts.
+    \end{itemize}
+\end{block}
+
+\begin{block}{Types:}
+    \begin{itemize}
+        \item Max Pooling
+        \item Average Pooling
+        \item Global Average Pooling
+        \item Global Max Pooling
+    \end{itemize}
+\end{block}
+
+\begin{lstlisting}[language=Python, caption={Code snippet (PyTorch)}, basicstyle=\ttfamily\footnotesize]
+import torch.nn as nn
+
+pool = nn.MaxPool2d(kernel_size=2, stride=2)
+pooled = pool(x)  # halves H and W
+\end{lstlisting}
+\end{frame}  
+
+\begin{frame}{Pooling Layers}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/pooling-layer.png}
+    \caption*{\scriptsize [Source: \url{https://www.picsellia.com/post/image-embeddings-explained}]}
+    \end{figure}
+\end{frame}
+
+% ---- sections/cnn/complete/activation_functions ----
+\section{Activation Functions}
+\begin{frame}{}
+    \LARGE CNN Layer: \textbf{Activation Functions}
+\end{frame}
+
+\begin{frame}{Activation}
+
+\begin{itemize}
+    \item Just like Fully-Connected Neural Networks, we can apply an activation over convolutional layer outputs
+    \item It helps break linearity
+    \item For example, Rectified Linear Unit (ReLU): $f(x) = \max(0,x)$
+\end{itemize}
+
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.42\textheight,keepaspectratio]{images/cnn/activation.png}
+\caption*{\scriptsize [Source: \url{https://medium.com/@nathanbendich/introduction-to-convolutional-neural-networks-deep-learning-12febe285b12}]}
+\end{figure}
+
+\end{frame}
+
+\begin{frame}[fragile]{Activation Functions}
+\begin{block}{Role:}
+    \begin{itemize}
+        \item Introduce non‑linearity so multiple conv layers can learn complex mappings.
+    \end{itemize}
+\end{block}
+
+\begin{block}{Common:}
+    \begin{itemize}
+        \item ReLU (Rectified Linear Unit)
+        \item Leaky ReLU
+        \item Sigmoid
+        \item Tanh
+    \end{itemize}
+\end{block}
+
+\begin{lstlisting}[language=Python, caption={Code snippet (PyTorch)}, basicstyle=\ttfamily\footnotesize]
+import torch.nn.functional as F
+
+x = conv(input_tensor)
+x = F.relu(x)              # ReLU
+x = F.leaky_relu(x, 0.1)   # Leaky ReLU
+\end{lstlisting}
+\end{frame}  
+
+\begin{frame}{Activation Functions}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.76\textheight,keepaspectratio]{images/cnn/activation-functions.png}
+    \caption*{\scriptsize [Source: \url{https://medium.com/@vidixha/from-neurons-to-networks-ep-2-part-get-set-activate-activation-functions-1627c46984d4}]}
+    \end{figure}
+\end{frame}% ---- sections/cnn/complete/flattening_fully_connected ----
+\section{Flattening \& Fully Connected Layers}
+\begin{frame}{}
+    \LARGE CNN: \textbf{Flattening \& Fully Connected Layers}
+\end{frame}
+
+\begin{frame}[fragile]{Flattening \& Fully Connected Layers}
+\begin{block}{Flatten:}
+    \begin{itemize}
+        \item Flattening is the process of converting a multi-dimensional tensor into a one-dimensional tensor.
+        \item Flattening is typically done before passing the data to fully connected layers.
+    \end{itemize}
+\end{block}
+
+\begin{block}{FC Layer:}
+    \begin{itemize}
+        \item Used to learn complex relationships between features.
+        \item Typically used at the end of the network to make predictions.
+        \item Takes the flattened output from the previous layer and produces a vector of class scores.
+        \item Is often followed by activation functions like ReLU or softmax.
+    \end{itemize}
+\end{block}
+
+\begin{lstlisting}[language=Python, caption={Code snippet (PyTorch)}, basicstyle=\ttfamily\footnotesize]
+import torch.nn as nn
+import torch
+
+x = torch.flatten(x, 1)  # preserve batch dim
+fc = nn.Linear(in_features=16*8*8, out_features=10)
+out = fc(x)
+\end{lstlisting}
+\end{frame}  
+
+\begin{frame}{Flattening \& Fully Connected Layers}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/cnn-fully-connected.jpeg}
+\caption*{\scriptsize [Source: \url{https://medium.com/@korrabimadjid111/understanding-convolutional-neural-networks-cnns-from-image-to-prediction-79f6c959db4f}]}
+\end{figure}
+    
+\end{frame}% ---- sections/cnn/complete/putting_it_together ----
+\section{Putting It Together}
+\begin{frame}{}
+    \LARGE CNN: \textbf{Putting It Together}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Tracing Shapes Through a Small CNN}
+    Take a $32 \times 32 \times 3$ input and apply $O = \left\lfloor \frac{I + 2P - K}{S} + 1 \right\rfloor$ at every step.
+
+    \vspace{0.4em}
+    \centering
+    \small
+    \begin{tabular}{|l|l|c|}
+        \hline
+        \textbf{Layer} & \textbf{Setting} & \textbf{Output shape} \\
+        \hline
+        Input & & $32 \times 32 \times 3$ \\
+        Convolution + ReLU & 32 filters, $K = 3$, $P = 1$, $S = 1$ & $32 \times 32 \times 32$ \\
+        Max pooling & $K = 2$, $S = 2$ & $16 \times 16 \times 32$ \\
+        Convolution + ReLU & 64 filters, $K = 3$, $P = 1$, $S = 1$ & $16 \times 16 \times 64$ \\
+        Max pooling & $K = 2$, $S = 2$ & $8 \times 8 \times 64$ \\
+        Flatten & & $4096$ \\
+        Fully connected + ReLU & 128 units & $128$ \\
+        Fully connected & 10 classes & $10$ \\
+        \hline
+    \end{tabular}
+
+    \raggedright
+    \vspace{0.4em}
+    \begin{itemize}
+        \item Padding of 1 with a $3 \times 3$ kernel keeps the resolution: $\lfloor (32 + 2 - 3)/1 \rfloor + 1 = 32$.
+        \item Each pooling layer halves height and width: $\lfloor (32 - 2)/2 \rfloor + 1 = 16$.
+        \item Depth is set by the number of filters, resolution by padding and stride.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Where do the parameters live?}
+    \begin{itemize}
+        \item Convolution 1: $3 \times 3 \times 3 \times 32 + 32 = 896$
+        \item Convolution 2: $3 \times 3 \times 32 \times 64 + 64 = 18{,}496$
+        \item Fully connected 1: $4096 \times 128 + 128 = 524{,}416$
+        \item Fully connected 2: $128 \times 10 + 10 = 1{,}290$
+        \item Total: $545{,}098$
+    \end{itemize}
+
+    \vspace{0.5em}
+    \begin{itemize}
+        \item The two convolution layers hold $19{,}392$ weights, about 3.6\% of the network. The first fully connected layer alone holds 96\%.
+        \item Convolution is cheap because the same kernel is reused at every position. A fully connected layer needs its own weight for every input.
+        \item This is why architectures covered later shrink the feature map further before flattening, or drop the flatten step and use global average pooling instead.
+    \end{itemize}
+\end{frame}
+% ---- sections/cv-intro/industry_use_cases ----
+\section{Industry Use Cases}
+\begin{frame}{}
+    \LARGE Computer Vision: \textbf{Industry Use Cases}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pipeline Corrosion \& Defect Analysis}
+\begin{itemize}
+    \item \textbf{CNN Architectures Used:}
+    \begin{itemize}
+        \item ResNet
+        \item VGG
+        \item InceptionNet
+    \end{itemize}
+
+    \item \textbf{Use Case:}
+    \begin{itemize}
+        \item Automated analysis of pipeline conditions using camera feeds.
+        \item Classification of corrosion severity levels.
+        \item Predictive maintenance through visual pattern recognition.
+    \end{itemize}
+\end{itemize}
+
+\begin{figure}
+\centering
+\includegraphics[width=0.8\linewidth,height=0.4\textheight,keepaspectratio]{images/cv-intro/Crack.jpg}
+\caption*{\scriptsize [Source: \url{https://www.sciencedirect.com/science/article/pii/S2667143324000738}]}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item \textbf{Benefits:}
+    \begin{itemize}
+        \item Reduces manual inspection costs and time.
+        \item Early detection prevents catastrophic failures.
+        \item Enables data-driven maintenance scheduling.
+    \end{itemize}
+
+    \item \textbf{Links \& Resources:}
+    \begin{itemize}
+        \item \href{https://viso.ai/applications/computer-vision-in-oil-and-gas/}{viso.ai}
+        \item \href{https://www.sciencedirect.com/science/article/pii/S2667143324000738}{ScienceDirect}
+        \item \href{https://nextbrain.ca/top-10-real-world-use-cases-of-computer-vision-ai-in-the-oil-gas-industry/}{NextBrain}
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Equipment Defect Classification}
+\begin{itemize}
+    \item \textbf{CNN Architectures Used:}
+    \begin{itemize}
+        \item ResNet50 with Transfer Learning
+        \item VGG19
+        \item AlexNet
+    \end{itemize}
+
+    \item \textbf{Use Case:}
+    \begin{itemize}
+        \item Classify types of defects in steel surfaces and equipment.
+        \item Automated quality control for manufactured components.
+        \item Multi-class defect recognition (rust, cracks, deformation, etc.).
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth,height=0.75\textheight,keepaspectratio]{images/cv-intro/defect_classification.png}
+    \caption*{\scriptsize [Source: \url{https://www.mdpi.com/2076-3417/13/9/5260}]}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item \textbf{Benefits:}
+    \begin{itemize}
+        \item 99.4\% accuracy with transfer learning approaches.
+        \item Cost savings through early detection.
+        \item Replaces subjective manual inspections.
+    \end{itemize}
+
+    \item \textbf{Links \& Resources:}
+    \begin{itemize}
+        \item \href{https://www.mdpi.com/2076-3417/13/9/5260}{MDPI: Steel defect detection (ResNet, 99.4\% accuracy)}
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Oil Spill Detection \& Classification}
+\begin{itemize}
+    \item \textbf{CNN Architectures Used:}
+    \begin{itemize}
+        \item YOLOv4
+        \item Mask R-CNN
+        \item CNNs
+    \end{itemize}
+
+    \item \textbf{Use Case:}
+    \begin{itemize}
+        \item Classify oil spill severity and type from SAR/optical imagery.
+        \item Automated environmental monitoring systems.
+        \item Multi-class classification for response prioritization.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth,height=0.75\textheight,keepaspectratio]{images/cv-intro/oil_spills.jpg}
+    \caption*{\scriptsize [Source: \url{https://www.tandfonline.com/doi/full/10.1080/01431161.2022.2109445}]}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item \textbf{Benefits:}
+    \begin{itemize}
+        \item Faster emergency response decisions.
+        \item Accurate spill characterization for cleanup planning.
+        \item Compliance with environmental regulations.
+    \end{itemize}
+
+    \item \textbf{Research Papers \& Resources:}
+    \begin{itemize}
+        \item \href{https://www.tandfonline.com/doi/full/10.1080/01431161.2022.2109445}{Deep learning oil spill detector (Sentinel-1 SAR, 2022)}
+        \item \href{https://www.sciencedirect.com/science/article/pii/S2667143324000738}{Review of computer vision for asset inspection in oil \& gas (2024)}
+    \end{itemize}
+\end{itemize}
+\end{frame}
+% ---- sections/cv-intro/references ----
+\section{References}
+\begin{frame}{References}
+These slides have been adapted from
+\begin{itemize}
+    \item Fei-Fei Li, Yunzhu Li \& Ruohan Gao, Stanford CS231n (Spring 2023): \href{https://cs231n.stanford.edu/2023/}{Deep Learning for Computer Vision}
+    \item Assaf Shocher, Shai Bagon, Meirav Galun \& Tali Dekel, WAIC DL4CV \href{https://dl4cv.github.io/index.html}{Deep Learning for Computer Vision: Fundamentals and Applications}
+    \item Justin Johnson, UMich EECS 498.008/598.008: \href{https://web.eecs.umich.edu/~justincj/teaching/eecs498/WI2022/}{Deep Learning for Computer Vision}
+    \item Sander Dieleman, DeepMind: \href{https://www.youtube.com/playlist?list=PLqYmG7hTraZCDxZ44o4p3N5Anz3lLRVZF}{Deep Learning Lecture Series 2020 (DeepMind x UCL)}
+\end{itemize}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,669 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/28_World_Models.pdf
+% Flattened from LaTeX/Computer_Vision/28_World_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% World models, RSSM, DreamerV3, JEPA & LeWorldModel (~120-minute graduate outline)
+\documentclass[10pt,aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{shadows}
+
+
+\title[World Models]{World Models}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/world-models/toc ----
+% --- Table of Contents ---
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Recap and background: world models so far, RL vocabulary, VAEs
+    \item World models: motivation, definition, applications, and modelling paradigms
+    \item Ha \& Schmidhuber (2018): V--M--C architecture and training inside the dream
+    \item RSSM / PlaNet: stochastic and deterministic latents, ELBO, planning with CEM
+    \item Dreamer $\rightarrow$ DreamerV2 $\rightarrow$ DreamerV3: behaviors learned in imagination
+    \item Generative simulators (Sora, GAIA, Genie) vs.\ JEPA-style latent prediction
+    \item LeWorldModel (LeWM): end-to-end JEPA from pixels, SIGReg, and latent planning
+    \item The wider landscape: MuZero, interactive worlds (Genie), embodied simulators (Cosmos), and spatial intelligence (World Labs)
+    \item Limitations, summary, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/world-models/recap_bridge ----
+% --- Recap / bridge from earlier lectures ---
+\begin{frame}{Recap: Where World Models Have Already Appeared}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{Covered earlier:} a world model as a \emph{predictor in representation space}; multistep and hierarchical world models; V-JEPA 2-AC planning with CEM over imagined latent futures.
+    \item \textbf{Also covered earlier:} the large pretrained backbones (DINOv2, V-JEPA 2) that such systems build on.
+    \item \textbf{Today, the control side of the story:} agents that learn a model of their environment, imagine futures inside it, and use those imagined futures to plan or to train a policy. This is \textbf{model-based reinforcement learning}.
+    \item Route: Ha \& Schmidhuber (2018) $\rightarrow$ PlaNet / RSSM $\rightarrow$ Dreamer v1--v3 $\rightarrow$ generative simulators vs.\ JEPA $\rightarrow$ LeWorldModel.
+  \end{itemize}
+\end{frame}
+% ---- sections/world-models/introduction ----
+% --- World models: motivation, definition, applications, paradigms ---
+\begin{frame}{World Models: Motivation}
+  \textbf{Intuition:} a baseball batter reacts in milliseconds; the swing relies on a \textbf{predictive}, action-conditioned internal model, not on slow deliberate search.
+  \centering
+  \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/world-models/mccloud_baseball.jpeg}\\[-0.1em]
+  {\scriptsize Scott McCloud excerpt (time--space in comics).}      
+\end{frame}
+
+\begin{frame}{World Models: Motivation (cont.\ I)}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/cmu10423_lecture26_world_models_slide04.png}\\[0.32em]
+  {\scriptsize CMU 10-423, Lecture 26.}
+\end{frame}
+
+\begin{frame}{World Models: Motivation (cont.\ II)}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/cmu10423_lecture26_world_models_slide05.png}\\[0.32em]
+  {\scriptsize CMU 10-423, Lecture 26.}
+\end{frame}
+
+\begin{frame}{World Models: The Core Idea}
+  \begin{itemize}\itemsep0.28em
+    \item[\textcolor{red}{$\blacktriangleright$}] Humans develop a mental model of the world based on what they are able to perceive with their limited senses. Our decisions and actions are based on this internal model.    
+    \item[\textcolor{red}{$\blacktriangleright$}] Train a generative world model in an unsupervised way to learn a compact spatio-temporal representation of the environment.
+    \item[\textcolor{red}{$\blacktriangleright$}] Use features from the world model to train a simple policy (agent) to solve the required task.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{World Models: Definition}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[fill=cyan!25, rounded corners=3pt, inner sep=8pt, align=left, drop shadow] (box) {
+        \begin{minipage}{0.93\linewidth}
+          \textbf{Definition:} \textit{A world model} takes a previous world state $s$ and an action $a$, and samples (or predicts) the next world state $s'$ through a distribution (or function):\\[0.6em]
+          \centering
+          $s' \sim p(s' \mid s, a)$
+        \end{minipage}
+    };
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{What Does a World State Hold?}
+    \textbf{Question:} What does a world state hold?\\[0.4em]
+
+    \textbf{Answer:} It depends on what you're trying to model. Consider the contrast of:
+    \begin{itemize}\itemsep0.24em
+      \item [A)] All geopolitical entities, their leaders, and decisions they make
+      \item [B)] Physical interactions in a 3D world
+    \end{itemize}
+  \end{frame}
+
+\begin{frame}{World Models: Prediction, Imagination, and Latents}
+  \begin{itemize}
+    \item A \textbf{world model} is a learned map that summarizes experience so we can predict (or sample) \textbf{what happens next} and sometimes \textbf{counterfactuals}: ``if I had pushed left \ldots''
+    \item An \textbf{agent} chooses actions $a_t$ and receives observations $o_t$ and rewards $r_t$. Planning and learning are easier if we can \textbf{imagine} plausible futures without acting in the real environment.
+    \item Core tension: predict \textbf{everything in pixels} (high-dimensional, noisy) vs.\ predict in a \textbf{compact latent space} (lose detail but gain stability and generalization).
+  \end{itemize}
+\end{frame}
+\begin{frame}{How could we use a World Model (WM)?}
+  \begin{enumerate}
+    \item Generate (simulated) training data for robotics
+    \item Generate (simulated) training data for autonomous driving
+    \item Create interactive worlds (computer games) through prompting
+    \item Enable automatic generation / editing / refinement of 3D animation or graphics
+    \item Allow a thinking model to hypothesize about physical interactions in the real world
+    \item Enable faster creation of environments for virtual reality or augmented reality
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Some paradigms of World Models}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/cmu10423_lecture26_world_models_slide10.png}\\[0.32em]
+  {\scriptsize CMU 10-423, Lecture 26.}
+\end{frame}
+
+\begin{frame}{Paradigms: Generated 3D Worlds (World Labs)}
+  \centering
+  \vspace{0.1em}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/world_labs.png}\\[0.32em]
+  {\scriptsize World Labs.}
+\end{frame}
+% ---- sections/world-models/background ----
+% --- Background primers: RL vocabulary (RL is not taught elsewhere in this course) and a VAE recap ---
+\begin{frame}{Minimal Reinforcement Learning Vocabulary}
+  This is a computer vision course, so here is the RL vocabulary used today:
+  \begin{itemize}\itemsep0.26em
+    \item \textbf{Agent--environment loop:} at each step the agent receives an observation $o_t$, picks an action $a_t$, and gets a reward $r_t$ from the environment.
+    \item \textbf{Return:} cumulative (discounted) reward over time; the quantity the agent maximizes.
+    \item \textbf{Policy} $\pi(a \mid s)$: the agent's action rule. \textbf{Value function} $V(s)$: expected return from state $s$; a network estimating it is called a \textbf{critic}, and the policy network an \textbf{actor}.
+    \item \textbf{Model-free RL:} learn the policy and value directly from real interactions; no model of the environment.
+    \item \textbf{Model-based RL:} first learn a model of the environment (the \textbf{world model}), then plan or train the policy inside it. Typically needs far fewer real interactions.
+    \item \textbf{Replay buffer:} a store of past real interactions (observations, actions, rewards) that training keeps drawing from.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: Variational Autoencoders (VAE)}
+  As covered earlier in the course, in brief:
+  \begin{itemize}\itemsep0.24em
+    \item An \textbf{autoencoder} compresses an input $x$ to a latent code $z$ (encoder) and reconstructs $x$ from $z$ (decoder).
+    \item A \textbf{VAE} (Kingma \& Welling, 2014) makes the latent \emph{probabilistic}: the encoder outputs a distribution $q(z \mid x) = \mathcal{N}(\mu, \sigma^2)$ and $z$ is \textbf{sampled} from it before decoding.
+    \item Training maximizes the \textbf{ELBO} (evidence lower bound):
+    \begin{equation*}
+      \mathcal{L} \;=\; \underbrace{\mathbb{E}_{q(z \mid x)}\!\left[\log p(x \mid z)\right]}_{\text{reconstruction}} \;-\; \underbrace{\mathrm{KL}\!\left(q(z \mid x)\,\|\,\mathcal{N}(0, I)\right)}_{\text{keep latents near a prior}}
+    \end{equation*}
+    \item The sampling step stays differentiable via the \textbf{reparameterization trick}: $z = \mu + \sigma \cdot \varepsilon$ with $\varepsilon \sim \mathcal{N}(0, I)$.
+    \item Why it matters today: Ha \& Schmidhuber's vision module \emph{is} this VAE, and RSSM training uses the same ELBO idea unrolled through time.
+  \end{itemize}
+\end{frame}
+% ---- sections/world-models/ha_schmidhuber_vmc ----
+% --- Ha \& Schmidhuber (2018): V--M--C architecture ---
+\begin{frame}{World Model Overview}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/worldmodels_githubio_rollout_schematic.png}\\[0.15em]
+    {\scriptsize World model overview.\\
+    \textit{Source: Ha \& Schmidhuber, 2018}}
+\end{frame}
+
+\begin{frame}{Vision module: variational autoencoder (V)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+    \begin{itemize}\itemsep0.26em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Goal:} learn an abstract, compressed representation of each observed input frame.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{VAE:} first stage of a two-stage sequence model; similar in spirit to modern tokenizers, but trained with the classic VAE objective (see the recap slide).
+    \end{itemize}
+    \column{0.54\textwidth}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.88\textheight,keepaspectratio]{images/world-models/worldmodels_githubio_vae.png}\\[0.15em]
+    {\scriptsize VAE diagram.\\
+    \textit{Source: Ha \& Schmidhuber, 2018}}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Memory module: MDN-RNN (M)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\itemsep0.26em
+      \item[\textcolor{red}{$\blacktriangleright$}] Model $p(z_{t+1} \mid z_t, a_t, h_t)$ where $z_t$ is the latent state at time $t$, $a_t$ is the action at time $t$, and $h_t$ is the hidden state at time $t$.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{MDN-RNN:} an RNN (an LSTM, covered earlier) whose output parameterizes a \textbf{mixture of Gaussians} over the next latent $z_{t+1}$; a mixture can represent several plausible futures at once.
+      \item[\textcolor{red}{$\blacktriangleright$}] A temperature parameter $\tau$ scales the sampling uncertainty; it becomes important when training inside the dream.
+    \end{itemize}
+    \column{0.56\textwidth}
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.76\textheight,keepaspectratio]{images/world-models/mdn_rnn_new.png}\\[0.15em]
+    {\scriptsize MDN-RNN architecture.\\
+    \textit{Source: Ha \& Schmidhuber, 2018}}
+  \end{columns}
+\end{frame}
+
+
+\begin{frame}{Controller module: decision-making (C)}
+    \begin{itemize}\itemsep0.18em
+      \item[\textcolor{red}{$\blacktriangleright$}] The \textbf{Controller (C)} selects actions to maximize expected cumulative reward during agent rollout.
+      \item[\textcolor{red}{$\blacktriangleright$}] Designed to be as simple and small as possible; trained \textbf{separately} from the Vision (V) and Memory (M) modules.
+      \item[\textcolor{red}{$\blacktriangleright$}] Most agent complexity is thus concentrated in the world model (V and M).
+      \item[\textcolor{red}{$\blacktriangleright$}] C is a \textbf{single-layer linear} model that maps the latent vector $z_t$ and RNN hidden state $h_t$ directly to the action $a_t$ at each time step:
+    \end{itemize}
+    {\small
+    \[
+      a_t = W_c [z_t; h_t] + b_c
+    \]
+    }
+    \begin{itemize}\itemsep0.15em
+      \item[\textcolor{red}{$\blacktriangleright$}] $W_c$ and $b_c$ are the weight matrix and bias; $[z_t; h_t]$ is the concatenated latent and memory state, and $a_t$ the resulting action.
+      \item[\textcolor{red}{$\blacktriangleright$}] Because C has only a few hundred parameters, it is trained with \textbf{CMA-ES}, an evolution strategy that searches weight space directly; no gradients through the agent loop are needed.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{World model: Putting Everything Together}
+  \centering
+  \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/world-models/world_model_schematic_downloads.png}\\[0.28em]
+  {\scriptsize Agent-environment flow (observation $\rightarrow$ $z_t$, RNN state $h_t$, action $a_t$, next step).\\
+  \textit{Source: Ha \& Schmidhuber, 2018}}
+\end{frame}
+% --- Training inside the dream ---
+\begin{frame}{Training Inside the Dream}
+  \begin{itemize}\itemsep0.3em
+    \item The memory model M can generate its own environment: replace real observations with imagined latents and train the controller \textbf{entirely inside the hallucinated rollout}.
+    \item In the VizDoom experiment, a policy trained purely in the dream \textbf{transfers back to the real game} (as reported in the paper).
+    \item The failure mode: the controller learns to \textbf{exploit model errors}, steering into states the model predicts wrongly (for example, imagined worlds where enemies never fire).
+    \item Countermeasure: raise the temperature $\tau$ so the dream is noisier and harder to exploit; the resulting policy is more robust in the real environment.
+    \item This exploit-the-model problem returns in Dreamer, mitigated there by short imagination horizons and continual retraining on fresh real experience.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Takeaways}
+  \begin{itemize}
+    \item \textbf{Separation of concerns:} perception (VAE), dynamics (RNN), decision (controller). Easy to prototype, but the modules do \textbf{not} share gradients end-to-end through the full agent loop at scale.
+    \item \textbf{Stochastic latents} matter: the world is multi-modal; Gaussian or MDN heads encode ``many possible futures''.
+    \item Next step (PlaNet, Dreamer): unify training with \textbf{RSSM}-style latent dynamics and \textbf{model-based RL} losses.
+  \end{itemize}
+\end{frame}
+% ---- sections/world-models/rssm ----
+% --- RSSM / PlaNet ---
+\begin{frame}[t]{RSSM: Motivation}
+  \begin{itemize}\itemsep0.38em
+    \item Purely deterministic RNNs (e.g., GRUs, LSTMs) struggle to represent multiple plausible futures in complex, stochastic environments.
+    \item \textbf{Recurrent State Space Models (RSSM)} address this by combining:
+      \begin{itemize}
+        \item \textbf{Deterministic hidden state} $h_t$ (e.g., GRU): maintains long-term memory and context.
+        \item \textbf{Stochastic state} $z_t$ (e.g., Gaussian): captures uncertainty and enables diverse possible futures.
+      \end{itemize}
+    \item This split allows RSSM to unify stable memory (for causality) and flexible modeling (for multi-modal, uncertain environments).
+    \item Without the stochastic component, agents often \textbf{fail to learn} in partially observable or noisy tasks.
+    \item Result: a flexible temporal representation for RL agents capable of handling uncertainty and representing many possible outcomes.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{RSSM: Architecture}
+  \centering
+  \includegraphics[width=0.65\linewidth,height=0.65\textheight,keepaspectratio]{images/world-models/rssm_architecture_diagram.png}\\[0.2em]
+  {\scriptsize Recurrent State Space Model (RSSM). Circles are stochastic variables (filled when observed) and squares are deterministic variables; solid lines denote the generative process, dashed lines the inference model. A mixed deterministic--stochastic model. Source: \href{https://arxiv.org/pdf/1811.04551}{PlaNet, arXiv:1811.04551}.}
+\end{frame}
+
+\begin{frame}[t]{RSSM: Dynamics}
+  \begin{itemize}
+    \item \textbf{Deterministic recurrence:} the GRU carries memory and the \textbf{action} forward,
+    \[ h_t = f(h_{t-1}, z_{t-1}, a_{t-1}) \]
+    \item \textbf{Posterior transition (training):} Updates stochastic state using real observation
+    \[ z_t \sim q_\phi(z_t \mid h_t, x_t) \]
+    \item \textbf{Prior transition (imagination):} Predicts next latent state without observation,
+    \[ z_t \sim p_\theta(z_t \mid h_t) \]
+    \item \textbf{Training objective:} the model learns by reconstructing images, predicting rewards, and keeping its imagined predictions close to what really happened, using an ELBO-style loss (next slide).
+    \item This ensures that planning in latent space is meaningful: predictions made during ``imagination'' are grounded in real transitions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{RSSM: Training Objective}
+  The same ELBO as the VAE, unrolled through time, with a reward head added:
+  \begin{equation*}
+    \max \;\; \mathbb{E}_{q}\!\left[\sum_t \Big(
+      \underbrace{\ln p(x_t \mid h_t, z_t)}_{\text{reconstruction}}
+      + \underbrace{\ln p(r_t \mid h_t, z_t)}_{\text{reward prediction}}
+      - \beta\, \underbrace{\mathrm{KL}\!\big(q(z_t \mid h_t, x_t)\,\|\,p(z_t \mid h_t)\big)}_{\text{imagination matches reality}}
+    \Big)\right]
+  \end{equation*}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{Reconstruction} grounds the latent state in observations.
+    \item The \textbf{reward head} makes latent rollouts useful for planning and RL.
+    \item The \textbf{KL term} keeps the prior (used during imagination) and the posterior (informed by real observations) close together, so imagined futures stay realistic; how to weight its two directions is revisited by DreamerV2's KL balancing.
+  \end{itemize}
+\end{frame}
+
+% --- PlaNet: planning with the learned model ---
+\begin{frame}[t]{PlaNet: Planning in Latent Space}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{PlaNet} (Hafner et al., 2019) pairs the RSSM with \textbf{online planning}; there is no policy network at all.
+    \item At each step: sample candidate action sequences, roll them out in \textbf{latent space}, score them with the predicted rewards, and refine with the \textbf{cross-entropy method (CEM)}; execute the first action and replan.
+    \item This is the same CEM / model-predictive control (\textbf{MPC}) loop that V-JEPA 2-AC uses (covered earlier); PlaNet did it with an ELBO-trained generative model and a reward head instead of goal images.
+    \item Learns image-based control tasks with far fewer environment interactions than model-free baselines.
+    \item Two costs: planning at every step is expensive, and CEM has no value estimate beyond its horizon. \textbf{Dreamer} fixes both.
+  \end{itemize}
+\end{frame}
+% ---- sections/world-models/dreamer ----
+% --- Dreamer, DreamerV2, DreamerV3 ---
+\begin{frame}[t]{Dreamer: motivation}
+    \begin{columns}
+      \begin{column}{0.5\textwidth}
+        \centering
+        Model-based RL agent with an RSSM core that reaches state-of-the-art performance on image-based control tasks while requiring fewer samples.
+      \end{column}
+      \begin{column}{0.5\textwidth}
+        \centering
+        \includegraphics[width=0.95\linewidth,height=0.78\textheight,keepaspectratio]{images/world-models/towardsai_primer_dreamer_hafner2020_iclr_p1_teaser.png}\\[0.12em]
+        {\scriptsize Hafner et al., \href{https://arxiv.org/pdf/1912.01603.pdf}{\textit{Dream to Control}}. Chen, \href{https://pub.towardsai.net/dreamer-8b5a42acebbf}{Towards AI} (2020).}
+      \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Dreamer: architecture}
+  \centering
+  \includegraphics[width=\linewidth,height=0.84\textheight,keepaspectratio]{images/world-models/towardsai_primer_dreamer_hafner2020_iclr_fig3_components.png}
+  {\tiny Dreamer architecture. Diagram credit: Hafner et al.\ (ICLR 2020), \href{https://arxiv.org/pdf/1912.01603.pdf}{PDF}}\\[0.2em]
+  Dreamer is composed of three main parts:
+  \begin{itemize}\itemsep0.08em \footnotesize
+    \item \textbf{ (a) Dynamics Learning:} learns representation, transition, reconstruction, reward models.
+    \item \textbf{ (b) Behavior Learning:} based on the dynamics model, learns actor--critic architecture to maximize rewards.  
+    \item \textbf{ (c) Environment Interaction:} using action model for data collection.
+  \end{itemize}
+\end{frame}
+
+% --- Behaviors learned in imagination (the PlaNet -> Dreamer pivot) ---
+\begin{frame}[t]{Dreamer: Learning Behaviors in Imagination}
+  \begin{itemize}\itemsep0.28em
+    \item Instead of planning at act time (PlaNet), Dreamer trains an \textbf{actor} and a \textbf{critic} on \textbf{imagined latent trajectories}.
+    \item Rollouts never touch pixels: start from latent states of real experience drawn from the replay buffer, then unroll the RSSM \textbf{prior} for a short horizon.
+    \item The \textbf{critic} estimates value beyond the horizon; the \textbf{actor} is improved by backpropagating value gradients \textbf{through the learned dynamics}, which is possible because the world model is differentiable.
+    \item Result: acting is a single forward pass (no per-step search), and the critic gives long-horizon credit assignment that CEM planning lacked.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{DreamerV2: discrete world model \& V1 $\rightarrow$ V2}
+  \begin{columns}
+    \column{0.64\textwidth}
+    \centering
+    \includegraphics[width=0.94\linewidth,height=0.94\textheight,keepaspectratio]{images/world-models/eclecticsheep_dreamerv2_worldmodel_arch.png}\\[0.08em]
+    {\tiny World-model overview. Diagram credit: Belotti (2023)}
+    \column{0.36\textwidth}
+    \begin{itemize}\footnotesize
+      \item \textbf{Key upgrade:} The world model now uses \textbf{discrete categorical latents} instead of continuous Gaussian variables. Each latent consists of 32 variables, each taking one of 32 categories, enabling a richer and more expressive latent space.
+      \item Discrete latents are optimized using \textbf{straight-through gradients} for effective backpropagation despite non-differentiability. This allows for more precise representation and imagination.
+      \item \textbf{KL balancing} weights the prior and posterior gradient paths of the KL term differently (the prior is trained faster), preventing the posterior from collapsing onto an untrained prior.
+    \end{itemize}
+  \end{columns}
+\end{frame} 
+
+\begin{frame}[t]{DreamerV3: motivation}
+  \begin{itemize}\itemsep0.10em
+    \item Achieves state-of-the-art performance across 150+ diverse tasks with a single configuration.
+    \item Learns a world model to imagine future trajectories. Successfully solves challenging open-world environments such as collecting diamonds in Minecraft without human data.
+    \item Architecturally similar to DreamerV2. Robustness and scalability stem from careful normalization, balancing, and mathematical tricks that enable stability across domains.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{DreamerV3: architecture}
+  Learning algorithm consists of three neural networks:
+  \begin{itemize}\itemsep0.06em\footnotesize
+    \item \textbf{World model:} RSSM model that predicts the outcomes of potential actions, modeling future states of the environment.
+    \item \textbf{Critic:} Judges the value of each predicted outcome, estimating how beneficial a state is for achieving the agent's goals.
+    \item \textbf{Actor:} Selects actions intended to achieve the most valuable outcomes by maximizing the evaluated value.
+  \end{itemize}
+  \vspace{-0.4em}
+  \centering
+  \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/world-models/dreamerv3_arxiv2301_fig3_training_process.png}\\[0.03em]
+  {\scriptsize Hafner et al., \href{https://arxiv.org/pdf/2301.04104.pdf}{arXiv:2301.04104}.}
+\end{frame}
+
+% --- What actually makes V3 stable across domains ---
+\begin{frame}[t]{DreamerV3: What Makes It Stable}
+  The ``mathematical tricks'' behind one configuration for 150+ tasks:
+  \begin{itemize}\itemsep0.26em
+    \item \textbf{Symlog predictions:} inputs and regression targets pass through a signed-log transform, taming value scales that differ by orders of magnitude across domains.
+    \item \textbf{Two-hot return targets:} the critic predicts a distribution over discretized returns instead of a single scalar, which is more robust to outliers.
+    \item \textbf{KL balancing and free bits:} the world-model KL term is split and clipped so neither prior nor posterior collapses, and small KL values are not over-optimized.
+    \item \textbf{Percentile return normalization:} returns are divided by an EMA of their 5th--95th percentile range, so exploration behaves consistently across dense and sparse rewards.
+    \item Published in \emph{Nature} (2025); the headline demo is collecting diamonds in Minecraft from scratch, without human data.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{DreamerV3: results}
+  \centering
+  \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/world-models/dreamerv3_arxiv2301_fig1_benchmark_summary.png}\\[0.06em]
+  {\scriptsize Benchmark summary: with fixed hyperparameters across all domains, Dreamer outperforms tuned expert algorithms across a wide range of benchmarks and data budgets, and learns to obtain diamonds in Minecraft from scratch given sparse rewards. Hafner et al., \href{https://arxiv.org/pdf/2301.04104.pdf}{arXiv:2301.04104}.}
+\end{frame}
+% ---- sections/world-models/generative_jepa ----
+% --- Generative simulators vs.\ JEPA ---
+\begin{frame}{Generative Simulators: Video Generation as a World Model}
+  \begin{itemize}\itemsep0.28em
+    \item Large video generators are increasingly pitched as world simulators; most build on diffusion or autoregressive generation (covered earlier in the course).
+    \item \textbf{Sora} (OpenAI, 2024) frames video generation explicitly as ``world simulation''; \textbf{GAIA-1} and its successors (Wayve) generate driving scenarios for autonomous-vehicle development.
+    \item \textbf{Genie} (Google DeepMind) makes \textbf{playable} worlds: the model predicts the next frames \emph{given user actions}, which is exactly the world-model interface, realized in pixel space. Genie 3 (2025) is reported to run interactive worlds in real time at 720p.
+    \item The debate: photorealistic video is not the same as physically consistent prediction. Failures in object permanence and physics are common, and evaluating a simulator's ``correctness'' is an open problem.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Generative world models}
+  \centering
+  \includegraphics[width=0.76\linewidth,height=0.76\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl04_generative_world_models_sora_gaia.png}\\[0.04em]
+  {\scriptsize Image credit: \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{CS25}.}
+\end{frame}
+
+\begin{frame}[t]{Architectures: Generative vs.\ Joint Embedding}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl05_lecun_world_model_figure.png}\\[0.08em]
+  {\scriptsize Image credit: \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{CS25}.}
+\end{frame}
+
+\begin{frame}[t]{JEPA \& energy-based view}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl06_jepa_lecun_2022_ebm.png}\\[0.08em]
+  {\scriptsize Paper: \href{https://openreview.net/forum?id=BZ5a1r-kVsf}{OpenReview}, Y.\ LeCun (2022).}
+\end{frame}
+
+\begin{frame}[t]{V-JEPA: video JEPA}
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl07_vjepa_bardes_2024.png}\\[0.08em]
+  {\scriptsize Paper: Bardes et al., \href{https://arxiv.org/abs/2404.08471}{arXiv:2404.08471} (V-JEPA).}
+\end{frame}
+
+\begin{frame}[t]{V-JEPA\,2: action-conditioned latent prediction}
+  \centering
+  \includegraphics[width=\linewidth,height=0.74\textheight,keepaspectratio]{images/world-models/jepa_cs25_sl08_vjepa2_action_world_model.png}\\[0.04em]
+  {\scriptsize Paper: Assran et al., \href{https://arxiv.org/abs/2506.09985}{arXiv:2506.09985} (V-JEPA\,2).}
+\end{frame}
+
+\begin{frame}{Generative world models vs.\ JEPA-style prediction}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \textbf{Generative (reconstruction) path}\\[0.35em]
+    \begin{itemize}\itemsep0.28em
+      \item[\textcolor{red}{$\blacktriangleright$}] Learn latents that \textbf{decode} back to pixels (VAE/RSSM).
+      \item[\textcolor{red}{$\blacktriangleright$}] Strength: full \textbf{observation model} for planning, denoising, and imagined rollouts with explicit images.
+      \item[\textcolor{red}{$\blacktriangleright$}] Cost: optimization can emphasize pixels over semantics.
+    \end{itemize}
+    \column{0.48\textwidth}
+    \textbf{Joint-embedding predictive (JEPA) path}\\[0.35em]
+    \begin{itemize}\itemsep0.28em
+      \item[\textcolor{red}{$\blacktriangleright$}] Predict \textbf{embeddings} of future or masked regions in \textbf{representation space}.
+      \item[\textcolor{red}{$\blacktriangleright$}] Strength: can learn useful \textbf{video/robotics} features without needing to generate every pixel.
+      \item[\textcolor{red}{$\blacktriangleright$}] Cost: no pixel rollouts to inspect, and control requires adding an action pathway (V-JEPA 2-AC, LeWM).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+% ---- sections/world-models/leworldmodel ----
+% --- LeWorldModel (LeWM) ---
+\begin{frame}[t]{LeWorldModel (LeWM): Motivation}
+  \centering
+  \includegraphics[width=0.82\linewidth,height=0.52\textheight,keepaspectratio]{images/world-models/leworldmodel_arxiv2603_fig1_training_pipeline_crop.png}\\[-0.08em]
+  {\scriptsize Image credit: Maes et al., \href{https://arxiv.org/pdf/2603.19312v1.pdf}{LeWorldModel (arXiv:2603.19312)}.}
+  \begin{itemize}\itemsep0.2em\footnotesize
+    \item \textbf{LeWorldModel (LeWM):} a JEPA-style world model trained \textbf{end-to-end from raw pixels}, presented as the first to do so with only two loss terms.
+    \item The two terms: a next-latent \textbf{prediction loss} and \textbf{SIGReg}, a regularizer that pushes latents toward a Gaussian distribution.
+    \item This replaces the EMA / stop-gradient machinery of earlier JEPA recipes, with a stability and anti-collapse argument (as claimed in the paper).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{LeWorldModel (LeWM): Architecture}
+  \centering
+  \includegraphics[width=0.82\linewidth,height=0.58\textheight,keepaspectratio]{images/world-models/leworldmodel_arxiv2603_fig1_training_pipeline_crop.png}\\[-0.08em]
+  {\scriptsize Image credit: Maes et al., \href{https://arxiv.org/pdf/2603.19312v1.pdf}{LeWorldModel (arXiv:2603.19312)}.}
+  \begin{itemize}\itemsep0.20em\footnotesize
+    \item \textbf{Model Architecture.} LeWM consists of an encoder (mapping frames to latent codes) and a predictor (forecasting the next latent given the current latent and action).
+    \item \textbf{Training Objective.} The model is trained end-to-end with a prediction loss plus a regularizer that encourages Gaussian-distributed latents:
+    \[
+        \mathcal{L} = \mathcal{L}_\text{pred} + \lambda\,\mathrm{SIGReg}(Z)
+    \]
+  \end{itemize}  
+\end{frame}
+
+\begin{frame}[t]{LeWorldModel (LeWM): Latent Planning}
+  \begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\linewidth,keepaspectratio]{images/world-models/leworldmodel_arxiv2603_fig4_latent_planning_p4.png}
+    \caption*{\footnotesize
+    \textbf{LeWorldModel Latent Planning.} Given an initial observation $o_1$ and a goal $o_g$, the world model learned performs planning in the LeWM latent space. The initial state embedding $z_1$ and the goal embedding $z_g$ are obtained from the encoder. The predictor then rolls out future latent states up to a horizon $H$. A latent cost between the final predicted state and the goal embedding guides a solver to optimize the action sequence. This prediction--optimization loop is repeated until convergence to a good plan candidate.
+    }
+  \end{figure}
+  \vspace{-0.7em}
+  \centering
+  {\scriptsize Image credit: Maes et al., \href{https://arxiv.org/pdf/2603.19312v1.pdf}{LeWorldModel (arXiv:2603.19312)}, Fig.~4.}
+\end{frame}
+
+\begin{frame}[t]{LeWorldModel (LeWM): Results}
+  \centering
+  \includegraphics[width=0.97\linewidth]{images/world-models/leworldmodel_arxiv2603_fig6_planning_performance_p8.png}\\[0.4em]
+  \footnotesize
+  \textbf{Planning performance across environments} (Two-Room, Reacher, PushT, OGBench-Cube). LeWM outperforms PLDM and DINO-WM on PushT and Reacher. DINO-WM leads slightly on the visually complex 3D OGBench-Cube, and both baselines lead on the simple Two-Room task, where the paper suggests SIGReg's Gaussian pressure is a poor fit for a low-dimensional environment.\\[0.35em]
+  {\scriptsize Image credit: Maes et al., \href{https://arxiv.org/pdf/2603.19312v1.pdf}{LeWorldModel (arXiv:2603.19312)}, Fig.~6.}
+\end{frame}
+
+% --- Synthesis across the lecture ---
+\begin{frame}{Synthesis: Four Design Points}
+  \begin{itemize}\itemsep0.26em
+    \item \textbf{Ha \& Schmidhuber (V--M--C):} modular VAE + MDN-RNN + tiny controller; training inside the dream; a generative model with an evolution-trained policy.
+    \item \textbf{PlaNet / Dreamer v1--v3:} ELBO-trained RSSM latents; CEM planning (PlaNet), then actor-critic learned in imagination (Dreamer); categorical latents and normalization for stability at scale.
+    \item \textbf{V-JEPA 2 (+AC):} non-generative video SSL at scale; an action-conditioned head plus CEM planning brings it to robotics (covered earlier).
+    \item \textbf{LeWM:} JEPA from pixels for control, with SIGReg replacing EMA recipes; a small model with fast latent planning.
+  \end{itemize}
+\end{frame}
+
+% ---- sections/world-models/landscape ----
+% --- The broader world-model landscape ---
+\begin{frame}{Zooming Out: The World-Model Landscape}
+  We have followed two lineages in depth (RSSM/Dreamer and JEPA). The wider field sorts by two questions: \textbf{what does the model predict}, and \textbf{what is it for}?
+  \begin{itemize}\itemsep0.12em
+    \item \textbf{Latent dynamics for control:} PlaNet, Dreamer v1--v3, TD-MPC2. Predict compact latents plus reward; train policies in imagination (Dreamer) or plan at act time.
+    \item \textbf{Value-equivalent planning:} MuZero. Predict only what planning needs (reward, value, policy), nothing about appearance.
+    \item \textbf{Latent prediction (JEPA):} V-JEPA 2-AC, DINO-WM, PLDM, LeWM. Predict representations; plan by latent search.
+    \item \textbf{Video simulators:} Sora, GAIA-1/2, NVIDIA Cosmos. Generate future video, often for data and evaluation.
+    \item \textbf{Interactive generative worlds:} Genie 1--3, GameNGen, Oasis. Generate the next frame \emph{conditioned on user actions}; the latest systems run in real time.
+    \item \textbf{Spatial intelligence / 3D worlds:} World Labs (Fei-Fei Li). Generate explicit, persistent 3D scenes rather than video streams.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Roots: Schmidhuber's Controller--Model Systems and Dyna}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{Schmidhuber (1990):} a recurrent \textbf{controller} network paired with a recurrent \textbf{model} network that learns to predict the consequences of actions; the controller can be trained through the differentiable learned model. Essentially the 2018 V--M--C blueprint, three decades earlier.
+    \item \textbf{Artificial curiosity (1991):} reward the agent where the model's \emph{prediction error} is high, so it explores what it does not yet understand; the world model doubles as an exploration signal.
+    \item \textbf{Sutton's Dyna (1991):} in parallel, RL work framed planning as \emph{learning from imagined experience} generated by a learned model, the same idea Dreamer scales up.
+    \item Takeaway: ``training a policy inside a learned model'' is not a 2018 invention; 2018--2025 made it \textbf{work at scale} with deep networks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{MuZero: Planning with a Value-Equivalent Model}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{MuZero} (Schrittwieser et al., Nature 2020) learns a model that predicts only three things: \textbf{reward}, \textbf{value}, and \textbf{policy}. It never reconstructs observations at all.
+    \item The model is \textbf{value-equivalent}: it only has to be right about quantities that matter for decisions, not about how the world looks.
+    \item Planning: Monte Carlo tree search unrolled in the learned latent space; reached superhuman play in Go, chess, shogi, and strong Atari results without being given the rules.
+    \item Contrast with today's other families: Dreamer keeps a decoder (reconstruction grounds the latent), JEPA drops the decoder but still predicts \emph{representations}; MuZero is the extreme end where the ``world'' is reduced to its decision-relevant summary.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Interactive Generative Worlds: GameNGen, Oasis, Genie}
+  \begin{itemize}\itemsep0.26em
+    \item \textbf{GameNGen} (Google, 2024): a diffusion model that runs \emph{DOOM} at interactive frame rates; the game engine is replaced entirely by next-frame prediction conditioned on player actions.
+    \item \textbf{Oasis} (Decart and Etched, 2024): a playable Minecraft-style world generated frame by frame in real time from keyboard and mouse input.
+    \item \textbf{Genie} (Google DeepMind): a foundation world model trained on internet gameplay video; it learns \textbf{latent actions} without any action labels, so generated worlds become playable. Genie 2 (2024) produced 3D playable scenes from one image; \textbf{Genie 3} (2025) generates interactive worlds from a text prompt in real time at 720p, staying consistent for minutes (as reported by DeepMind).
+    \item These systems answer the world-model question $p(s' \mid s, a)$ directly \textbf{in pixel space}, with the user supplying $a$ live.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Embodied and Driving Simulators: GAIA and Cosmos}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{GAIA-1/GAIA-2} (Wayve): generative world models for driving; produce controllable, multi-camera driving scenarios (weather, agents, rare events) used to train and evaluate autonomous-driving stacks.
+    \item \textbf{NVIDIA Cosmos} (2025): a \emph{world foundation model} platform for ``Physical AI''; pretrained video world models released with open weights, meant to be post-trained into robot- or vehicle-specific simulators for synthetic data generation and policy evaluation.
+    \item The economics: real robot and driving data is expensive and dangerous to collect at the tails; a world model that generates rare, safety-critical scenarios earns its keep even if it is never used for planning directly.
+    \item Same generative-simulator recipe as Sora, pointed at embodiment rather than media.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Spatial Intelligence: Fei-Fei Li and World Labs}
+  \begin{itemize}\itemsep0.26em
+    \item \textbf{Thesis (Fei-Fei Li):} language is not enough; \textbf{spatial intelligence}, i.e.\ perceiving, reasoning about, and generating 3D space, is the next frontier for AI. World Labs (founded 2024) builds toward it.
+    \item \textbf{RTFM} (2025): a real-time frame model that renders explorable views of a scene interactively on a single GPU (as reported by World Labs).
+    \item \textbf{Marble} (2025): generates \textbf{persistent, editable 3D worlds} (Gaussian-splat scenes) from text, images, or video; worlds can be exported into standard graphics and game pipelines.
+    \item Key difference from video world models: the world is an \textbf{explicit 3D state}, so it does not drift or forget; geometry persists when you look away. The cost is that dynamics and agents must be added on top.
+    \item For robotics and AR, this line argues the world model should \emph{be} a 3D scene, not a video stream.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The Landscape at a Glance}
+  \footnotesize
+  \begin{center}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{@{}p{2.8cm}p{3.1cm}p{3.6cm}p{3.0cm}@{}}
+      \hline
+      \textbf{Family} & \textbf{Predicts} & \textbf{Representatives} & \textbf{Primary use} \\
+      \hline
+      Latent dynamics (RSSM) & latents + reward (pixels optional; TD-MPC2 drops them) & PlaNet, Dreamer v1--v3, TD-MPC2 & imagination RL or online planning \\
+      Value-equivalent & reward, value, policy only & MuZero & search-based planning \\
+      Latent prediction (JEPA) & representations & V-JEPA 2-AC, DINO-WM, PLDM, LeWM & latent MPC, robotics \\
+      Video simulators & future video & Sora, GAIA-1/2, Cosmos & synthetic data, evaluation \\
+      Interactive worlds & next frame given action & Genie 3, GameNGen, Oasis & playable environments \\
+      3D scene generation & persistent 3D scenes & World Labs Marble, RTFM & AR, games, robotics \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.3em}
+  The families increasingly borrow from each other: interactive worlds add memory, latent planners add dense features, and simulators add action conditioning.
+\end{frame}
+% ---- sections/world-models/limitations ----
+% --- Limitations and open problems ---
+\begin{frame}{Limitations and Open Problems}
+  \begin{itemize}\itemsep0.18em
+    \item \textbf{Compounding errors:} imagined rollouts drift from reality as the horizon grows; short horizons with value bootstrapping (Dreamer) or frequent replanning (MPC) are workarounds, not solutions.
+    \item \textbf{Model exploitation:} policies find states where the model is wrong. Ha's temperature trick and retraining on fresh real experience both target versions of this problem.
+    \item \textbf{Pixels vs.\ latents, unresolved:} generative simulators produce impressive video with weak physics guarantees; latent models plan well but have no decoder to inspect, so evaluating what they know is indirect.
+    \item \textbf{Goal specification:} reward heads or goal images are the norm; language-conditioned goals for latent world models remain largely open.
+    \item \textbf{Benchmarks are narrow:} games, simulated control, and tabletop robotics dominate; long-horizon, open-world transfer is not demonstrated.
+    \item \textbf{Compute asymmetry:} video-generator simulators are expensive at inference time; latent planners are cheap but lower fidelity. Where the field settles between them is open.
+  \end{itemize}
+\end{frame}
+% ---- sections/world-models/summary ----
+% --- Summary ---
+\begin{frame}[t]{Summary}
+  \begin{itemize}\itemsep0.22em\footnotesize
+    \item World models compress experience so an agent can roll imagined futures and choose actions; the main design split is predict pixels (generative simulators) vs.\ predict latents (JEPA-style), with hybrid systems in between.
+    \item Dreamer $\rightarrow$ DreamerV2 $\rightarrow$ DreamerV3: a single RSSM-style world model (representation, dynamics, often decode/reward) plus actor--critic training on imagined trajectories; V2 switches to discrete categorical latents; V3 keeps the recipe and stresses stability across many domains with one configuration.
+    \item JEPA: predict in embedding space, not full observations; V-JEPA scales masked video prediction; V-JEPA\,2 adds action-conditioned latent prediction as a bridge to planning and robotics.
+    \item LeWorldModel: End-to-end from pixels with just next-embedding loss + SIGReg. Fast latent MPC planning with a small model.
+  \end{itemize}
+\end{frame}
+% ---- sections/world-models/references ----
+% --- References ---
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{enumerate}\itemsep0.06em
+    \item Schmidhuber, ``Making the World Differentiable,'' TR FKI-126-90, TU Munich, 1990 (recurrent controller--model systems); ``A Possibility for Implementing Curiosity and Boredom in Model-Building Neural Controllers,'' SAB 1991.
+    \item Sutton, ``Dyna, an Integrated Architecture for Learning, Planning, and Reacting,'' SIGART Bulletin, 1991.
+    \item Ha \& Schmidhuber, \textit{Recurrent World Models Facilitate Policy Evolution} (NeurIPS 2018), \href{https://arxiv.org/abs/1803.10122}{arXiv:1803.10122}; interactive write-up \href{https://worldmodels.github.io/}{worldmodels.github.io}.
+    \item Gormley, M., CMU 10-423 / 10-623, \textbf{Lecture 26: World Models}. \href{https://www.cs.cmu.edu/~mgormley/courses/10423/slides/lecture26-world-models.pdf}{PDF}; F25 mirror \href{https://www.cs.cmu.edu/~mgormley/courses/10423-f25/slides/lecture26-world-models.pdf}{PDF (10423-F25)}.
+    \item Stanford CS25 deck excerpt (\textbf{JEPA / Joint Embedding Predictive World Models} slides raster): \href{https://drive.google.com/file/d/1bF5Yfzf-FG5iNIAgsXn2DwVD3l3ymvZW/view}{JEPA\_cs25.pdf (Google Drive)}; course \href{https://web.stanford.edu/class/cs25/}{CS25}.
+    \item Cambridge teaching archive (Ha 2018 PDF). \href{https://www.cl.cam.ac.uk/~ey204/teaching/ACS/R244_2022_2023/papers/ha_arXiv_2018.pdf}{cl.cam.ac.uk PDF}.
+    \item Hafner et al., ``Learning Latent Dynamics for Planning from Pixels'' (PlaNet), ICML 2019, \href{https://arxiv.org/abs/1811.04551}{arXiv:1811.04551}.
+    \item Kingma \& Welling, ``Auto-Encoding Variational Bayes'' (VAE), ICLR 2014, \href{https://arxiv.org/abs/1312.6114}{arXiv:1312.6114}.
+    \item Hafner et al., \textit{Dream to Control: Learning Behaviors by Latent Imagination} (ICLR 2020), \href{https://arxiv.org/abs/1912.01603}{arXiv:1912.01603} (\textbf{Dreamer}). \textit{Slides:} Figs.~1,3,4,8 cropped from \href{https://arxiv.org/pdf/1912.01603.pdf}{PDF}.
+    \item Hafner et al., ``Mastering Atari with Discrete World Models'' (\textbf{DreamerV2}), ICLR 2021, \href{https://arxiv.org/abs/2010.02193}{arXiv:2010.02193}. Pedagogical diagrams: Belotti, \href{https://eclecticsheep.ai/2023/07/06/dreamer_v2.html}{\textit{Dreamer V2}} (EclecticSheep blog, 2023).
+    \item Hafner et al., ``Mastering Diverse Domains through World Models'' (DreamerV3), \href{https://arxiv.org/abs/2301.04104}{arXiv:2301.04104}; published as ``Mastering Diverse Control Tasks through World Models,'' \href{https://www.nature.com/articles/s41586-025-08744-2}{Nature 2025}.
+    \item Bardes et al., ``Revisiting Feature Prediction for Learning Visual Representations from Video'' (V-JEPA), \href{https://arxiv.org/abs/2404.08471}{arXiv:2404.08471}.
+    \item Assran et al., ``V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning'', \href{https://arxiv.org/abs/2506.09985}{arXiv:2506.09985}.
+    \item Mur-Labadia et al., ``V-JEPA 2.1: Unlocking Dense Features in Video Self-Supervised Learning'', \href{https://arxiv.org/abs/2603.14482}{arXiv:2603.14482}.
+    \item Maes et al., ``LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels'', \href{https://arxiv.org/abs/2603.19312}{arXiv:2603.19312}. PDF \texttt{leworldmodel\_arxiv2603\_19312v1.pdf}. Code: \href{https://github.com/lucas-maes/le-wm}{github.com/lucas-maes/le-wm}.
+    \item Bruce et al., ``Genie: Generative Interactive Environments'', ICML 2024, \href{https://arxiv.org/abs/2402.15391}{arXiv:2402.15391}; Google DeepMind, ``Genie 3: A New Frontier for World Models'', 2025 (blog).
+    \item OpenAI, ``Video Generation Models as World Simulators'' (Sora technical report), 2024.
+    \item Hu et al.\ (Wayve), ``GAIA-1: A Generative World Model for Autonomous Driving'', 2023, \href{https://arxiv.org/abs/2309.17080}{arXiv:2309.17080}.
+    \item Zhou et al., ``DINO-WM: World Models on Pre-trained Visual Features Enable Zero-shot Planning'', 2024, \href{https://arxiv.org/abs/2411.04983}{arXiv:2411.04983}.
+    \item Sobal et al., ``Learning from Reward-Free Offline Data: A Case for Planning with Latent Dynamics Models'' (PLDM), 2025, \href{https://arxiv.org/abs/2502.14819}{arXiv:2502.14819}.
+    \item Schrittwieser et al., ``Mastering Atari, Go, Chess and Shogi by Planning with a Learned Model'' (MuZero), \emph{Nature}, 2020. \href{https://arxiv.org/abs/1911.08265}{arXiv:1911.08265}.
+    \item Hansen et al., ``TD-MPC2: Scalable, Robust World Models for Continuous Control,'' ICLR 2024. \href{https://arxiv.org/abs/2310.16828}{arXiv:2310.16828}.
+    \item Valevski et al.\ (Google), ``Diffusion Models Are Real-Time Game Engines'' (GameNGen), 2024. \href{https://arxiv.org/abs/2408.14837}{arXiv:2408.14837}.
+    \item Decart and Etched, ``Oasis: A Universe in a Transformer,'' 2024 (blog and playable demo).
+    \item NVIDIA, ``Cosmos World Foundation Model Platform for Physical AI,'' 2025. \href{https://arxiv.org/abs/2501.03575}{arXiv:2501.03575}.
+    \item Russell et al.\ (Wayve), ``GAIA-2: A Controllable Multi-View Generative World Model for Autonomous Driving,'' 2025. \href{https://arxiv.org/abs/2503.20523}{arXiv:2503.20523}.
+    \item World Labs (Fei-Fei Li et al.), generative interactive 3D worlds: \textbf{RTFM} and \textbf{Marble} (2025). \url{https://www.worldlabs.ai/}; Li, ``From Words to Worlds: Spatial Intelligence Is AI's Next Frontier,'' 2025 (essay).
+  \end{enumerate}
+\end{frame}
+
+\end{document}

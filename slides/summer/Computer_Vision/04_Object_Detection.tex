@@ -1,0 +1,1251 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/04_Object_Detection.pdf
+% Flattened from LaTeX/Computer_Vision/04_Object_Detection.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Object Detection]{Object Detection}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/object-detect/cover ----
+\begin{frame}[plain]
+    \begin{columns}
+        \column{0.6\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/object-detect/cover-1.png}
+                \caption*{\tiny Source: Picsellia, ``Segmentation vs Detection vs Classification in Computer Vision: A Comparative Analysis'', 2023}
+            \end{figure}
+        \column{0.4\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/object-detect/cover-2.png}
+                \caption*{\tiny Source: GeeksforGeeks, ``Object Detection vs Object Recognition vs Image Segmentation''}
+            \end{figure}
+    \end{columns}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/object-detect/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+        \begin{itemize}
+            \item Know why object detection matters and where it's used
+            \item Score a predicted box against a ground-truth box with IoU, and remove duplicate detections with non-max suppression
+            \item Understand how the R-CNN family (R-CNN, Fast R-CNN, Faster R-CNN, Mask R-CNN) and YOLO work
+            \item Explain what makes a detector two-stage or single-shot, and what each design trades away
+            \item See how YOLO evolved and what each version solved
+            \item Recognise current limitations and future innovation paths
+        \end{itemize}
+\end{frame}
+% ---- sections/object-detect/introduction ----
+\section{Introduction to Object Detection}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Object Detection}
+    \begin{itemize}
+        \item \textbf{Input:} Single RGB Image
+        \item \textbf{Output:} A set of detected objects. For each object predict:
+        \begin{itemize}
+            \item Category label (from fixed, known set of categories)
+            \item Bounding box (four numbers: x, y, width, height)
+        \end{itemize}
+    \end{itemize}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.82\textheight,keepaspectratio]{images/object-detect/object_1.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 32}
+    \end{figure}
+
+    
+\end{frame}
+
+\begin{frame}{Object Detection: Challenges}
+    \begin{itemize}
+        \item \textbf{Multiple outputs:} Need to output variable numbers of objects per image
+        \item \textbf{Multiple types of output:} Need to predict ``what'' (category label) as well as ``where'' (bounding box)
+        \item \textbf{Large images:} Classification works at 224x224; need higher resolution for detection, often $\sim 800 \times 600$
+    \end{itemize}
+\end{frame}
+
+% ---- sections/object-detect/iou ----
+\section{Intersection over Union (IoU)}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Intersection over Union (IoU)}
+\end{frame}
+
+\begin{frame}{Comparing Boxes: Intersection over Union (IoU)}
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \begin{itemize}
+                \item How can we compare our prediction to the ground-truth box?
+                \item<2-> \textbf{Intersection over Union} (IoU) (also called ``Jaccard similarity'' or ``Jaccard index''):
+                $$\frac{\text{Area of Intersection}}{\text{Area of Union}}$$
+            \end{itemize}
+        \end{column}
+
+        \begin{column}{0.5\textwidth}
+            \begin{figure}
+            \centering
+            \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/object_2.png}
+            \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 39}
+            \end{figure}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ---- sections/object-detect/single_object ----
+\section{Detecting a Single Object}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Detecting a Single Object}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Detecting a Single Object}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_3.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 45}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_4.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 46}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_5.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 47}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_6.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 49}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_7.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 50}
+    \end{figure}
+    
+\end{frame}
+
+% ---- sections/object-detect/multiple_objects ----
+\section{Detecting Multiple Objects}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Detecting Multiple Objects}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Multiple Objects}
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_8.png}
+\caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 41}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_9.png}
+\caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 42}
+\end{figure}
+
+\end{frame}
+
+\subsection{Sliding Window}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Detecting Multiple Objects: Sliding Window}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Detecting Multiple Objects: Sliding Window}
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_10.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 52}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_11.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 53}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_12.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 55}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_13.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 56}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_14.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 57}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_15.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 58}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/object_16.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 59}
+\end{figure}
+\footnotetext{Correction: the figure's own formula $\tfrac{H(H+1)}{2}\cdot\tfrac{W(W+1)}{2}$ gives $\approx 5.8\times10^{10}$ boxes, i.e.\ about 58 \emph{billion}, not 58 million.}
+
+\end{frame}% ---- sections/object-detect/regions_proposal ----
+\section{Region Proposals}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Region Proposals}
+\end{frame}
+
+\begin{frame}{Region Proposals}
+    \begin{itemize}
+        \item Find a small set of boxes that are likely to cover all objects
+        \item Often based on heuristics: e.g. look for “blob-like” image regions
+        \item Relatively fast to run; e.g. Selective Search gives 2000 region proposals in a few seconds on CPU
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/object_17.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 60}
+    \end{figure}
+\end{frame}% ---- sections/object-detect/methods ----
+\section{Most Popular Methods}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Most Popular Methods}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Most Popular Methods}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.76\textheight,keepaspectratio]{images/object-detect/methods.png}
+        \caption*{\scriptsize Sources: R-CNN strip, Girshick et al., CVPR 2014, Fig.~1; Fast R-CNN, Girshick, ICCV 2015, Fig.~1; RPN, Ren et al., NIPS 2015, Fig.~3; YOLO, Redmon et al., CVPR 2016, Fig.~2.}
+    \end{figure}
+\end{frame}% ---- sections/object-detect/r-cnn_family ----
+\section{R-CNN Family}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{R-CNN Family}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{R-CNN Family}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://lilianweng.github.io/posts/2017-12-31-object-recognition-part-3/rcnn-family-summary.png}{images/object-detect/r-cnn-family.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+        \caption*{\scriptsize Source: Lilian Weng, ``Object Detection for Dummies Part 3: R-CNN Family'', lilianweng.github.io, 2017.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{enumerate}
+        \setlength{\itemsep}{1em}
+        \item \textbf{R-CNN}: Uses selective search to propose regions, then classifies each region using a CNN.
+        \item \textbf{Fast R-CNN}: Improves R-CNN by sharing computation across regions, using a single CNN for the entire image.
+        \item \textbf{Faster R-CNN}: Introduces a Region Proposal Network (RPN) to generate region proposals, making it faster and more efficient.
+        \item \textbf{Mask R-CNN}: Extends Faster R-CNN to also predict segmentation masks for each detected object.
+    \end{enumerate}
+\end{frame}
+
+
+% ---- sections/object-detect/r-cnn-family/r-cnn ----
+\subsection{R-CNN}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Regions with Convolutional Neural Networks (R-CNN)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{R-CNN}
+    \begin{itemize}
+        \item \textbf{R-CNN} stands for \textit{Regions with Convolutional Neural Networks}.
+        \item Proposed by Ross Girshick et al. in 2014.
+        \item Combines region proposals with CNNs for object detection.
+        \item Steps:
+        \begin{enumerate}
+            \item Generate region proposals (e.g., using Selective Search).
+            \item Warp each region and extract features using a CNN.
+            \item Classify each region and refine bounding boxes.
+        \end{enumerate}
+        \item Achieved significant improvements over traditional methods (e.g., sliding windows, hand-crafted features).
+    \end{itemize}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/rcnn_1.png}
+    \end{figure}
+
+\framebreak
+
+    \large R-CNN follows a \textbf{three-step pipeline} for object detection:
+        \begin{enumerate}
+            \item \textbf{Region Proposal (Selective Search)}
+            \begin{itemize}
+                \item Instead of using a brute-force sliding window approach, R-CNN applies \textbf{Selective Search}, an algorithm that identifies around \textbf{2000 candidate object regions} (called region proposals).
+                \item This significantly reduces the number of regions to process, making the model more efficient.
+            \end{itemize}
+\framebreak
+            \item \textbf{Feature Extraction with CNN}
+            \begin{itemize}
+                \item Each region proposal is cropped from the image and resized to a fixed size (e.g., 224x224 pixels).
+                \item The cropped regions are passed through a \textbf{pre-trained CNN} (like AlexNet or VGG16) to extract deep features.
+                \item These features are then stored for classification.
+            \end{itemize}
+\framebreak
+            \item \textbf{Object Classification \& Bounding Box Refinement}
+            \begin{itemize}
+                \item The extracted features are passed through a \textbf{Support Vector Machine} (SVM) classifier to determine the object category.
+                \item A \textbf{bounding box regression} model is used to fine-tune the position of the detected objects.
+            \end{itemize}
+        \end{enumerate}
+
+\framebreak
+
+        \begin{figure}
+            \centering
+            \includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/object-detect/r-cnn-region-proposal.png}
+            \caption*{\scriptsize Source: MathWorks, ``Getting Started with R-CNN, Fast R-CNN, and Faster R-CNN'', MATLAB Computer Vision Toolbox documentation.}
+        \end{figure}
+
+\framebreak
+
+        \begin{figure}
+            \centering
+            \includegraphics[width=1.0\textwidth,height=0.58\textheight,keepaspectratio]{images/object-detect/r-cnn-pipeline.png}
+            \caption*{\scriptsize Step 5 applies non-max suppression, which collapses the many overlapping boxes R-CNN produces down to one per object. We come back to it in detail later. Source: A. Rosebrock, ``R-CNN object detection with Keras, TensorFlow, and Deep Learning'', PyImageSearch, 2020.}
+        \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{R-CNN: Problem}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/rcnn_2.png}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/rcnn_3.png}
+    \end{figure}
+\end{frame}
+% ---- sections/object-detect/r-cnn-family/fast-r-cnn ----
+\subsection{Fast R-CNN}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Fast R-CNN}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Fast R-CNN}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/fast_rcnn_1.png}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/fast_rcnn_2.png}
+        \caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 75}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/fast_rcnn_3.png}
+        \caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 76}
+    \end{figure}
+    
+\end{frame}% ---- sections/object-detect/r-cnn-family/faster-r-cnn ----
+\subsection{Faster R-CNN}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Faster R-CNN}
+\end{frame}
+
+\begin{frame}{Faster R-CNN}
+    \begin{itemize}
+        \item Make CNN do proposals!
+        \item Insert Region Proposal Network (RPN) to predict proposals from features
+        \pause
+        \item Jointly train on 4 losses:
+        \begin{itemize}
+            \item \textbf{RPN classification:} anchor box is object / not an object
+            \item \textbf{RPN regression:} predict transform from anchor box to proposal box
+            \item \textbf{Object classification:} classify proposals as background / object class
+            \item \textbf{Object regression:} predict transform from proposal box to object box
+        \end{itemize}
+    \end{itemize}
+    
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Faster R-CNN}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/faster_rcnn_1.png}
+        \caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 77}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/faster_rcnn_2.png}
+        \caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 87}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/faster_rcnn_3.png}
+        \caption*{\tiny Source: Stanford CS231n (2021), Lecture 15: Detection and Segmentation, slide 85}
+    \end{figure}
+\end{frame}% ---- sections/object-detect/r-cnn-family/mask-r-cnn ----
+\subsection{Mask R-CNN}
+\begin{frame}{}
+    \LARGE Instance Segmentation: \textbf{Mask R-CNN}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Mask R-CNN}
+    \textbf{Mask R-CNN Overview}
+    \begin{itemize}
+        \item \textbf{Developed on top of Faster R-CNN}
+        \item Faster R-CNN outputs:
+        \begin{itemize}
+            \item Class label
+            \item Bounding-box offset
+        \end{itemize}
+        \item Mask R-CNN adds a third branch:
+        \begin{itemize}
+            \item Predicts object mask for each candidate
+        \end{itemize}
+        \item Performs \textbf{Instance Segmentation} (per-object masks; extensible to keypoint/pose estimation)
+    \end{itemize}
+
+\framebreak
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/ins_6.png}
+    \caption*{\scriptsize He et al., “Mask R-CNN”, ICCV 2017.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/ins_7.png}
+    \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 15: Image Segmentation, slide 79 (figure from He et al., ``Mask R-CNN'', ICCV 2017)}
+    \end{figure}
+
+\framebreak
+
+    \textbf{Advantages of Mask R-CNN}
+    \begin{itemize}
+        \item \textbf{Simplicity}: Simple to train
+        \item \textbf{Performance}: Outperforms previous methods, at 5 fps (195\,ms per image on a Tesla M40)
+        \item \textbf{Efficiency}: Very efficient, small overhead compared to Faster R-CNN
+        \item \textbf{Flexibility}: Can perform detection and estimation tasks simultaneously
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Mask R-CNN: Example Training Targets}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/ins_8.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 15: Image Segmentation, slide 83 (figure from He et al., ``Mask R-CNN'', ICCV 2017)}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Mask R-CNN: Very Good Results!}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/ins_9.png}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 15: Image Segmentation, slide 84 (figure from He et al., ``Mask R-CNN'', ICCV 2017)}
+    \end{figure}
+\end{frame}% ---- sections/object-detect/single_shot_detections ----
+\section{Single Shot Detections}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Single Shot Detections}
+\end{frame}
+
+\begin{frame}{Dealing with Scale}
+\begin{itemize}
+    \item We need to detect objects of many different scales.
+    \item How to improve scale invariance of the detector
+\end{itemize}
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.6\textheight,keepaspectratio]{images/object-detect/scale_1.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 14: Object Detectors, slide 73}
+\end{figure}
+    
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Dealing with Scale: Image Pyramid}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_2.png}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_3.png}
+\end{figure}
+    
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Dealing with Scale: Image Pyramid}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_4.png}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_5.png}
+\end{figure}
+    
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Dealing with Scale: Feature Pyramid Network}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_6.png}
+\end{figure}
+\footnotetext{Correction: the venue printed inside these figures is wrong. Feature Pyramid Networks appeared at \textbf{CVPR} 2017, not ICCV 2017: Lin, Doll\'ar, Girshick, He, Hariharan \& Belongie, ``Feature Pyramid Networks for Object Detection''.}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_7.png}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/scale_8.png}
+\end{figure}
+    
+\end{frame}
+
+
+\begin{frame}{Overlapping Boxes: Non-Max Suppression (NMS)}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+    \begin{itemize}
+        \item<1-> \textbf{Problem:} Object detectors often output many overlapping detections
+        \item<2-> \textbf{Solution:} Post-process raw detections using Non-Max Suppression (NMS)
+        \onslide<3->{
+        \begin{enumerate}
+            \item Select next highest-scoring box
+            \item Eliminate lower-scoring boxes with IoU $>$ threshold (e.g. 0.7)
+            \item If any boxes remain, GOTO 1
+        \end{enumerate}
+        }
+        \item<5-> \textcolor{red}{\textbf{Problem:} NMS may eliminate ``good'' boxes when objects are highly overlapping… no good solution =( }
+    \end{itemize}
+    \end{column}
+    
+    \begin{column}{0.5\textwidth}
+    \only<-3>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/nms_1.png}
+    \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 78}
+    \end{figure}
+    }
+
+    \only<4>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/nms_2.png}
+    \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 82}
+    \end{figure}
+    }
+
+    \only<5>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/nms_3.png}
+    \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 13: Object Detection, slide 83}
+    \end{figure}
+    }
+        
+    \end{column}
+\end{columns}
+    
+\end{frame}
+
+\begin{frame}{Two Stages or One?}
+    \begin{itemize}
+        \item \textbf{Two-stage} (the R-CNN family): stage one proposes a few thousand candidate regions, stage two runs a classifier and a box regressor \emph{once per region}. Every proposal gets a second look, and the cost of inference grows with the number of proposals.
+        \item \textbf{Single shot}: one network predicts a class score and a box offset for every location in a dense, fixed grid of cells or anchors, in a single forward pass. There is no proposal stage, so the runtime does not depend on how many objects are in the image.
+        \item The two families that established this design are \textbf{SSD} (Single Shot MultiBox Detector), which predicts from several feature maps at different scales, and \textbf{YOLO}, which we turn to next.
+        \item \textbf{The trade-off:} single-shot detectors are far faster, but they must score a huge number of locations of which nearly all are background, and they historically lag two-stage detectors in accuracy, particularly on small objects.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Single Shot Object Detection}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/yolo_1.png}
+        \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (L. Yariv, 2022), slide 5}
+    \end{figure}
+\end{frame}% ---- sections/object-detect/yolo_family ----
+\section{YOLO Family}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLO Family}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{YOLO Family}
+    \textbf{YOLO: One Network, One Pass}
+
+    \begin{itemize}
+        \item \textbf{Motivation:} the region-proposal detectors above run a classifier once per proposal, which is too slow for real time. YOLO predicts every box and class in a single forward pass.
+        \item \textbf{Impact:} became the standard starting point for real-time detection on video and embedded hardware.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.62\textheight,keepaspectratio]{images/object-detect/yolo-family.png}
+        \caption*{\tiny Source: Roboflow, ``YOLO Greatest Hits'' timeline, from ``What Is YOLO? The Guide to YOLO Models'', blog.roboflow.com (cropped).}
+    \end{figure}
+\end{frame}
+
+% ---- sections/object-detect/yolo-family/yolo ----
+\subsection{YOLO (v1)}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLO (v1)}
+\end{frame}
+
+\begin{frame}{YOLO - Overview}
+\only<1>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/yolo_2.png}
+\caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 6; image: Redmon et al., CVPR 2016}
+\end{figure}
+}
+
+\only<2>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/yolo_3.png}
+\caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 7; image: Redmon et al., CVPR 2016}
+\end{figure}
+}
+\only<3>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/yolo_4.png}
+\caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 12; image: Redmon et al., CVPR 2016}
+\end{figure}
+}
+    
+\end{frame}
+
+\begin{frame}{YOLO}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+    \onslide<2->{Each cell predicts}
+    \begin{itemize}
+        \item<3-> $B=2$ bounding boxes $(x,y,w,h) + $ confidence score
+        \item<4-> $C=20$ class probabilities
+        \vspace{1cm}
+        \item<8-> Apply Non-Maximum Suppression
+    \end{itemize}
+    \end{column}
+    
+    \begin{column}{0.5\textwidth}
+    \only<-2>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/object-detect/yolo_5.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 8; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+
+    \only<3-4>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/object-detect/yolo_6.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 10; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+
+    \only<5>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/object-detect/yolo_7.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 11; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+
+    \only<6>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/object-detect/yolo_8.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 13; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+
+    \only<7>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/object-detect/yolo_9.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 14; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+
+    \only<8>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/object-detect/yolo_10.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 15; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+        
+    \end{column}
+\end{columns}
+    
+\end{frame}
+
+\begin{frame}{YOLO - Loss Function}
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.82\textheight,keepaspectratio]{images/object-detect/yolo_11.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 19; image: Redmon et al., CVPR 2016}
+    \end{figure}
+\end{frame}
+
+
+
+\begin{frame}{YOLO - Benefits}
+\begin{columns}
+    \begin{column}{0.6\textwidth}
+    \begin{itemize}
+        \item Fast. Good for real-time processing
+        \item End-to-end training
+    \end{itemize}
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.78\textheight,keepaspectratio]{images/object-detect/yolo_12.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 29; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    
+    \end{column}
+    
+    \begin{column}{0.4\textwidth}
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=0.78\textheight,keepaspectratio]{images/object-detect/yolo_13.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 29; image: Redmon et al., CVPR 2016}
+    \end{figure}
+        
+    \end{column}
+\end{columns}
+    
+\end{frame}
+
+\begin{frame}{YOLO - Limitations}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+    \begin{itemize}
+        \item<2-> Difficult to detect small objects
+        \item<2-> Coarse predictions
+        \item<3-> Fixed input size
+        \item<4-> A grid cell can predict only one class
+        \vspace{0.5cm}
+        \onslide<5->{
+        \item \textcolor{red}{Solutions:}
+        \begin{itemize}
+            \item Remove fc layers!
+            \item Predict class per bbox (not per cell)
+        \end{itemize}
+        }
+    \end{itemize}
+    \end{column}
+    
+    \begin{column}{0.5\textwidth}
+    \only<-2>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/yolo_14.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 30; image: \url{https://pjreddie.com/darknet/yolov1/}}
+    \end{figure}
+    }
+
+    \only<3>{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/yolo_15.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 32; image: Redmon et al., CVPR 2016}
+    \end{figure}
+    }
+
+    \only<4->{
+    \begin{figure}
+    \centering
+    \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/object-detect/yolo_16.png}
+    \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 33; image: \url{https://pjreddie.com/darknet/yolov1/}}
+    \end{figure}
+    }
+        
+    \end{column}
+\end{columns}
+\end{frame}% ---- sections/object-detect/yolo-family/yolo-v2 ----
+\subsection{YOLOv2 / YOLO9000}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLOv2 / YOLO9000}
+\end{frame}
+
+\begin{frame}{YOLOv2 / YOLO9000 (2017)}
+    \begin{itemize}
+        \setlength{\itemsep}{-0.5em}
+        \item Introduced \textbf{anchor boxes}, \textbf{batch normalization}, and \textbf{high-resolution classifier fine-tuning} (448$\times$448); detection runs at \textbf{416$\times$416} to give an odd 13$\times$13 grid
+        \item Removed fully connected layers for a fully convolutional architecture
+        \item Each grid cell predicts class probabilities for each anchor box
+        \item Achieved a significant mAP improvement: $\sim$13-point increase to 76.8\% on PASCAL VOC 2007 (at 416$\times$416)
+        \item Still struggles with small objects: anchor boxes help, but not enough
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.78\textwidth,height=0.55\textheight,keepaspectratio]{images/object-detect/yolo_17.png}
+        \caption*{\tiny Source: WAIC DL4CV, ``Object Detection and Segmentation'' (Yariv, 2022), sl. 35; image: Redmon \& Farhadi, ``YOLO9000'', CVPR 2017}
+    \end{figure}    
+\end{frame}% ---- sections/object-detect/yolo-family/yolo-v3 ----
+\subsection{YOLOv3}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLOv3}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{YOLOv3}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/yolo-v3.png}
+        \caption*{\scriptsize Source: A. Kathuria, ``What's new in YOLO v3?'', Towards Data Science, 2018.}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item \textbf{YOLOv3 (2018):}
+        \begin{itemize}
+            \item Uses Darknet-53 backbone (deeper, more powerful CNN)
+            \item Multi-scale detection via Feature Pyramid Networks (FPN)
+            \item Achieves $\sim$33 AP (57.9 AP@50) on the COCO dataset
+            \item Improved small-object detection compared to previous YOLO versions
+        \end{itemize}
+        \item \textbf{Limitations:}
+        \begin{itemize}
+            \item Still misses some overlapping objects
+            \item Less accurate than two-stage detectors (e.g., Faster R-CNN)
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/object-detect/yolo-family/yolo-v4 ----
+\subsection{YOLOv4}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLOv4}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{YOLOv4}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.76\textheight,keepaspectratio]{images/object-detect/yolo-v4.png}
+        \caption*{\scriptsize Source: MathWorks, ``Getting Started with YOLO v4'', MATLAB Computer Vision Toolbox documentation.}
+    \end{figure}
+\framebreak
+    \textbf{YOLOv4 (2020):} A community-driven upgrade to YOLOv3, introducing several enhancements:
+    \begin{itemize}
+        \item \textbf{Backbone:} CSPDarknet53 for improved feature extraction.
+        \item \textbf{Activation:} Mish activation function for better non-linearity.
+        \item \textbf{Neck:} Spatial Pyramid Pooling (SPP) and PANet for multi-scale feature aggregation.
+        \item \textbf{Loss:} CIoU loss for more accurate bounding box regression.
+        \item \textbf{Training Tricks:} Bag-of-Freebies and Bag-of-Specials to boost performance without increasing inference cost.
+    \end{itemize}
+\framebreak
+    \textbf{Performance:}
+    \begin{itemize}
+        \item 43.5\% AP (65.7\% AP@50) on COCO.
+        \item $\sim$65 FPS on a Tesla V100, i.e.\ real-time.
+    \end{itemize}
+    \textbf{Limitation:} Relies on many training and architectural tricks, making it more complex to fully understand and implement.
+\end{frame}
+% ---- sections/object-detect/yolo-family/yolo-v5 ----
+\subsection{YOLOv5}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLOv5}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{YOLOv5}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.76\textheight,keepaspectratio]{images/object-detect/yolo-v5.png}
+        \caption*{\scriptsize Source: ``Overview of YOLOv5'' diagram by GitHub user seekFire, ultralytics/yolov5 issue \#280, 2020.}
+    \end{figure}
+\framebreak
+    \textbf{YOLOv5 (2020) Highlights:}
+    \begin{itemize}
+        \item Developed by Ultralytics with a PyTorch-based implementation.
+        \item Offers multiple model sizes: nano (n), small (s), medium (m), large (l), extra-large (x).
+        \item Introduces mosaic data augmentation for improved generalization.
+        \item Achieves $\sim$49 mAP (COCO), $\sim$140 FPS (V100).
+        \item Strengths: Easy to train, use, and deploy.
+        \item Limitations: Still anchor-based; licensing under AGPL has faced scrutiny.
+    \end{itemize}
+\end{frame}% ---- sections/object-detect/yolo-family/yolo-v6-v7 ----
+\subsection{YOLOv6 and YOLOv7}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLOv6 and YOLOv7}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{YOLOv6 and YOLOv7}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.85\textheight,keepaspectratio]{images/object-detect/yolov6_ap_vs_latency.png}
+        \caption*{\scriptsize Source: Li et al., ``YOLOv6: A Single-Stage Object Detection Framework for Industrial Applications'', arXiv:2209.02976, Fig.~1.}
+    \end{figure}
+\framebreak
+    \textbf{YOLOv6 (2022) Highlights:}
+    \begin{itemize}
+        \item Released by Meituan with industrial deployment as the stated target, not by the original YOLO authors.
+        \item \textbf{Anchor-free:} boxes are predicted from anchor points, so the hand-tuned anchor priors of v2--v5 are gone.
+        \item \textbf{Backbone and neck:} EfficientRep for the small models, CSPStackRep blocks for the larger ones, with a Rep-PAN neck. Both re-parameterise into plain convolutions at inference time.
+        \item \textbf{Head:} an efficient decoupled head, with Task Alignment Learning deciding which prediction is matched to which ground-truth box.
+        \item \textbf{Losses:} VariFocal for classification, SIoU or GIoU for box regression, plus self-distillation on both tasks.
+        \item \textbf{Performance:} YOLOv6-N reaches 35.9\% AP on COCO at 1234 FPS on a Tesla T4; YOLOv6-S 43.5\% AP at 495 FPS; YOLOv6-M/L 49.5\%/52.3\% AP.
+    \end{itemize}
+\framebreak
+    \textbf{YOLOv7 (2022) Highlights:}
+    \begin{itemize}
+        \item From the YOLOv4 authors, built around \textit{trainable bag-of-freebies}: methods that cost training time but nothing at inference.
+        \item \textbf{E-ELAN:} an extended layer-aggregation block that widens cardinality by expand, shuffle and merge, without disturbing the gradient path.
+        \item \textbf{Compound scaling} for concatenation-based models, scaling block depth and transition width together so the two stay matched.
+        \item \textbf{Planned re-parameterised convolution:} RepConv with its identity branch removed, so it can be placed alongside residual and concatenation connections.
+        \item \textbf{Deep supervision:} an extra auxiliary head is trained on coarse labels assigned by the lead head, then dropped at inference.
+        \item \textbf{Performance:} 56.8\% AP, the best of any real-time detector running at 30 FPS or more on a V100; YOLOv7-E6 gives 55.9\% AP at 56 FPS.
+    \end{itemize}
+\end{frame}
+% ---- sections/object-detect/yolo-family/yolo-v8 ----
+\subsection{YOLOv8}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{YOLOv8}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{YOLOv8}
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.80\textheight,keepaspectratio]{images/object-detect/yolov8_architecture_rangeking_overview.jpg}
+        \caption*{\scriptsize C2f replaces YOLOv5's C3; the anchor-free \texttt{Detect} head is decoupled, with no objectness branch. Source: YOLOv8 structure diagram by GitHub user RangeKing, ultralytics/ultralytics issue \#189, 2023 (free reuse).}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.95\textwidth,height=0.74\textheight,keepaspectratio]{images/object-detect/yolov8_architecture_rangeking_layers.jpg}
+        \caption*{\scriptsize The 22 layers in full: backbone (0--9) into the PAN-style head (10--21), feeding three \texttt{Detect} heads at strides 8, 16 and 32. Same source as the previous slide.}
+    \end{figure}
+\framebreak
+    \textbf{YOLOv8 (2023) Highlights:}
+    \begin{itemize}
+        \item \textbf{Anchor-free} detection architecture
+        \item CSP backbone, FPN+PAN neck
+        \item One codebase for detection, instance segmentation, pose estimation and classification
+        \item COCO mAP from 37.3 (YOLOv8n) to 53.9 (YOLOv8x); YOLOv8l gives 52.9 mAP at 2.39\,ms per image on an A100 with TensorRT
+        \item Strengths: multi-task capabilities, ease of use, segmentation support
+        \item Challenges: small/clustered object detection remains difficult
+    \end{itemize}
+\end{frame}% ---- sections/object-detect/yolo-family/beyond-v8 ----
+\subsection{Beyond v8: YOLOv9--YOLOv12}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Beyond v8: YOLOv9--YOLOv12}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Beyond v8: YOLOv9--YOLOv12}
+    \textbf{YOLOv9 (2024):}
+    \begin{itemize}
+        \item Introduces PGI (Programmable Gradient Information) and GELAN (Generalized Efficient Layer Aggregation Network) for improved gradient flow.
+        \item Achieves better parameter efficiency and accuracy.
+    \end{itemize}
+
+    \textbf{YOLOv10 (May 2024):}
+    \begin{itemize}
+        \item NMS-free detection using dual-assignment strategy.
+        \item Incorporates partial self-attention for enhanced feature representation.
+        \item YOLOv10-S runs 1.8$\times$ faster than RT-DETR-R18 at comparable AP.
+    \end{itemize}
+
+\framebreak
+
+    \textbf{YOLOv11 (Sept 2024):}
+    \begin{itemize}
+        \item Utilizes C3k2 and C2PSA blocks with a refined multi-scale detection head.
+        \item Supports oriented bounding boxes and segmentation tasks.
+        \item Gains between 0.5 and 2.2 mAP over the matching YOLOv8 model, with 16--42\% fewer parameters.
+    \end{itemize}
+
+    \textbf{YOLOv12 (Feb 2025):}
+    \begin{itemize}
+        \item Attention-centric design with Area Attention and R-ELAN modules.
+        \item YOLOv12-N reports 40.6\% mAP on COCO at 1.64\,ms per image on a T4.
+    \end{itemize}
+\end{frame}
+% ---- sections/object-detect/industry_use_cases ----
+\section{Industry Use Case}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Industry Use Case}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Drainage/Pipeline Internal Defect Detection}
+\begin{itemize}
+    \item \textbf{Architectures:}
+    \begin{itemize}
+        \item Improved YOLOv5 (with enhanced CBAM attention, dilated convolution, SIoU loss)
+        \item EFE-SSD (with an RFB module for small defects)
+        \item Cycle-GAN + YOLOv5 (for data augmentation and detection)
+    \end{itemize}
+
+    \item \textbf{Use Case:}
+    \begin{itemize}
+        \item Underground drainage pipeline defect detection (gravel intrusion, obstacles, foreign objects).
+        \item Internal pipeline wall defect detection with image stitching.
+        \item Automatic defect detection in CCTV inspection videos.
+    \end{itemize}
+
+\framebreak
+
+    \item \textbf{Benefits:}
+    \begin{itemize}
+        \item Improved YOLOv5 reaches \textbf{64.49\% mAP}, a \textbf{5.27\%} improvement over the YOLOv5 baseline.
+        \item EFE-SSD reaches \textbf{92.2\% mAP} across four sewer defect classes, \textbf{2.26 points} above plain SSD.
+        \item Cycle-GAN enables \textbf{5.5$\times$} sample augmentation from limited data.
+    \end{itemize}
+
+    \item \textbf{Research Papers:}
+    \begin{itemize}
+        \item \href{https://ascelibrary.org/doi/10.1061/JPSEA2.PSENG-1727}{Zeng et al.\ (Dec 2024)}: enhanced CBAM, switchable atrous and dilated convolution, SIoU loss.
+        \item \href{https://www.mdpi.com/2071-1050/15/12/9164}{Shen et al.\ (Jun 2023)}: EFE-SSD, adding an RFB\_s module, ECA attention and focal loss to SSD.
+        \item \href{https://pmc.ncbi.nlm.nih.gov/articles/PMC9609589/}{Chen et al.\ (2022)}: Cycle-GAN augmentation, transfer learning from a steel surface-defect dataset, attention mechanism.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.75\textheight,width=\textwidth,keepaspectratio]{images/object-detect/yolo5_object_detection.jpg}
+    \caption*{\scriptsize The same 16 CCTV inspection frames scored by two detectors, (a) and (b). Each box carries a defect-class code (ZW, SS, CR) and a confidence value; (b) recovers several defects that (a) misses entirely. Source: Zeng et al., ``Research on Improved YOLOv5 Pipeline Defect Detection Algorithm'', \emph{J.\ Pipeline Syst.\ Eng.\ Pract.} 16(2):04024073, 2025, Fig.~9 (CC BY 4.0).}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight,width=0.8\linewidth,keepaspectratio]{images/object-detect/sewer_pipe_defect_detection_yolov5.jpg}
+    \caption*{\scriptsize YOLOv5 detecting sediment on a stitched drainage-pipe wall. Source: Chen et al., ``An Automatic Defect Detection System for Petrochemical Pipeline Based on Cycle-GAN and YOLO v5'', \emph{Sensors} 22(20):7907, 2022, Fig.~20 (CC BY 4.0).}
+\end{figure}
+\end{frame}
+% ---- sections/object-detect/limitations_future_directions ----
+\section{Limitations and Future Directions}
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{Limitations and Future Directions}
+\end{frame}
+
+\begin{frame}{Limitations Still to Solve}
+    \begin{itemize}
+        \item \textbf{Small or Clustered Object Detection}: Current models struggle to accurately detect small or closely packed objects.
+        \item \textbf{Robustness in Adverse Conditions}: Performance drops significantly under poor lighting or challenging weather conditions.
+        \item \textbf{Dataset Bias and Labeling Cost}: Datasets may not represent real-world diversity, and manual annotation remains expensive.
+        \item \textbf{On-device Deployment Complexity}: Running detection models on edge devices is challenging due to resource constraints and licensing issues.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{What’s Next? Future Directions}
+    \begin{itemize}
+        \item \textbf{Transformer-first Models}: RT-DETR surpasses comparable YOLOs in both speed and accuracy; DETR pioneered transformer-based, NMS-free detection.
+        \item \textbf{Hybrid Architectures}: Models such as MambaNeXt combine global context modeling with edge efficiency.
+        \item \textbf{Prompt-driven Models}: YOLO-World detects classes named by a text prompt with no retraining, an ability it buys with large-scale vision-language pre-training.
+        \item \textbf{Ongoing Challenges}: Focus areas include improving detection of small/clustered objects, open-vocabulary detection, and developing models suitable for edge deployment.
+    \end{itemize}
+\end{frame}% ---- sections/object-detect/references ----
+\begin{frame}{}
+    \LARGE Object Detection: \textbf{References \& Resources}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References \& Resources}
+    \begin{thebibliography}{99}
+        \bibitem{selective-search}
+            Selective Search: Uijlings et al.\ (2013), \emph{IJCV} 104(2) \\
+            \url{https://doi.org/10.1007/s11263-013-0620-5}
+        \bibitem{rcnn}
+            R-CNN: Girshick et al.\ 2014; Fast R-CNN: Girshick 2015; Faster R-CNN: Ren et al.\ 2015 \\
+            R-CNN: \url{https://arxiv.org/abs/1311.2524} \\
+            Fast R-CNN: \url{https://arxiv.org/abs/1504.08083} \\
+            Faster R-CNN: \url{https://arxiv.org/abs/1506.01497}
+        \bibitem{maskrcnn}
+            Mask R-CNN: He et al. (2017) \\
+            \url{https://arxiv.org/abs/1703.06870}
+        \bibitem{yolo-original}
+            YOLO Original Series (v1--v3): Redmon et al. \\
+            YOLOv1: \url{https://arxiv.org/abs/1506.02640} \\
+            YOLOv2: \url{https://arxiv.org/abs/1612.08242} \\
+            YOLOv3: \url{https://pjreddie.com/media/files/papers/YOLOv3.pdf}
+        \bibitem{yolov4}
+            YOLOv4: Bochkovskiy et al. 2020 \\
+            \url{https://arxiv.org/abs/2004.10934}
+        \bibitem{yolov5}
+            YOLOv5: Ultralytics (2020) \\
+            \url{https://github.com/ultralytics/yolov5}
+        \bibitem{yolov6}
+            YOLOv6: Li et al. (2022) \\
+            \url{https://arxiv.org/abs/2209.02976}
+        \bibitem{yolov7}
+            YOLOv7: Wang et al. (2022) \\
+            \url{https://arxiv.org/abs/2207.02696}
+        \bibitem{yolov8}
+            YOLOv8: Ultralytics (2023) \\
+            \url{https://github.com/ultralytics/ultralytics}
+        \bibitem{yolov9}
+            YOLOv9: Wang et al. (2024) \\
+            \url{https://arxiv.org/abs/2402.13616}
+        \bibitem{yolov10}
+            YOLOv10: Wang et al. (May 2024) \\
+            \url{https://arxiv.org/abs/2405.14458}
+        \bibitem{yolov11}
+            YOLOv11: Khanam \& Hussain (Oct 2024) \\
+            \url{https://arxiv.org/abs/2410.17725}
+        \bibitem{yolov12}
+            YOLOv12: Tian et al.\ (Feb 2025) \\
+            \url{https://arxiv.org/abs/2502.12524}
+        \bibitem{mambanext}
+            MambaNeXt-YOLO: Lei et al.\ (June 2025) \\
+            \url{https://arxiv.org/abs/2506.03654}
+        \bibitem{rtdetr}
+            RT-DETR: Zhao et al. (April 2023) \\
+            \url{https://arxiv.org/abs/2304.08069}
+        \bibitem{ssd}
+            SSD (Single Shot MultiBox Detector): Liu et al.\ (2016), \emph{ECCV} \\
+            \url{https://arxiv.org/abs/1512.02325}
+        \bibitem{fpn}
+            FPN (Feature Pyramid Networks): Lin et al.\ (2017), \emph{CVPR} \\
+            \url{https://arxiv.org/abs/1612.03144}
+        \bibitem{ppyolo}
+            PP-YOLO: Long et al.\ (2020) \\
+            \url{https://arxiv.org/abs/2007.12099}
+        \bibitem{detr}
+            DETR (Transformers): Carion et al.\ (2020) \\
+            \url{https://arxiv.org/abs/2005.12872}
+        \bibitem{yoloworld}
+            YOLO-World: Cheng et al.\ (2024), Real-Time Open-Vocabulary Object Detection \\
+            \url{https://arxiv.org/abs/2401.17270}
+        \bibitem{cs231n}
+            Fei-Fei Li, Yunzhu Li \& Ruohan Gao, Stanford CS231n: Deep Learning for Computer Vision \\
+            \url{http://cs231n.stanford.edu/}
+        \bibitem{waic-dl4cv}
+            Assaf Shocher, Shai Bagon, Meirav Galun \& Tali Dekel, WAIC DL4CV Deep Learning for Computer Vision: Fundamentals and Applications \\
+            \url{https://dl4cv.github.io/}
+        \bibitem{umich-dl4cv}
+            Justin Johnson, UMich EECS 498.008/598.008: Deep Learning for Computer Vision \\
+            \url{https://web.eecs.umich.edu/~justincj/teaching/eecs498/}
+    \end{thebibliography}
+\end{frame}
+
+\begin{frame}{Explore Open Source}
+    \begin{itemize}
+        \item \url{https://github.com/pjreddie/darknet}
+        \item \url{https://github.com/ultralytics/yolov5}
+        \item \url{https://github.com/facebookresearch/detectron2}
+        \item \url{https://github.com/ultralytics/ultralytics}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Further Reading}
+    \begin{itemize}
+        \item Wikipedia, \emph{You Only Look Once}: \url{https://en.wikipedia.org/wiki/You_Only_Look_Once}
+        \item Everingham et al., ``The Pascal Visual Object Classes Challenge: A Retrospective'', \emph{IJCV} 111(1), 2015, the source of the VOC mAP numbers quoted in this lecture: \url{https://doi.org/10.1007/s11263-014-0733-5}
+    \end{itemize}
+\end{frame}
+
+
+
+\end{document} 

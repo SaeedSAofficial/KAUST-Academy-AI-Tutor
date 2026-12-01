@@ -1,0 +1,1422 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/10_Autoencoders_and_VAE.pdf
+% Flattened from LaTeX/Computer_Vision/10_Autoencoders_and_VAE.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Autoencoders \& Variational Autoencoders]{Autoencoders \& \\ Variational Autoencoders}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/ae+vae/cover ----
+\begin{frame}[plain]
+    \begin{center}
+        \begin{figure}
+            \centering
+            \fetchconvertimage{https://data-science-blog.com/wp-content/uploads/2022/04/variational-auto-encoder-image-encoding-decoding.png}{images/ae+vae/cover.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+            \caption*{\scriptsize Source: data-science-blog.com, ``variational-auto-encoder-image-encoding-decoding'' (2022).}
+        \end{figure}
+    \end{center}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/ae+vae/ae_cover ----
+\section{Autoencoders (AE)}
+\begin{frame}[plain]
+    \LARGE \textbf{Autoencoders (AE)}
+\end{frame}% ---- sections/autoencoders/motivation ----
+\subsection{Motivation}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{Motivation}
+\end{frame}
+
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \item Real-world data is often \textbf{large}, noisy, and difficult to interpret.
+        \item We aim to \textbf{compress} data efficiently while preserving essential information.
+        \item It is also valuable for machines to \textbf{generate} new, realistic data samples.
+        \item \textbf{Autoencoders} are a type of \textbf{unsupervised learning} model used for compression and representation learning; the desire to also \emph{generate} new data motivates VAEs later in this lecture.
+        \item They \textbf{learn} to represent data in a \textbf{lower-dimensional space}, capturing its most important features.
+    \end{itemize}
+\end{frame}% ---- sections/autoencoders/learning-outcomes ----
+\subsection{Learning Outcomes}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{Learning Outcomes}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \item Explain the basic concept and purpose of autoencoders
+        \item Identify and describe the main components: \textbf{encoder}, \textbf{bottleneck}, and \textbf{decoder}
+        \item Explain why plain autoencoders fall short as generative models
+        \item Recognize practical applications and limitations of autoencoders
+    \end{itemize}
+\end{frame}% ---- sections/autoencoders/concept ----
+\subsection{Introduction}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Autoencoders}
+Autoencoders are a type of artificial neural network used for learning efficient codings of input data in an unsupervised manner. The goal is to learn a compressed (encoded) representation of the input and then reconstruct the original input from this compressed version.
+\begin{itemize}
+    \item \textbf{Developed originally in the 1980s}, autoencoders have gained renewed popularity due to advances in deep learning and hardware.
+    \item Often used in \textbf{dimensionality reduction, denoising, and anomaly detection}; their generative extension, the VAE, comes later in this lecture.
+\end{itemize}
+
+\framebreak
+
+Autoencoders consist of two main components:
+\begin{itemize}
+    \item \textbf{Encoder}: Maps the input data to a latent space $Z$, compressing the input into a lower-dimensional representation.
+    \item \textbf{Decoder}: Reconstructs the input data from the encoded latent representation.
+\end{itemize}
+
+Variants may feed altered or corrupted versions of the input to the network while keeping the clean input as the reconstruction target, which can help the model learn more robust features (e.g., denoising autoencoders).
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=\textheight, width=\textwidth, keepaspectratio]{images/autoencoder/architecture.png}
+    \caption*{Autoencoder architecture\\ {\scriptsize Source: V. Jayawardana, \href{https://medium.com/data-science/autoencoders-bits-and-bytes-of-deep-learning-eaba376f23ad}{``Autoencoders --- Bits and Bytes of Deep Learning''}, Towards Data Science, 2017.}}
+    \end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \setlength{\itemsep}{-0.2em}
+        \item \textbf{Bottleneck (Latent Space)}
+        \begin{itemize}
+            \item The bottleneck is a small hidden layer in the middle of the network.
+            \item It forces the network to squeeze the input into a shorter, simpler code.
+            \item This helps the network find and keep only the most important information.
+            \item A small bottleneck stops the autoencoder from just memorizing the input.
+        \end{itemize}
+        \item \textbf{Loss Function}
+        \begin{itemize}
+            \item Tells us how close the output is to the original input.
+            \item The most common loss is \textbf{Mean Squared Error (MSE)}: it measures the average squared difference between input and output.
+            \item For special cases, we can use other losses, like binary cross-entropy for yes/no data, or KL divergence for special types of autoencoders.
+            \item The loss function guides the network to learn better and more useful features.
+        \end{itemize}
+\end{itemize}
+\end{frame}% ---- sections/autoencoders/architecture ----
+\subsection{Architecture}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{Architecture}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Autoencoders: Architecture}
+\textbf{Design Considerations}:
+\small
+\begin{itemize}
+    \item \textbf{How deep?} More layers can learn more, but also make training harder and risk overfitting.
+    \item \textbf{How wide?} More neurons per layer can help, but too many may just copy the input instead of learning.
+    \item \textbf{Symmetry:} Encoder and decoder can look the same, but don’t have to; sometimes different shapes work better.
+    \item \textbf{Regularization:} Tricks like dropout or weight penalties help prevent the model from just memorizing.
+    \item \textbf{Latent size:} The “bottleneck” size is key: too small loses info, too big doesn’t compress.
+    \item \textbf{Activation:} Functions like ReLU or sigmoid help the network learn complex patterns.
+\end{itemize}
+\normalsize
+
+\framebreak
+
+\textbf{Encoder}:
+\begin{itemize}
+    \item Takes input data (e.g., image, text, audio)
+    \item Uses neural layers to reduce it to a smaller dimension
+    \item Learns to keep only the important features
+    \item \textit{Example}: 784-pixel image to 32 numbers
+\end{itemize}
+
+\framebreak
+\textbf{Latent Space (Bottleneck)}:
+\begin{itemize}
+    \item This is the core representation of the data
+    \item It's where the model is forced to be efficient
+    \item If too big: model memorizes; too small: model forgets
+    \item Sweet spot = good generalization
+\end{itemize}
+
+\framebreak
+
+\textbf{Decoder}:
+\begin{itemize}
+    \item Takes the bottleneck output
+    \item Expands it back to the original input size
+    \item Tries to make it as close as possible to the real input
+    \item Learns to generate data from compressed features
+    \item \textit{Example}: Converts 32 numbers back to a 784-pixel image
+\end{itemize}
+
+\framebreak
+
+\begin{table}[h!]
+\centering
+\begin{tabular}{|>{\raggedright\arraybackslash}m{2cm}|>{\raggedright\arraybackslash}m{8cm}|}
+\hline
+\textbf{Component} & \textbf{Description} \\
+\hline
+Encoder & Transforms the input data into a compressed latent representation using layers such as Dense, Convolutional, or Recurrent layers. \\
+\hline
+Latent Space (Bottleneck) & The central compact representation of the input. Forces the model to learn the most essential features. \\
+\hline
+Decoder & Reconstructs the input from the latent space. Typically mirrors the encoder’s structure in reverse. \\
+\hline
+Loss Function & Measures the difference between input and output (e.g., Mean Squared Error, Binary Cross-Entropy). Drives learning during training. \\
+\hline
+Training & Involves minimizing reconstruction error using gradient-based optimization methods such as SGD or Adam. \\
+\hline
+\end{tabular}
+\caption*{Architecture Summary Table}
+\end{table}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.9\textheight, width=\textwidth, keepaspectratio]{images/autoencoder/sample.png}
+    \caption*{Sample Autoencoder\\ {\scriptsize Source: J. Despois, \href{https://medium.com/hackernoon/autoencoders-deep-learning-bits-1-11731e200694}{``Autoencoders --- Deep Learning bits \#1''}, HackerNoon, 2017.}}
+\end{figure}
+\end{frame}
+
+\begin{frame}{Autoencoders: Interactive Demo}
+    \centering
+    \href{https://douglasduhaime.com/posts/visualizing-latent-spaces.html}{https://douglasduhaime.com/posts/visualizing-latent-spaces.html}
+\end{frame}% ---- sections/autoencoders/as_generative_models ----
+\subsection{As Generative Models}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{As Generative Models}
+\end{frame}
+
+\begin{frame}{Autoencoders as Generative Models}
+\begin{itemize}
+    \item Autoencoders project data into a latent space $Z$.
+    \item The latent space is not necessarily continuous or structured.
+    \item<2-> \textit{What if we sample a new embedding vector from $Z$ and then have the decoder reconstruct the image from it?}
+    \item<3-> \textbf{Does not work}. Autoencoders just learn a function that maps input to output. The learned latent space is too discontinuous to work as a generative model.
+    \item<4-> Sampling randomly from the latent space may result in invalid outputs.
+    \item<4-> They do not maximize the likelihood of the data.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Autoencoders as Generative Models}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/autoencoder/example_reconstruct.png}
+    \caption*{Image reconstruction with autoencoder trained on MNIST digits}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.75\textheight, width=\textwidth, keepaspectratio]{images/autoencoder/example_generative.png}
+    \caption*{Image generation with autoencoder trained on MNIST digits. Encoding vector sampled from latent space $Z$ and then passed to the decoder.}
+\end{figure}
+
+\end{frame}% ---- sections/autoencoders/applications ----
+\subsection{Applications}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{Applications}
+\end{frame}
+
+\begin{frame}{Autoencoders: Applications}
+    \centering
+    \large{\textbf{Applications of Autoencoders}}
+    \begin{itemize}
+        \item Dimensionality Reduction
+        \item Super-Resolution
+        \item Colorization
+        \item Anomaly Detection
+        \item Denoising
+    \end{itemize}
+\end{frame}
+
+% ---- sections/autoencoders/applications/dimensionality_reduction ----
+\begin{frame}[allowframebreaks]{Dimensionality Reduction}
+
+Autoencoders help us reduce the number of features in our data, similar to PCA, but in a more flexible way.
+
+\begin{itemize}
+    \item The encoder takes big, complex data and squeezes it into a smaller, simpler form.
+    \item This smaller version keeps the important information.
+    \item Great for making it easier to see patterns or to prepare data for other machine learning tasks.
+\end{itemize}
+
+\textbf{Example}: We can use autoencoders to turn images (like MNIST digits) into just 2 or 3 numbers, so we can plot and explore them easily.
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.75\textheight, width=\textwidth, keepaspectratio]{images/autoencoder/image_representation.PNG}
+    \caption*{2-D codes for MNIST digits produced by PCA (left) vs.\ the 2-unit code layer of a deep autoencoder (right). Source: Hinton \& Salakhutdinov, \emph{Science}, 2006.}
+\end{figure}
+
+\end{frame}% ---- sections/autoencoders/applications/super_resolution ----
+\begin{frame}[allowframebreaks]{Super-Resolution}
+
+Autoencoders can be used to reconstruct high-resolution images from their low-resolution counterparts.
+
+\begin{itemize}
+    \item Input: Low-resolution image.
+    \item Output: High-resolution image.
+    \item Often implemented with convolutional layers for spatial pattern learning.
+\end{itemize}
+\textbf{Use Case}: Enhancing medical images, satellite images, or upscaling low-resolution photos.
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.66\textheight, width=\textwidth, keepaspectratio]{./images/autoencoder/image_enhancement.png}
+    \caption*{Image super-resolution using Autoencoders\\ {\scriptsize Source: A. J. Champandard, \href{https://github.com/alexjc/neural-enhance}{Neural Enhance}, 2016.}}
+\end{figure}
+
+\end{frame}% ---- sections/autoencoders/applications/colorization ----
+\begin{frame}[allowframebreaks]{Image Colorization}
+
+Autoencoders can learn to predict color information for grayscale images.
+
+\begin{itemize}
+    \item Input: Grayscale image (1 channel).
+    \item Output: Colorized image (3 channels: RGB).
+    \item Requires learning semantic and contextual relationships to apply realistic colors.
+\end{itemize}
+
+\textbf{Use Case}: Restoring historical black-and-white photos.
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.66\textheight, width=\textwidth, keepaspectratio]{./images/autoencoder/image_colorization.png}
+    \caption*{Image colorization using Autoencoders\\ {\scriptsize Source: R. Zhang, P. Isola \& A. A. Efros, \href{https://richzhang.github.io/colorization/}{``Colorful Image Colorization''}, ECCV 2016, teaser figure.}}
+\end{figure}
+
+\end{frame}% ---- sections/autoencoders/applications/anomaly_detection ----
+\begin{frame}[allowframebreaks]{Anomaly Detection}
+    \begin{itemize}
+        \item Autoencoders are trained to reconstruct input data.
+        \item During training, the model learns to compress and decompress data that is similar to the training set (normal data).
+        \item When presented with anomalous (outlier) data, the reconstruction error increases, as the autoencoder cannot effectively reconstruct unseen patterns.
+    \end{itemize}
+
+    \textbf{Use Cases:}
+    \begin{itemize}
+        \item Fraud detection in financial transactions
+        \item Fault detection in industrial systems
+        \item Intrusion detection in cybersecurity
+        \item Medical anomaly detection (e.g., rare diseases in imaging)
+    \end{itemize}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.mdpi.com/IoT/IoT-04-00016/article_deploy/html/images/IoT-04-00016-g002.png}{images/autoencoder/anomaly-detection.png}{width=0.78\textwidth,height=0.58\textheight,keepaspectratio}
+        \caption*{\small Structure of the deep autoencoder (AE) for anomaly detection and feature extraction for multi-classification of cyber-attacks.\\ {\scriptsize Source: Alaghbari, Lim, Md Saad \& Yong, ``Deep Autoencoder-Based Integrated Model for Anomaly Detection and Efficient Feature Extraction in IoT Networks,'' \emph{IoT}, 4(3), 2023, Fig.~2.}}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.researchgate.net/profile/Huaiqiang-Sun/publication/367509994/figure/fig1/AS:11431281115469461@1674921049910/Overview-of-the-proposed-autoencoder-based-anomaly-detection-framework-A-Training-the.png}{images/autoencoder/anomaly-detection-brain.png}{height=0.5\textheight,keepaspectratio}
+        \caption*{\small Autoencoder-based anomaly detection framework: A) Training the autoencoder for modeling the distribution of healthy brain anatomy. B) In the inference phase, anomaly maps reveal lesions by subtracting their reconstruction from the input image. C and D) Details of the proposed autoencoder.\\ {\scriptsize Source: Luo, Xie, Gao, Zheng, Chen \& Sun, ``Unsupervised anomaly detection in brain MRI: Learning abstract distribution from massive healthy brains,'' \emph{Computers in Biology and Medicine}, 154, 2023, Fig.~1.}}
+    \end{figure}
+    
+\end{frame}% ---- sections/autoencoders/applications/denoising ----
+\begin{frame}[allowframebreaks]{Denoising}
+    \textbf{Key Idea:}
+    \begin{itemize}
+        \item Train the autoencoder to reconstruct the original, clean input from a corrupted (noisy) version.
+        \item The encoder learns robust features that capture the underlying structure of the data, ignoring noise.
+    \end{itemize}
+
+    \vspace{1em}
+    \textbf{Training Process:}
+    \begin{enumerate}
+        \item Add noise to the input data (e.g., Gaussian noise, salt-and-pepper noise).
+        \item Feed the noisy input to the autoencoder.
+        \item Compute the loss between the output and the original clean input.
+        \item Update the network weights to minimize this loss.
+    \end{enumerate}
+
+    \framebreak
+
+    \textbf{Use Cases:}
+    \begin{itemize}
+        \item Image denoising: Removing noise from photographs or medical images.
+        \item Speech enhancement: Improving audio quality by filtering out background noise.
+        \item Preprocessing step: Providing cleaner data for downstream tasks such as classification or segmentation.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://wikidocs.net/images/page/193827/Autoencoders-to-Image-Denoising.png}{images/autoencoder/denoising.png}{width=\textwidth,height=0.72\textheight,keepaspectratio}
+        \caption*{Example of denoising using an autoencoder.\\ {\scriptsize Source: \url{https://wikidocs.net/193827}}}
+    \end{figure}
+\end{frame}% ---- sections/autoencoders/challenges ----
+\subsection{Challenges}
+\begin{frame}{}
+    \LARGE Autoencoders: \textbf{Challenges}
+\end{frame}
+
+\begin{frame}{Challenges}
+    \begin{itemize}
+        \item May just copy input without real learning
+        \item Needs careful tuning of bottleneck size
+        \item Sometimes blurry outputs (especially basic autoencoders)
+        \item Cannot reliably generate new data; VAEs (covered next) and GANs (covered later in the course) address this
+    \end{itemize}
+\end{frame}% ---- sections/ae+vae/vae_cover ----
+\section{Variational Autoencoders (VAE)}
+\begin{frame}[plain]
+    \LARGE \textbf{Variational Autoencoders (VAE)}
+\end{frame}% ---- sections/vae/complete/motivation ----
+\subsection{Motivation}
+\begin{frame}{}
+    \LARGE Variational Autoencoders: \textbf{Motivation}
+\end{frame}
+
+\begin{frame}{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://miro.medium.com/v2/resize:fit:4800/format:webp/1*r1R0cxCnErWgE0P4Q-hI0Q.jpeg}{images/vae/architecture-vae.png}{width=\textwidth,height=0.82\textheight,keepaspectratio}
+        \caption*{[Source: \url{https://miro.medium.com/v2/resize:fit:4800/format:webp/1*r1R0cxCnErWgE0P4Q-hI0Q.jpeg}]}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Motivation}
+    \textbf{Why do we need VAEs?}
+    \begin{itemize}
+        \item Traditional autoencoders are:
+        \begin{itemize}
+            \item deterministic
+            \item lack generative capabilities
+            \item do not model uncertainty in latent space
+        \end{itemize}
+        \item Need a compact, meaningful representation (latent space)
+        \item We want to learn a probabilistic model of the data
+        \item We want to generate new data samples similar to training data
+    \end{itemize}
+\end{frame}
+% ---- sections/vae/complete/learning-outcomes ----
+\subsection{Learning Outcomes}
+\begin{frame}{}
+    \LARGE Variational Autoencoders: \textbf{Learning Outcomes}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \item Explain what a VAE is and why we use it
+        \item Describe how VAEs create and use hidden (latent) spaces
+        \item Understand how VAEs learn from data
+        \item Understand the ELBO and its role
+        \item See how we train VAEs using special tricks
+        \item Recognize different types of VAEs and some common challenges
+    \end{itemize}
+\end{frame}% ---- sections/vae/complete/introduction ----
+\subsection{Introduction}
+\begin{frame}{}
+    \LARGE VAE: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}{From a Point to a Distribution}
+\begin{itemize}
+    \item An \textbf{autoencoder} learns a mapping: each input $x$ lands on \textbf{one point} $z$ in latent space. We just saw why sampling that space fails: nothing controls what lies \emph{between} the points.
+    \item A \textbf{VAE} changes what the encoder outputs: instead of a point, it predicts the parameters of a \textbf{distribution}, a mean $\mu(x)$ and a standard deviation $\sigma(x)$, and $z$ is \textbf{sampled} from $\mathcal{N}(\mu(x), \sigma^2(x))$.
+    \item Decoding from a sampled \textbf{region} rather than a fixed point forces nearby latents to decode to similar outputs: the space becomes smooth by construction.
+    \item Everything that follows (reparameterization, the KL term, the ELBO) exists to make this simple idea trainable and useful.
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Introduction}
+  \begin{itemize}
+    \item We want a \textbf{generative model}: given a latent $\mathbf{z}$ drawn from a prior, it outputs a new sample from the data distribution.
+    \item To make the latent space $Z$ continuous, let's choose it to be Gaussian.
+    \item So now, we want to estimate the true parameters $\theta^*$ of this generative model.
+\end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.45\textheight, width=\textwidth, keepaspectratio]{./images/vae/abstract_model.png}
+        \caption*{\scriptsize Source: Stanford CS231n, Lecture 13 ``Generative Models'' (Fei-Fei Li, Justin Johnson, Serena Yeung), 2017.}
+    \end{figure}
+
+\framebreak
+
+\begin{itemize}
+  \item \textbf{Probabilistic Encoder:} Instead of encoding an input \( x \) to a fixed point \( z \), the encoder learns a distribution over the latent variable \( z \) conditioned on the input:
+  \[ q(z \mid x) \]
+  Typically, this is a multivariate Gaussian with parameters \( \mu(x) \) and \( \sigma(x) \) learned by a neural network.
+
+  \framebreak
+  
+  \item \textbf{Probabilistic Decoder:} Given a sample \( z \) from the latent distribution, the decoder reconstructs the input by modeling:
+  \[
+  p(x \mid z)
+  \]
+  This allows for generating new data by sampling from the latent space.
+
+  \framebreak
+
+  \item \textbf{Latent Space:}
+    \begin{itemize}
+      \item The model learns a smooth, continuous space for \( z \).
+      \item Similar data points end up close together in this space.
+      \item This helps the model understand the main patterns in the data.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\textbf{Why Use VAEs?}
+\begin{itemize}
+  \item Enable generative modeling: generate new samples by sampling from the latent distribution.
+  \item Learn smooth, structured, and interpretable latent representations.
+  \item Provide a principled probabilistic framework for inference and generation.
+  \item Trained by maximizing the \textbf{Evidence Lower Bound (ELBO)}, which we derive in the following sections.
+\end{itemize}
+
+\end{frame}% ---- sections/vae/complete/latent-variable-models ----
+\subsection{Latent Variable Models}
+\begin{frame}{}
+    \LARGE VAE: \textbf{Latent Variable Models}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Latent Variable Models}
+\begin{itemize}
+    \item \textbf{Fully observed models}: every random variable is observed.
+    \item \textbf{Latent Variable Models (LVMs)}: Some random variables are hidden -- we do not get to observe them.
+\end{itemize}
+\vspace{1em}
+\begin{columns}
+        \begin{column}{0.6\linewidth}
+            \begin{figure}
+                \centering
+                \includegraphics[height=0.48\textheight]{images/vae/latent-graph-1.png}
+            \end{figure}
+        \end{column}
+        \begin{column}{0.4\linewidth}
+            \begin{figure}
+                \centering
+                \includegraphics[height=0.48\textheight]{images/vae/latent-graph-2.png}
+            \end{figure}
+        \end{column}
+    \end{columns}
+    \begin{center}
+        {\scriptsize Source: \href{https://sites.google.com/view/berkeley-cs294-158-sp20/home}{UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models} (Abbeel, Chen, Ho, Srinivas, Li, Yan), slide 2.}
+    \end{center}
+
+\framebreak
+
+\textbf{Latent Variable Models}:
+\begin{itemize}
+    \item \textbf{Definition}: Models that assume the data is generated from some unobserved (latent) variables.
+    \item \textbf{Goal}: Learn a mapping from observed data \( x \) to latent variables \( z \) and vice versa.
+    \item \textbf{Generative Process}:
+        \begin{itemize}
+            \item Sample latent variable \( z \) from a prior distribution \( p(z) \).
+            \item Generate data \( x \) from the latent variable using a likelihood function \( p(x|z) \).
+        \end{itemize}
+    \item \textbf{Inference Problem}: Given observed data \( x \), infer the posterior distribution \( p(z|x) \).
+    \item \textbf{Challenge}: Direct computation of posterior \( p(z|x) \) is often intractable, leading to the need for approximations.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Why Latent Variable Models?}
+    \begin{itemize}
+        \item Simpler, lower-dimensional representations of data often possible
+        \begin{itemize}
+            \item Latent variable models hold the promise of automatically identifying those hidden representations
+        \end{itemize}
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.5\textheight]{images/vae/why-latent.png}
+        \caption*{\scriptsize Source: UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models (Abbeel, Chen, Ho, Srinivas, Li, Yan).}
+    \end{figure}
+
+    \framebreak
+
+    \begin{itemize}
+        \item Autoregressive (AR) models are slow to sample because all pixels (observation dimensions) are assumed to be dependent on each other.
+        \item We can make part of the observation space independent \textit{conditioned on some latent variables}.
+        \item Latent variable models \textit{can} have faster sampling by exploiting statistical patterns.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{itemize}
+        \item Sometimes, it’s possible to design a latent variable model with an understanding of the causal process that generates data
+        \item In general, we don’t know what the latent variables are and how they interact with observations
+        \item Most popular models make few assumptions about what the latent variables are
+        \item Best way to specify latent variables is still an active area of research
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Latent Variable Model}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth]{images/vae/latent-variable-model.png}
+        \caption*{\scriptsize Source: UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models (Abbeel, Chen, Ho, Srinivas, Li, Yan).}
+    \end{figure}
+\end{frame}
+% ---- sections/vae/complete/variational-inference ----
+\subsection{Variational Inference}
+\begin{frame}{}
+    \LARGE VAE: \textbf{Variational Inference}
+\end{frame}
+
+\begin{frame}{Variational Inference}
+\begin{itemize}
+    \item Now, how to train this model?
+    \item<2-> Learn model parameters by maximizing the likelihood of the training data (maximum likelihood, as for the models seen so far).
+    $$p_{\theta}(x) = \int p_{\theta}(z) p_{\theta}(x|z) dz$$
+    \item<3-> But there is a problem here. It is intractable to compute $p(x|z)$ for every $z$!
+    \item<4-> Intuitively, need to figure out which $z$ corresponds to each $x$ in the dataset, but such mapping is unknown.
+    \item<5-> This also makes posterior density $p(z|x)$ intractable because it depends on $p_{\theta}(x)$
+    $$p(z|x) = \frac{p_{\theta}(x|z) p_{\theta}(z)}{p_{\theta}(x)}$$
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Variational Inference}
+
+    \textbf{\large Solution}
+    \begin{itemize}
+        \item Let's approximate $p(z|x)$ with another distribution $q(z)$
+        \item If $q(z)$ is a tractable distribution e.g. Gaussian distribution
+        \item \textbf{Approach}: We can adjust parameters of $q(z)$ and make it as close to $p(z|x)$, i.e. $q(z) \approx p(z|x)$.
+        \item \textbf{Goal}: Minimize the Kullback-Leibler (KL) divergence $KL(q||p)$.
+    \end{itemize}
+
+\framebreak
+\begin{equation*}
+    \begin{split}
+        KL(q(z)||p(z|x)) & = - \sum q(z) \log \frac{ p(z|x)}{q(z)}\\
+        & = - \sum q(z) \log \frac{\frac{p(x,z)}{p(x)}}{q(z)}\\
+        & = - \sum q(z) \log \left ( \frac{p(x,z)}{q(z)}\frac{1}{p(x)} \right )\\
+        & = - \sum q(z) \left [\log \frac{p(x,z)}{q(z)} - \log \, p(x) \right ]\\
+        & = - \sum_z q(z) \log \frac{p(x,z)}{q(z)} + \log \, p(x) \sum_z q(z)\\
+        & = - \sum_z q(z) \log \frac{p(x,z)}{q(z)} + \log \, p(x) \,\,\,\, \because \sum_z q(z) = 1
+    \end{split}
+\end{equation*}
+
+\framebreak
+
+\begin{itemize}
+    \item $$KL(q(z)||p(z|x)) = - \sum_z q(z) \log \frac{p(x,z)}{q(z)} + \log \, p(x) $$
+    \item We can also write above equation as:
+    $$\log \, p(x) = KL(q(z)||p(z|x)) + \sum_z q(z) \log \frac{p(x,z)}{q(z)}$$
+\end{itemize}
+
+\framebreak
+
+
+\begin{itemize}
+        \item Given $x$ , $\log \, p(x)$ is a constant
+        \item $KL(q(z)||p(z|x))$ is the quantity we wanted to minimize
+        \item Assume $L = \sum_z q(z) \log \frac{p(x,z)}{q(z)}$, then
+        $$\text{constant} = KL + L$$
+        $$L \leq \log \, p(x) \,\,\,\, \because KL \geq 0$$
+
+    \item \textbf{Instead of minimizing} $\mathbf{KL}$ \textbf{we can maximise} $\mathbf{L}$
+\end{itemize}
+\end{frame}
+% ---- sections/vae/complete/elbo ----
+\subsection{Evidence Lower Bound (ELBO)}
+\begin{frame}{}
+    \LARGE VAE: \textbf{Evidence Lower Bound (ELBO)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Evidence Lower Bound (ELBO)}
+\textbf{What is ELBO?}:
+\begin{itemize}
+    \item Allows us to optimize the model.
+    \item It provides a lower bound on the log-likelihood of the data, which we aim to maximize during training.
+    \item The ELBO consists of two main components:
+    \begin{itemize}
+        \item \textbf{Reconstruction term}: Measures how well the model can reconstruct the input data from the latent representation.
+        \item \textbf{Regularization term}: Encourages the learned latent distribution to be close to a prior distribution (usually Gaussian).
+    \end{itemize}
+    \framebreak
+    \item Mathematically, the ELBO can be expressed as:
+    \[
+    \mathcal{L}(\theta, \phi; x) = \mathbb{E}_{q_\phi(z|x)}[\log p_\theta(x|z)] - D_{KL}(q_\phi(z|x) \| p(z))
+    \]
+    where:
+    \begin{itemize}
+        \item \( q_\phi(z|x) \) is the approximate posterior distribution (encoder).
+        \item \( p_\theta(x|z) \) is the likelihood of the data given the latent variable (decoder).
+        \item \( D_{KL} \) is the Kullback-Leibler divergence between the approximate posterior and the prior distribution \( p(z) \).
+    \end{itemize}
+    \item The goal is to maximize the ELBO with respect to the model parameters \( \theta \) and \( \phi \).
+    \item By maximizing the ELBO, we ensure that the model learns a meaningful latent representation while also being able to generate new samples.
+\end{itemize}
+
+\framebreak
+
+Looking at Lower bound $L$
+\begin{equation*}
+    \begin{split}
+        L & = \sum_z q(z) \log \frac{p(x,z)}{q(z)}\\
+        & = \sum_z q(z) \log \frac{p(x|z)p(z)}{q(z)}\\
+        & = \sum_z q(z) \left [\log \, p(x|z) + \log \frac{p(z)}{q(z)} \right ]\\
+        & = \underbrace{\sum_z q(z) \log \, p(x|z)}_{\text {Expectation} \, E_{q(z)}(\log \, p(x|z))} + \underbrace{\sum_z q(z) \log \frac{p(z)}{q(z)}}_{-KL(q(z)||p(z))} \\
+    \end{split}
+\end{equation*}
+So,
+$$L = E_{q(z)}(\log \, p(x|z)) - KL(q(z)||p(z))$$
+
+\framebreak
+\begin{itemize}
+    \item $E_{q(z)}(\log \, p(x|z))$ is conceptually reconstruction
+    \item We choose the prior $p(z)$ to be the standard normal distribution
+\end{itemize}
+\vspace{1em}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.5\textheight, width=\textwidth, keepaspectratio]{images/vae/architecture.png}
+    \caption*{Variational Autoencoder Architecture\\ {\scriptsize Source: K. Frans, \href{https://kvfrans.com/variational-autoencoders-explained/}{``Variational Autoencoders Explained''}, 2016; the $q(z|x)$, $p(x|z)$ and $z$ labels were added later.}}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.3\textheight, width=\textwidth, keepaspectratio]{images/vae/architecture.png}
+    \caption*{\scriptsize Source: K. Frans, \href{https://kvfrans.com/variational-autoencoders-explained/}{``Variational Autoencoders Explained''}, 2016.}
+\end{figure}
+$$p(x|z) \propto e^{-|x-\hat{x}|^2}$$
+$$\log \, e^{-|x-\hat{x}|^2} = -|x-\hat{x}|^2$$
+$$L = E_{q(z)}(-|x-\hat{x}|^2) - KL(q(z)||p(z))$$
+$$\min |x-\hat{x}|^2 + KL(q(z|x)||\mathcal{N}(0,1))$$
+$$\min |x-\hat{x}|^2 - 0.5 * (1 + \log \, \sigma^2 - \sigma^2 - \mu^2)$$
+
+For full derivation of KL Loss, read \href{https://deepai.org/publication/tutorial-deriving-the-standard-variational-autoencoder-vae-loss-function}{here}
+\end{frame}% ---- sections/vae/complete/reparameterization-trick ----
+\subsection{Reparameterization Trick}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Reparameterization Trick (Pathwise Derivative Estimator)}
+\end{frame}
+
+\begin{frame}{The Problem: Sampling Blocks Gradients}
+\begin{itemize}
+    \item The forward pass is clear: encoder outputs $\mu(x)$ and $\sigma(x)$, we \textbf{sample} $z \sim \mathcal{N}(\mu(x), \sigma^2(x))$, and the decoder reconstructs from $z$.
+    \item Training needs $\partial \mathcal{L} / \partial \mu$ and $\partial \mathcal{L} / \partial \sigma$, but the gradient path runs \textbf{through the sampling node}, and ``draw a random number'' is not a differentiable operation.
+    \item So the vanilla design of just predicting $\mu$ and $\sigma$ cannot be trained end-to-end by backpropagation as it stands.
+    \item Score-function (REINFORCE) estimators could work around this, but their gradients are extremely noisy.
+    \item The fix is to \textbf{move the randomness out of the way}: the reparameterization trick.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Reparameterization Trick}
+\textbf{Problem:} Cannot backpropagate through stochastic sampling.\\[1em]
+
+\textbf{Solution:} Reparameterize $z$ as:
+\[
+z = \mu + \sigma \cdot \epsilon, \quad \epsilon \sim \mathcal{N}(0, I)
+\]
+
+\textbf{Benefit:} Enables gradient-based optimization by making the sampling operation differentiable.
+
+\framebreak
+
+\begin{figure}
+	\centering
+	\includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/reparam_trick.png}
+	\caption*{Reparameterization trick to make backpropagation possible}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+	\centering
+	\includegraphics[height=0.66\textheight, width=0.92\textwidth, keepaspectratio]{images/vae/reparam_trick_network.png}
+	\caption*{Variational Autoencoder with reparameterization trick\\ {\scriptsize Source: L. Weng, \href{https://lilianweng.github.io/posts/2018-08-12-vae/}{``From Autoencoder to Beta-VAE''}, 2018.}}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pathwise Derivative - Toy Problem}
+\begin{figure}
+		\centering
+		\includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/vae/toy-problem-1.png}
+		\caption*{\scriptsize Source: UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models (Abbeel, Chen, Ho, Srinivas, Li, Yan).}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+		\centering
+		\includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/vae/toy-problem-2.png}
+		\caption*{\scriptsize Source: UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models (Abbeel, Chen, Ho, Srinivas, Li, Yan).}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+		\centering
+		\includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/vae/toy-problem-3.png}
+		\caption*{\scriptsize Source: UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models (Abbeel, Chen, Ho, Srinivas, Li, Yan).}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+		\centering
+		\includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/vae/toy-problem-4.png}
+		\caption*{\scriptsize Source: UC Berkeley CS294-158 Deep Unsupervised Learning, Spring 2020, L4 Latent Variable Models (Abbeel, Chen, Ho, Srinivas, Li, Yan).}
+\end{figure}
+\end{frame}% ---- sections/vae/complete/loss-function ----
+\subsection{Loss Function}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Loss Function}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Loss Function Breakdown}
+\textbf{Total Loss:}
+\[
+L = \text{Reconstruction Loss} + \text{KL Divergence}
+\]
+
+\textbf{Reconstruction Loss:}
+\begin{itemize}
+    \item Measures how well $\hat{x}$ matches $x$.
+    \item Common choices: Mean Squared Error (MSE) or Binary Cross-Entropy.
+\end{itemize}
+
+\textbf{KL Divergence:}
+\begin{itemize}
+    \item Measures how much $q(z \mid x)$ diverges from the prior $p(z)$.
+    \item Encourages the latent space to follow a standard normal distribution.
+\end{itemize}
+
+\framebreak
+
+\textbf{What if we trained with reconstruction only?}
+\begin{itemize}
+    \item The easiest way to reconstruct well is to be \textbf{deterministic}: the encoder shrinks $\sigma \to 0$ and the model degenerates into a plain autoencoder.
+    \item Nothing constrains \textbf{where} the codes live: clusters drift far apart with empty space between them, and the decoder is undefined on the gaps.
+    \item Sampling from $\mathcal{N}(0, I)$ then lands in regions the decoder has never seen; generation fails exactly as it did for the autoencoder.
+    \item The KL term is what prevents both failures: it keeps $\sigma$ from collapsing and pulls all codes toward a shared, densely covered region around the origin.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.60\textheight, width=\textwidth, keepaspectratio]{images/vae/latent_space_ae_vs_vae.png}
+    \caption*{Reconstruction only: codes scatter and leave the prior sitting in a hole (left). KL only: every posterior collapses onto the prior and the classes stop being separable (middle). Both terms together: well-separated clusters packed around the prior, so every sample decodes sensibly (right).\\ {\scriptsize Source: I. Shafkat, \href{https://web.archive.org/web/20180326120252/https://towardsdatascience.com/intuitively-understanding-variational-autoencoders-1bfe67eb5daf}{``Intuitively Understanding Variational Autoencoders''}, Towards Data Science, 2018; composite via J. Jordan, \href{https://www.jeremyjordan.me/variational-autoencoders/}{``Variational autoencoders''}, 2018.}}
+\end{figure}
+\end{frame}% ---- sections/vae/complete/kl-divergence ----
+\subsection{KL Divergence}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Understanding KL Divergence}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What Is KL Divergence?}
+\textbf{Definition:} the Kullback-Leibler divergence measures how different a distribution $p$ is from a reference distribution $q$:
+\[
+D_{\mathrm{KL}}(p \,\|\, q) \;=\; \sum_x p(x) \log \frac{p(x)}{q(x)} \;=\; \mathbb{E}_{x \sim p}\!\left[ \log p(x) - \log q(x) \right]
+\]
+
+\textbf{Properties:}
+\begin{itemize}
+    \item $D_{\mathrm{KL}}(p \,\|\, q) \geq 0$, with equality exactly when $p = q$.
+    \item \textbf{Asymmetric:} $D_{\mathrm{KL}}(p \,\|\, q) \neq D_{\mathrm{KL}}(q \,\|\, p)$ in general, so it is not a distance metric.
+    \item \textbf{Intuition:} with $\log_2$, it is the expected number of \emph{extra bits} needed to encode samples from $p$ using a code designed for $q$.
+\end{itemize}
+
+\framebreak
+
+\textbf{KL divergence vs.\ cross-entropy:} the two are directly related:
+\[
+\underbrace{H(p, q)}_{\text{cross-entropy}} \;=\; \underbrace{H(p)}_{\text{entropy of } p} \;+\; \underbrace{D_{\mathrm{KL}}(p \,\|\, q)}_{\text{KL divergence}}
+\]
+\begin{itemize}
+    \item In \textbf{classification}, $p$ is the fixed label distribution (one-hot), so $H(p)$ is a constant: minimizing cross-entropy and minimizing KL are \emph{the same thing}. That is why classifiers use cross-entropy.
+    \item In a \textbf{VAE}, both $q(z \mid x)$ and the comparison to the prior depend on the model, and we need the divergence itself as a regularizer, not a classification loss. So the KL term appears explicitly.
+\end{itemize}
+
+\framebreak
+
+\textbf{KL numerically (Gaussians):} for a 1-D Gaussian against the standard normal prior there is a closed form:
+\[
+D_{\mathrm{KL}}\!\left( \mathcal{N}(\mu, \sigma^2) \,\|\, \mathcal{N}(0, 1) \right) = \tfrac{1}{2}\left( \mu^2 + \sigma^2 - 1 - \log \sigma^2 \right)
+\]
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}ccl@{}}
+\hline
+$\mu$ & $\sigma$ & $D_{\mathrm{KL}}$ \\
+\hline
+0 & 1 & $0$ \hfill (matches the prior exactly) \\
+2 & 1 & $2.0$ \hfill (penalizes drifting away) \\
+0 & 0.1 & $\approx 1.81$ \hfill (penalizes collapsing to a point) \\
+0 & 2 & $\approx 0.81$ \hfill (penalizes spreading too wide) \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.3em}
+\begin{itemize}
+    \item Summed over dimensions this is exactly the VAE regularizer from the ELBO section: $-\tfrac{1}{2} \sum_i \left( 1 + \log \sigma_i^2 - \mu_i^2 - \sigma_i^2 \right)$.
+    \item Note the two-sided pressure: drifting from the prior \emph{and} becoming deterministic ($\sigma \to 0$) are both punished.
+\end{itemize}
+\end{frame}
+% ---- sections/vae/complete/variants-extensions ----
+\subsection{Variants and Extensions}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Variants and Extensions}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Variants and Extensions}
+\textbf{$\beta$-VAE:}
+\begin{itemize}
+    \item Introduces a hyperparameter $\beta$ to control the trade-off between reconstruction and regularization.
+    \item Encourages disentangled representations.
+\end{itemize}
+
+\textbf{Conditional VAE (CVAE):}
+\begin{itemize}
+    \item Incorporates additional information $y$ (e.g., class labels) into the encoder and decoder.
+    \item Enables generation of data conditioned on $y$.
+\end{itemize}
+
+\textbf{Discrete VAE:}
+\begin{itemize}
+    \item Utilizes discrete latent variables.
+    \item Techniques like Gumbel-Softmax are used for differentiable sampling.
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Disentangled Variational Autoencoders ($\beta$-VAEs)}
+\begin{itemize}
+    \item \textbf{Basic Idea}: Different neurons in latent space should be uncorrelated, i.e. they all try to learn something different about input data.
+    \item \textbf{Implementation}:
+    $$\mathcal{L}(\theta, \phi; x, z, \beta) = \mathbb{E}_{q_\phi(z|x)}[\log p_\theta(x|z)] - \textcolor{red}{\beta} \, D_{\mathrm{KL}}(q_\phi(z|x) \,\|\, p(z))$$
+    \item Increasing $\textcolor{red}{\beta}$ forces the variational autoencoder to encode the information in only a few latent variables
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+        \centering
+        \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/vae/beta-vae.png}
+        \caption*{Azimuthal rotation in $\beta$-VAEs and simple VAEs. $\beta$-VAEs produce more disentangled rotation, whereas some other features also change in simple VAEs.\\ {\scriptsize Source: Higgins et al., ``$\beta$-VAE: Learning Basic Visual Concepts with a Constrained Variational Framework,'' ICLR 2017, Fig.~1a.}}
+\end{figure}
+
+\end{frame}% ---- sections/vae/complete/results ----
+\subsection{Results}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Results}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Results}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/result-mnist-1.png}
+        \caption*{Image reconstruction with variational autoencoders on MNIST digits dataset}
+\end{figure}
+
+\framebreak
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/result-mnist-2.png}
+        \caption*{Image generation with variational autoencoders on MNIST digits dataset. Sample an encoding vector from $\mathcal{N}(0, I)$ and pass it through the decoder}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/result-cifar.png}
+        \caption*{Image generation with variational autoencoders on the CIFAR-10 $32 \times 32$ dataset}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/result-face.png}
+        \caption*{Faces generated with a deep feature consistent VAE (\url{https://github.com/houxianxu/DFC-VAE})}
+\end{figure}
+\end{frame}% ---- sections/vae/complete/applications ----
+\subsection{Applications}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Applications}
+\end{frame}
+
+\begin{frame}{Where Are VAEs Used?}
+\begin{itemize}
+    \item \textbf{Generation and interpolation:} sample new data from the prior; walk the smooth latent space to morph between examples or do attribute arithmetic.
+    \item \textbf{Anomaly detection:} train on normal data; anomalous inputs reconstruct poorly, so the reconstruction error becomes an anomaly score (industrial inspection, medical imaging, fraud).
+    \item \textbf{Representation learning:} the latent code is a compact, structured feature vector for downstream tasks; $\beta$-VAEs push this toward disentangled factors.
+    \item \textbf{Scientific design:} molecule and drug design search the continuous latent space instead of discrete chemical space.
+    \item \textbf{Compression inside larger systems:} the autoencoder of \textbf{latent diffusion} (Stable Diffusion) is a VAE; it provides the compressed space the diffusion model works in (covered later in the course).
+\end{itemize}
+\end{frame}
+% ---- sections/vae/complete/perceptual-loss ----
+\subsection{Perceptual Loss}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Perceptual Loss}
+\end{frame}
+
+\begin{frame}{Pixel Losses See Pixels, Not Content}
+\begin{itemize}
+    \item MSE compares images \textbf{pixel by pixel}: shift an image by one pixel and the error explodes, yet a blurry average scores well.
+    \item Under uncertainty, the reconstruction that minimizes MSE is the \textbf{mean} of all plausible images, and the mean of sharp images is a blurry image.
+    \item \textbf{Perceptual loss} (Johnson et al., 2016): compare images in the \textbf{feature space of a pretrained network} (e.g.\ VGG) instead of pixel space:
+    \[
+    \mathcal{L}_{\mathrm{perc}}(x, \hat{x}) \;=\; \sum_{l} \lambda_l \left\| \phi_l(x) - \phi_l(\hat{x}) \right\|_2^2
+    \]
+    where $\phi_l$ are feature maps at chosen layers $l$.
+    \item Deep features respond to textures, edges, and object parts, so the loss judges \textbf{content similarity} rather than exact pixel agreement. \textbf{LPIPS} (Zhang et al., 2018) calibrates this distance against human judgments.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Perceptual Losses in VAEs}
+\begin{itemize}
+    \item \textbf{Deep Feature Consistent VAE} (Hou et al., 2017): replace the pixel reconstruction term with a perceptual one; the KL term stays unchanged. Reconstructions keep fine detail (the face results shown earlier use exactly this).
+    \item The loss becomes:
+    \[
+    \mathcal{L} \;=\; \mathcal{L}_{\mathrm{perc}}(x, \hat{x}) \;+\; D_{\mathrm{KL}}\!\left( q(z \mid x) \,\|\, p(z) \right)
+    \]
+    \item \textbf{Modern practice:} the autoencoders behind large generative systems (VQGAN, Stable Diffusion's VAE) combine pixel, \textbf{perceptual (LPIPS)}, and \textbf{adversarial} losses (a learned discriminator penalizes unrealistic reconstructions; covered later in the course) to stay sharp at strong compression.
+    \item \textbf{Trade-offs:} the objective is no longer a clean likelihood bound, and the pretrained network's biases decide what counts as ``similar''; but for visual quality the gain is large.
+\end{itemize}
+\end{frame}
+% ---- sections/vae/complete/vae-to-vqvae ----
+\subsection{From VAEs to VQ-VAEs}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Two Problems on the Road to VQ-VAE}
+\end{frame}
+
+\begin{frame}{Problem 1: The Averaging Problem}
+\begin{itemize}
+    \item The decoder must produce \textbf{one} output for each $z$, and the Gaussian likelihood (MSE) makes the optimal output the \textbf{average} of everything that $z$ could correspond to.
+    \item The KL term makes this worse: it deliberately \textbf{overlaps} the posteriors of different inputs, so one latent region is shared by several training images and decodes to their compromise.
+    \item Result: the characteristic \textbf{blurriness} of VAE samples; sharp textures and fine details are averaged away.
+    \item Perceptual losses treat the symptom; the multimodality itself calls for a more expressive latent structure.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Problem 2: The Prior Hole Problem}
+\begin{itemize}
+    \item Training only ever feeds the decoder latents drawn from the posteriors $q(z \mid x)$ of \textbf{real data}; generation samples from the \textbf{prior} $p(z) = \mathcal{N}(0, I)$.
+    \item The KL term pushes each posterior toward the prior, but the \textbf{aggregate} of all posteriors never matches it exactly: some prior regions receive \emph{no} training data. These are \textbf{prior holes}.
+    \item A sample landing in a hole is decoded by a network that has never seen that region: outputs degrade or break entirely (the failure our latent-space figure showed for plain autoencoders, in a milder form).
+    \item Related failure: \textbf{posterior collapse}; with a powerful decoder, the model can ignore $z$ altogether and the latent space carries no information.
+    \item Ways out: richer learned priors, hierarchical VAEs, or a different idea entirely: \textbf{discrete} latent codes with a \textbf{learned prior}. That is VQ-VAE.
+\end{itemize}
+\end{frame}
+% ---- sections/vae/complete/vq-vae ----
+\subsection{VQ-VAE}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Vector Quantized VAE (VQ-VAE)}
+\end{frame}
+
+\begin{frame}{VQ-VAE: Discrete Latent Codes}
+\begin{itemize}
+    \item \textbf{VQ-VAE} (van den Oord et al., 2017) replaces the Gaussian latent with a \textbf{codebook}: $K$ learnable embedding vectors $e_1, \ldots, e_K$ (e.g.\ $K = 512$).
+    \item The encoder produces a \textbf{grid} of vectors, and each one is \textbf{snapped to its nearest codebook entry}; an image becomes a small grid of discrete token indices (e.g.\ $32 \times 32$ for ImageNet).
+    \item Why discrete?
+    \begin{itemize}
+        \item Much of the world is naturally discrete: words, phonemes, object identities.
+        \item A code must commit to \textbf{one} codebook entry; there is no Gaussian averaging between concepts.
+        \item With a uniform prior over codes, the KL term is a \textbf{constant}: no reconstruction-vs-KL balancing act and no posterior collapse.
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE: Architecture}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vqvae.png}
+        \caption*{\scriptsize Source: van den Oord, Vinyals \& Kavukcuoglu, ``Neural Discrete Representation Learning,'' NeurIPS 2017, Fig.~1.}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE: Discrete Posterior}
+
+\begin{itemize}
+    \item A latent embedding space $e \in \mathbb{R}^{K \times D}$ where $K$ is the size of the discrete latent space ($K$-way categorical distribution)
+    \item  Encoder output $z_e(x)$ is mapped to discrete latent code $z$ by a nearest neighbour look-up using the shared embedding space $e$
+    \item The posterior categorical distribution $q(z|x)$ probabilities are defined as one-hot as:
+    \[ q(z = k|x) = \begin{cases}
+          1 & \text{for } k = \operatorname*{arg\,min}_j \|z_e(x) - e_j\|_2 \\
+          0 & \text{otherwise}
+       \end{cases}
+    \]
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE: Quantization and Loss}
+\begin{itemize}
+    \item  This model can be seen as a VAE in which the proposal distribution $q(z = k|x)$ is deterministic.
+    \item The representation $z_e(x)$ is passed through the discretization bottleneck followed by mapping onto the nearest element of embedding $e$\\
+    \[ z_q(x) = e_k, \hspace{1cm} \text{where} \hspace{0.5cm} k = \operatorname*{arg\,min}_j \|z_e(x) - e_j\|_2 \]
+    \[ \mathcal{L} = -\log p(x \mid z_q(x)) + \|\mathrm{sg}[z_e(x)] - e\|^2_2 + \beta \|z_e(x) - \mathrm{sg}[e]\|_2^2 \]
+    sg stands for the \textbf{stopgradient} operator that is defined as identity at forward computation time and has zero partial derivatives, thus effectively constraining its operand to be a non-updated constant.
+    \item The embedding space is learned via Vector Quantization (VQ), whose objective uses the $l_2$ error to move the embedding vectors $e_i$ towards the encoder outputs $z_e(x)$
+
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Gradient Problem: arg\,min Is Not Differentiable}
+\begin{itemize}
+    \item Picking the nearest codebook entry is a \textbf{hard selection}: the mapping $z_e \mapsto z_q$ is piecewise constant, so its gradient is \textbf{zero almost everywhere} (and undefined on the boundaries).
+    \item Backpropagation from the decoder therefore stops dead at the quantization step; the encoder would never learn.
+    \item \textbf{Straight-through estimator:} in the forward pass use $z_q$; in the backward pass \textbf{copy the gradient} $\nabla_{z_q} \mathcal{L}$ straight to $z_e$, as if quantization were the identity.
+    \item This is an approximation, but a reasonable one because the commitment loss keeps $z_e$ close to the codebook entry it maps to.
+    \item Same family of tricks as the discrete VAE's Gumbel-Softmax from the variants slide; VQ-VAE's version is simpler and works at scale.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Three Terms of the VQ-VAE Loss}
+\[
+\mathcal{L} \;=\; \underbrace{-\log p(x \mid z_q(x))}_{\text{1. reconstruction}} \;+\; \underbrace{\|\mathrm{sg}[z_e(x)] - e\|_2^2}_{\text{2. codebook loss}} \;+\; \underbrace{\beta \, \|z_e(x) - \mathrm{sg}[e]\|_2^2}_{\text{3. commitment loss}}
+\]
+\begin{itemize}
+    \item \textbf{1. Reconstruction:} trains the \textbf{decoder} directly and the \textbf{encoder} through the straight-through gradient copy.
+    \item \textbf{2. Codebook loss:} the stop-gradient freezes the encoder output, so only the \textbf{codebook entries} move toward their assigned encoder outputs (EMA updates are an alternative).
+    \item \textbf{3. Commitment loss:} the stop-gradient freezes the codebook, so only the \textbf{encoder} moves; it commits to its entry instead of drifting; $\beta \approx 0.25$.
+    \item Each term has one job; the two stop-gradients keep the jobs separate.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Two-Stage Training: Codebook First, Prior Second}
+\begin{itemize}
+    \item \textbf{Stage 1} trains encoder, decoder, and codebook with the loss above. The prior over codes is assumed \textbf{uniform}, so the KL term is constant and simply dropped.
+    \item But sampling a uniformly random grid of tokens decodes to noise: real images use \textbf{structured} combinations of codes.
+    \item \textbf{Stage 2:} freeze everything from stage 1 and fit an \textbf{autoregressive prior} over the discrete code grid: PixelCNN for images, WaveNet for audio. To generate: sample a code grid from the prior, then decode it.
+    \item \textbf{Why two stages?} It separates \textbf{perceptual compression} (stage 1) from \textbf{distribution modeling} (stage 2), and the prior works on a small token grid ($32 \times 32$) instead of $128^2$ pixels.
+    \item This blueprint outlived VQ-VAE: VQ-VAE-2, VQGAN with transformers, DALL·E 1, and the tokenizer-plus-generator pattern of modern latent generative models all follow it.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{VQ-VAE}
+    \begin{columns}
+\begin{column}{0.4\textwidth}
+   \begin{itemize}
+       \item For speech, images, and videos one can extract 1D, 2D, and 3D latent feature spaces respectively
+       \item  $32 \times 32$ latents for ImageNet, or $8 \times 8 \times 10$ for CIFAR10
+       \item 1D sequences of latents drawn from a 512-entry codebook ($K=512$) for VCTK and LibriSpeech
+   \end{itemize}
+\end{column}
+\begin{column}{0.6\textwidth}
+    \begin{center}
+     \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vqvae_b.png}
+
+     {\scriptsize Source: A. van den Oord, ``Neural Discrete Representation Learning,'' SANE 2017 talk slides (DeepMind).}
+     \end{center}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE ImageNet Reconstruction}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vq_vae_reconstructions.png}
+        \caption*{\scriptsize Source: A. van den Oord, ``Neural Discrete Representation Learning,'' SANE 2017 talk slides (DeepMind).}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE Sampling}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vq_vae_sampling.png}
+        \caption*{\scriptsize Source: A. van den Oord, ``Neural Discrete Representation Learning,'' SANE 2017 talk slides (DeepMind).}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE ImageNet Samples}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vq_vae_samples.png}
+        \caption*{\scriptsize Source: van den Oord, Vinyals \& Kavukcuoglu, ``Neural Discrete Representation Learning,'' NeurIPS 2017, Fig.~3.}
+\end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{VQ-VAE Voice Style Transfer}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vq_vae_voice.png}
+        \caption*{\scriptsize Source: A. van den Oord, ``Neural Discrete Representation Learning,'' SANE 2017 talk slides (DeepMind).}
+\end{figure}
+\end{frame}
+
+\begin{frame}{VQ-VAE 2}
+    \begin{columns}
+\begin{column}{0.3\textwidth}
+   \begin{itemize}
+       \item The input $256 \times 256$ image is compressed to quantized latent maps of size $64 \times 64$ and $32 \times 32$
+       \item The decoder reconstructs the image from the two latent maps.
+   \end{itemize}
+\end{column}
+\begin{column}{0.7\textwidth}
+    \begin{center}
+     \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vqvae2.png}
+
+     {\scriptsize Source: Razavi, van den Oord \& Vinyals, ``Generating Diverse High-Fidelity Images with VQ-VAE-2,'' NeurIPS 2019, Fig.~2a.}
+     \end{center}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE-2 Sampling}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vqvae2_sampling.png}
+        \caption*{\scriptsize Source: Razavi, van den Oord \& Vinyals, ``Generating Diverse High-Fidelity Images with VQ-VAE-2,'' NeurIPS 2019, Fig.~2b.}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{VQ-VAE-2 ImageNet Samples}
+\begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/vae/vqvae2_samples.png}
+        \caption*{\scriptsize Samples from the three-level hierarchical model trained on FFHQ $1024 \times 1024$. Source: Razavi, van den Oord \& Vinyals, ``Generating Diverse High-Fidelity Images with VQ-VAE-2,'' NeurIPS 2019, Fig.~6.}
+\end{figure}
+\end{frame}% ---- sections/vae/complete/limitations-challenges ----
+\subsection{Limitations and Challenges}
+\begin{frame}{}
+	\LARGE VAE: \textbf{Limitations and Challenges}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Limitations and Challenges}
+\textbf{Limitations:}
+\begin{itemize}
+    \item \textbf{Gaussian Assumption:} The assumption that the latent variables follow a Gaussian distribution may not hold for all datasets.
+    \item \textbf{Over-smoothing:} The model may produce overly smooth reconstructions, losing fine details in the data.
+    \item \textbf{Sensitivity to Hyperparameters:} The performance of VAEs can be sensitive to the choice of hyperparameters, such as the weight of the KL divergence term.
+    \item \textbf{Computational Complexity:} Training VAEs can be computationally expensive, especially for large datasets or complex models.
+    \item \textbf{Evaluation Metrics:} Evaluating the quality of generated samples can be subjective and challenging, as traditional metrics may not capture the nuances of the data.
+\end{itemize}
+\framebreak
+
+\textbf{Challenges:}
+\begin{itemize}
+    \item \textbf{Training Instability:} VAEs can be difficult to train, especially with complex datasets.
+    \item \textbf{Balancing Reconstruction and Regularization:} Finding the right balance between reconstruction loss and KL divergence can be tricky.
+    \item \textbf{Posterior Collapse:} In some cases, the model may ignore the latent variables, leading to poor representations.
+    \item \textbf{Limited Expressiveness:} The Gaussian assumption for the latent space may not capture complex data distributions.
+    \item \textbf{Disentanglement:} Achieving disentangled representations can be challenging, especially in high-dimensional spaces.
+\end{itemize}
+\framebreak
+
+\textbf{Future Directions:}
+\begin{itemize}
+    \item \textbf{Improved Training Techniques:} Developing better optimization methods to stabilize training.
+    \item \textbf{Advanced Architectures:} Exploring more complex latent variable models, such as Normalizing Flows or Hierarchical VAEs.
+    \item \textbf{Better Regularization Techniques:} Investigating alternative regularization methods to improve disentanglement and representation quality.
+    \item \textbf{Hybrid Models:} Combining VAEs with adversarial training to sharpen samples while keeping a structured latent space.
+    \item \textbf{Application-Specific Variants:} Tailoring VAEs for specific applications, such as text or video generation.
+\end{itemize}
+\end{frame}% ---- sections/ae+vae/references ----
+\section{References}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Autoencoders: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References: Autoencoders}
+\begin{thebibliography}{99}
+\bibitem{bishop2006pattern}
+Bishop, Christopher M. \emph{Pattern Recognition and Machine Learning}. Springer, 2006.
+
+\bibitem{hinton2006reducing}
+Hinton, G. E., \& Salakhutdinov, R. R. (2006).
+Reducing the dimensionality of data with neural networks.
+\textit{Science}, 313(5786), 504-507.
+
+\bibitem{vincent2008extracting}
+Vincent, P., Larochelle, H., Bengio, Y., \& Manzagol, P. A. (2008).
+Extracting and composing robust features with denoising autoencoders.
+In \textit{Proceedings of the 25th international conference on Machine learning} (pp. 1096-1103).
+
+\bibitem{bengio2013representation}
+Bengio, Y., Courville, A., \& Vincent, P. (2013).
+Representation learning: A review and new perspectives.
+\textit{IEEE transactions on pattern analysis and machine intelligence}, 35(8), 1798-1828.
+
+\bibitem{baldi2012autoencoders}
+Baldi, P. (2012).
+Autoencoders, unsupervised learning, and deep architectures.
+In \textit{Proceedings of ICML Workshop on Unsupervised and Transfer Learning} (pp. 37-49).
+
+\bibitem{goodfellow2016deep}
+Goodfellow, I., Bengio, Y., \& Courville, A. (2016).
+Deep Learning.
+MIT Press.
+
+\bibitem{alaghbari2023}
+Alaghbari, K. A., Lim, H.-S., Md Saad, M. H., \& Yong, Y. S. (2023).
+Deep Autoencoder-Based Integrated Model for Anomaly Detection and Efficient Feature Extraction in IoT Networks.
+\textit{IoT}, 4(3), 345-365.
+
+\bibitem{luo2023}
+Luo, G., Xie, W., Gao, R., Zheng, T., Chen, L., \& Sun, H. (2023).
+Unsupervised anomaly detection in brain MRI: Learning abstract distribution from massive healthy brains.
+\textit{Computers in Biology and Medicine}, 154, 106610.
+
+\bibitem{zhang2016colorful}
+Zhang, R., Isola, P., \& Efros, A. A. (2016).
+Colorful image colorization.
+In \textit{European Conference on Computer Vision (ECCV)} (pp. 649-666).
+\end{thebibliography}
+\end{frame}
+
+
+\begin{frame}{}
+	\LARGE VAE: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References: VAE}
+    Reference Slides
+\begin{itemize}
+    \item Fei-Fei Li, ``Generative Deep Learning'' (CS231)
+    \item Hao Dong, ``Deep Generative Models''
+    \item Hung-Yi Lee, ``Machine Learning''
+    \item Murtaza Taj, ``Deep Learning'' (CS437)
+    \item Aykut Erdem, \href{https://aykuterdem.github.io/classes/comp547.s24/}{COMP547: Deep Unsupervised Learning, Koc University}
+    \item P. Abbeel, P. Chen, J. Ho, A. Srinivas, A. Li, W. Yan, \href{https://sites.google.com/view/berkeley-cs294-158-sp20/home}{CS294-158: Deep Unsupervised Learning, UC Berkeley (Spring 2020), L4 Latent Variable Models}
+    \item A. van den Oord, \href{https://avdnoord.github.io/homepage/slides/SANE2017.pdf}{``Neural Discrete Representation Learning,'' SANE 2017 talk slides (DeepMind)}
+    \item Fei-Fei Li, J. Johnson, S. Yeung, \href{http://cs231n.stanford.edu/slides/2017/cs231n_2017_lecture13.pdf}{CS231n Lecture 13: Generative Models, Stanford (2017)}
+
+\end{itemize}
+
+\framebreak
+    \begin{thebibliography}{99}
+        \bibitem{Kingma2013}
+        D. P. Kingma and M. Welling,
+        \newblock ``Auto-Encoding Variational Bayes,''
+        \newblock \emph{arXiv preprint arXiv:1312.6114}, 2013.
+
+        \bibitem{Rezende2014}
+        D. J. Rezende, S. Mohamed, and D. Wierstra,
+        \newblock ``Stochastic Backpropagation and Approximate Inference in Deep Generative Models,''
+        \newblock \emph{Proceedings of the 31st International Conference on Machine Learning (ICML)}, 2014.
+
+        \bibitem{Higgins2017}
+        I. Higgins, L. Matthey, A. Pal, et al.,
+        \newblock ``beta-VAE: Learning Basic Visual Concepts with a Constrained Variational Framework,''
+        \newblock \emph{International Conference on Learning Representations (ICLR)}, 2017.
+
+        \bibitem{Burgess2018}
+        C. P. Burgess, I. Higgins, A. Pal, et al.,
+        \newblock ``Understanding Disentangling in $\beta$-VAE,''
+        \newblock \emph{arXiv preprint arXiv:1804.03599}, 2018.
+
+        \bibitem{Sohn2015}
+        K. Sohn, H. Lee, and X. Yan,
+        \newblock ``Learning Structured Output Representation using Deep Conditional Generative Models,''
+        \newblock \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2015.
+
+        \bibitem{Jang2017}
+        E. Jang, S. Gu, and B. Poole,
+        \newblock ``Categorical Reparameterization with Gumbel-Softmax,''
+        \newblock \emph{International Conference on Learning Representations (ICLR)}, 2017.
+
+        \bibitem{Kingma2016}
+        D. P. Kingma, T. Salimans, R. Jozefowicz, et al.,
+        \newblock ``Improved Variational Inference with Inverse Autoregressive Flow,''
+        \newblock \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2016.
+
+        \bibitem{Johnson2016}
+        J. Johnson, A. Alahi, and L. Fei-Fei,
+        \newblock ``Perceptual Losses for Real-Time Style Transfer and Super-Resolution,''
+        \newblock \emph{European Conference on Computer Vision (ECCV)}, 2016.
+
+        \bibitem{Hou2017}
+        X. Hou, L. Shen, K. Sun, and G. Qiu,
+        \newblock ``Deep Feature Consistent Variational Autoencoder,''
+        \newblock \emph{IEEE Winter Conference on Applications of Computer Vision (WACV)}, 2017.
+
+        \bibitem{Zhang2018}
+        R. Zhang, P. Isola, A. A. Efros, E. Shechtman, and O. Wang,
+        \newblock ``The Unreasonable Effectiveness of Deep Features as a Perceptual Metric (LPIPS),''
+        \newblock \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2018.
+
+        \bibitem{VQ-VAE}
+        A. van den Oord, O. Vinyals, and K. Kavukcuoglu,
+        \newblock ``Neural Discrete Representation Learning,''
+        \newblock \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017.
+
+        \bibitem{Oord2016pixelcnn}
+        A. van den Oord, N. Kalchbrenner, O. Vinyals, et al.,
+        \newblock ``Conditional Image Generation with PixelCNN Decoders,''
+        \newblock \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2016.
+
+        \bibitem{Oord2016wavenet}
+        A. van den Oord, S. Dieleman, H. Zen, et al.,
+        \newblock ``WaveNet: A Generative Model for Raw Audio,''
+        \newblock \emph{arXiv preprint arXiv:1609.03499}, 2016.
+
+        \bibitem{Razavi2019}
+        A. Razavi, A. van den Oord, and O. Vinyals,
+        \newblock ``Generating Diverse High-Fidelity Images with VQ-VAE-2,''
+        \newblock \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2019.
+
+        \bibitem{Esser2021}
+        P. Esser, R. Rombach, and B. Ommer,
+        \newblock ``Taming Transformers for High-Resolution Image Synthesis (VQGAN),''
+        \newblock \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2021.
+
+        \bibitem{Higgins2018}
+        I. Higgins, D. Amos, D. Pfau, et al.,
+        \newblock ``Towards a Definition of Disentangled Representations,''
+        \newblock \emph{arXiv preprint arXiv:1812.02230}, 2018.
+
+        \bibitem{Doersch2016}
+        C. Doersch,
+        \newblock ``Tutorial on Variational Autoencoders,''
+        \newblock \emph{arXiv preprint arXiv:1606.05908}, 2016.
+
+        \bibitem{Blei2017}
+        D. M. Blei, A. Kucukelbir, and J. D. McAuliffe,
+        \newblock ``Variational Inference: A Review for Statisticians,''
+        \newblock \emph{Journal of the American Statistical Association}, 2017.
+    \end{thebibliography}
+\end{frame}
+
+
+
+\end{document} 

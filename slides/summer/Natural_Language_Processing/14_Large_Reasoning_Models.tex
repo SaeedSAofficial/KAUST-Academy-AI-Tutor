@@ -1,0 +1,903 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/14_Large_Reasoning_Models.pdf
+% Flattened from LaTeX/Natural_Language_Processing/14_Large_Reasoning_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt, aspectratio=169]{beamer}
+
+
+\title[Large Reasoning Models]{Large Reasoning Models}
+\subtitle{Reasoning, Prompting Techniques, and Instruction Tuning}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/lrm-grpo/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Motivation and learning outcomes
+    \item Large reasoning models: definitions, LLMs vs.\ LRMs, and types of reasoning
+    \item Reasoning vs.\ pattern matching in LLMs
+    \item Leading large reasoning models (o1/o3, DeepSeek-R1, Gemini, Claude, QwQ)
+    \item Prompting for reasoning: Chain-of-Thought, Tree-of-Thought, and Self-Consistency
+    \item Instruction tuning for reasoning tasks (FLAN and related methods)
+    \item Limitations of LRMs, and whether a reasoning trace can be trusted
+    \item Summary and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/lrm-grpo/motivation ----
+\section{Motivation}
+\begin{frame}[allowframebreaks]{Motivation}
+    \begin{itemize}
+        \item \textbf{Why study LRMs?}
+        \begin{itemize}
+            \item LLMs like GPT-3 and GPT-4 excel at generating text.
+            \item However, they often rely on \textbf{pattern matching}, not true reasoning.
+            \item Real-world applications like \textbf{math problem-solving}, \textbf{code synthesis}, and \textbf{scientific hypothesis generation} require multi-step reasoning.
+        \end{itemize}
+        \item \textbf{Examples:}
+        \begin{itemize}
+            \item \textit{The same model can answer a multi-step problem far better when asked to work through it: appending ``Let's think step by step'' raises InstructGPT from 17.7\% to 78.7\% on MultiArith. The knowledge was already in the weights; only the prompt changed.}
+            \item \textit{DeepMind's AlphaCode reached competition-level programming not by reasoning its way to one answer, but by sampling a very large number of candidate programs and filtering them against the example tests, averaging the top 54.3\% of human entrants on Codeforces.}
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \vspace{0.5em}
+    \begin{itemize}
+        \item Define and distinguish Large Reasoning Models (LRMs) from simpler pattern-matching LLMs.
+        \item Name the kinds of reasoning an LRM is asked to perform, and recognise which one a given task calls for.
+        \item Understand advanced reasoning techniques, including Chain-of-Thought (CoT), Tree-of-Thought (ToT), and self-consistency methods.
+        \item Explain how instruction tuning and reinforcement learning (RL) can refine and enhance reasoning abilities in language models.
+        \item Critically assess the limits of current reasoning models, including whether a reasoning trace can be read as an account of how the answer was reached.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What Are Large Reasoning Models (LRMs)?}
+    \begin{itemize}
+        \item \textbf{Definition:}
+        \begin{itemize}
+            \item Large Language Models (LLMs) optimized for \textbf{multi-step logical reasoning}
+            \item Emphasize Chain-of-Thought (CoT) style reasoning
+        \end{itemize}
+        \vspace{1em}
+        \item \textbf{Key Examples:}
+        % Paired minipages rather than beamer columns: columns inside an itemize are
+        % measured against \textwidth and run past the list indent.
+        \par\vspace{0.3em}
+        \begin{minipage}[t]{0.48\linewidth}
+            \begin{itemize}
+                \item OpenAI: o1, o3
+                \item Google: Gemini 2.0 Flash Thinking
+                \item DeepSeek: R1
+            \end{itemize}
+        \end{minipage}\hfill
+        \begin{minipage}[t]{0.48\linewidth}
+            \begin{itemize}
+                \item QwQ (Alibaba)
+                \item Claude 3.7 Sonnet (extended thinking)
+                \item Magistral (Mistral)
+            \end{itemize}
+        \end{minipage}
+    \framebreak
+        \item \textbf{Distinctive Behavior:}
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em}
+            \item ``Thinking'' before answering rather than emitting the answer directly
+            \item Intermediate reasoning traces, either shown to the user or kept hidden
+            \item Step-by-step intermediate computations
+            \item More decode steps spent on a hard question than an easy one
+            \item Better performance on symbolic tasks and math
+            \item Often paired with advanced prompting or finetuning
+        \end{itemize}
+    \framebreak
+        \item \textbf{Examples:}
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em} 
+            \item \textbf{PaLM + CoT Prompting:} \\
+                Chain-of-Thought prompting raised PaLM 540B on GSM8K (grade-school math) from 17.9\% to 56.9\%, without changing a single weight.
+            \item \textbf{Gemini 2.0 Flash Thinking:} \\
+                Exposes the reasoning steps behind an answer instead of hiding them.
+            \item \textbf{DeepSeek R1:} \\
+                Trained with large-scale reinforcement learning on problems whose answers can be checked automatically. \\
+                Its predecessor R1-Zero developed an ``aha moment'' during training: it began pausing mid-solution to re-examine its own approach, without ever being shown an example of doing so.
+        \end{itemize}
+    \end{itemize}
+
+\end{frame}
+
+\subsection{Large language models vs. large reasoning models}
+\begin{frame}[allowframebreaks]{LLMs vs. LRMs}
+    \large Large language models (LLMs) and large reasoning models (LRMs) share foundational technologies but serve different purposes:
+    \vspace{0.5em}
+    \begin{itemize}
+        \item \textbf{Core Function:}
+        \begin{itemize}
+            \item \textbf{LLMs:} Learn patterns in data to generate fluent, human-like text.
+            \item \textbf{LRMs:} Extend LLMs to solve problems requiring logical reasoning and contextual understanding.
+        \end{itemize}
+        \item \textbf{Use Cases:}
+        \begin{itemize}
+            \item \textbf{LLMs:} Content generation, language translation, summarization, and answering user queries.
+            \item \textbf{LRMs:} Math problem solving, interpreting ambiguous clinical data, and complex decision-making.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Reasoning Ability:}
+        \begin{itemize}
+            \item \textbf{LLMs:} Limited structured reasoning; may struggle with multi-step logic or ambiguity.
+            \item \textbf{LRMs:} Trained to apply consistent reasoning steps; outputs are more logical and verifiable.
+        \end{itemize}
+        \item \textbf{Performance:}
+        \begin{itemize}
+            \item \textbf{LLMs:} Fast response times; optimized for scalability and speed.
+            \item \textbf{LRMs:} Slower response times; require more processing to reason through problems step by step.
+        \end{itemize}
+        \item \textbf{Best Suited For:}
+        \begin{itemize}
+            \item \textbf{LLMs:} High-volume, low-risk tasks where speed is critical.
+            \item \textbf{LRMs:} High-stakes or complex tasks where accuracy, explainability, and logic matter.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+
+\subsection{How Do LRMs Work?}
+\begin{frame}[allowframebreaks]{How Do LRMs Work?}
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.62\textheight, width=\textwidth, keepaspectratio]{images/lrm+moe/lrm-2.png}
+        \caption*{The reward loop behind the RL stage below: a candidate answer is checked, rewarded when the reasoning holds up, and revised when it does not. Source: \href{https://medium.com/@bhanuchaddha/large-reasoning-models-ai-guide-ccaaad2a36a1}{Chaddha (2025)}, ``Large Reasoning Models: The AI That Solves Problems Like a Human (But 10x Faster),'' Medium; the author's own illustrative diagram, not from a paper.}
+    \end{figure}
+\framebreak
+    LRMs use a combination of training methods and prompt strategies to enhance the reasoning capabilities of LLMs. 
+    \vspace{0.5em}
+    \begin{itemize}
+        \item \textbf{Training on Enriched Datasets}
+        \begin{itemize}
+            \item Includes reasoning-focused examples
+            \item Real-world scenarios with clear outcomes
+            \item Teaches both correct answers and reasoning steps
+        \end{itemize}
+        \item \textbf{Reinforcement Learning (RL)}
+        \begin{itemize}
+            \item Rewards for logical, correct answers
+            \item Penalties for incorrect or inconsistent reasoning
+            \item Reinforces desirable reasoning patterns
+        \end{itemize}
+        \item \textbf{Human Feedback (RLHF)}
+        \begin{itemize}
+            \item Human reviewers guide model outputs
+            \item Refines nuanced reasoning strategies
+            \item Useful in domains needing expertise (e.g., healthcare, finance)
+        \end{itemize}
+        \item \textbf{Prompt Engineering}
+        \begin{itemize}
+            \item Carefully designed prompts activate reasoning
+            \item Guides model through multi-step or layered tasks
+            \item Generic prompts may not trigger deep reasoning
+        \end{itemize}
+        \item \textbf{Chain-of-Thought (CoT) Prompting}
+        \begin{itemize}
+            \item Breaks problems into smaller steps
+            \item Explores multiple reasoning paths
+            \item Improves transparency and accuracy
+            \item Essential for auditability and explainability
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\subsection{Types of reasoning in LRMs}
+\begin{frame}[allowframebreaks]{Types of Reasoning in LRMs}
+    Large reasoning models (LRMs) employ several types of reasoning to simulate or support human-like problem solving:
+    \vspace{0.5em}
+    \begin{itemize}
+        \item \textbf{Deductive Reasoning}
+        \begin{itemize}
+            \item Applies general rules to specific cases for logically certain conclusions (top-down reasoning).
+            \item Excels at structured, rule-based tasks requiring high logical consistency.
+            \item Example domains: regulatory compliance, medical protocol analysis.
+            \item \textit{Example:} \\
+            \textbf{Rule:} All patients with a fever and cough should be tested for influenza. \\
+            \textbf{Case:} Patient A has a fever and cough. \\
+            \textbf{Deduction:} Patient A should be tested for influenza.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Inductive Reasoning}
+        \begin{itemize}
+            \item Draws general conclusions from specific observations in data.
+            \item Supports probabilistic predictions and generalization to unseen inputs.
+            \item Useful in dynamic, data-rich scenarios (e.g., fraud detection).
+            \item \textit{Example:} \\
+            \textbf{Observation:} 90\% of emails with suspicious links are phishing attempts. \\
+            \textbf{Induction:} An email with a suspicious link is likely to be a phishing attempt.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Abductive Reasoning}
+        \begin{itemize}
+            \item Infers the most likely explanation from incomplete or uncertain evidence.
+            \item Generates hypotheses rather than definitive answers.
+            \item Effective in domains like medical diagnostics, where plausible interpretations are needed.
+            \item \textit{Example:} \\
+            \textbf{Evidence:} The lawn is wet in the morning. \\
+            \textbf{Possible explanations:} It rained overnight, or the sprinkler was on. \\
+            \textbf{Abduction:} If the weather report says no rain, the most likely explanation is the sprinkler was on.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Analogical Reasoning}
+        \begin{itemize}
+            \item Identifies similarities between different situations or datasets.
+            \item Transfers insights from one context to another for novel problem solving.
+            \item Example: recommending products based on similar customer behavior.
+            \item \textit{Example:} \\
+            \textbf{Situation A:} A student learns to solve quadratic equations by factoring. \\
+            \textbf{Situation B:} The student applies the same factoring method to solve cubic equations. \\
+            \textbf{Analogy:} The approach used for quadratics is adapted to cubics.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/reasoning_vs_pattern_matching ----
+\section{Reasoning vs. Pattern‑Matching in LLMs}
+\begin{frame}{}
+    \LARGE Reasoning vs. Pattern‑Matching in LLMs
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Reasoning vs. Pattern‑Matching in LLMs}
+    \begin{itemize}
+        \item \textbf{Pattern-Matching Models}
+        \begin{itemize}
+            \item \textbf{How it works:} LLMs are trained on vast amounts of text data to learn statistical associations between words and phrases.
+            \item \textbf{Characteristics:}
+            \begin{itemize}
+                \item Generate text based on learned patterns without deeper understanding.
+                \item Often produce fluent and coherent text.
+                \item May struggle with complex reasoning tasks or multi-step logic.
+            \end{itemize}
+            \item \textbf{Example:} Given the prompt ``The capital of France is'', the model outputs ``Paris'' by recalling frequent patterns in the training data.
+            \item \textbf{Limitations:}
+            \begin{itemize}
+                \item May produce plausible-sounding but incorrect answers if the pattern is misleading.
+                \item Struggles with tasks that require connecting multiple facts or reasoning through steps.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \item \textbf{Reasoning-Focused Models}
+        \begin{itemize}
+            \item \textbf{How it works:} LRMs extend LLMs by incorporating structured reasoning techniques.
+            \item \textbf{Characteristics:}
+            \begin{itemize}
+                \item Generate structured intermediate steps to arrive at conclusions.
+                \item Use multi-hop inference to connect information across several statements or facts.
+                \item Can break down complex problems into smaller, logical steps.
+            \end{itemize}
+            \item \textbf{Example:} To answer ``If Alice has 3 apples and buys 2 more, how many does she have?'', the model first adds 3 and 2, then states the answer.
+            \item \textbf{Benefits:}
+            \begin{itemize}
+                \item Provides explanations or shows their thought process, making answers more transparent.
+                \item Better at tasks that require logic, calculation, or combining information from different sources.
+            \end{itemize}
+        \end{itemize}
+    \framebreak
+        \item \textbf{Examples}
+        \begin{itemize}
+            \setlength{\itemsep}{2em} % Adjust item spacing
+            \item ``Which is heavier: a kilogram of feathers or a kilogram of iron?'' \\[1em]
+            A pattern-matching model may be misled by the association of ``iron'' with heaviness. \\[1em]
+            A reasoning model will recognize that both weigh the same.
+            \item In logic puzzles, pattern-based models tend to contradict earlier premises \\[1em]
+            Reasoning-aware models (e.g., using Chain-of-Thought prompting) remain consistent and logical.
+        \end{itemize}
+    \end{itemize}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/lm-spatial-reasoning.png}
+        \caption*{Spatial reasoning is a case where the split is visible task by task: models remain poor on abstract figures and on drawing diagrams, and are improving on scenes and real maps. Source: \href{https://towardsdatascience.com/language-models-and-spatial-reasoning-whats-good-what-is-still-terrible-and-what-is-improving-175d2099eb4c/}{Bos (2024)}, Towards Data Science: the author's own informal testing of GPT-4 and Claude 3.5 Sonnet, July 2024, not a benchmark.}
+    \end{figure}
+    \framebreak
+    \begin{itemize}
+        \item \textbf{Empirical Separation: When Does Reasoning Matter?}
+        \begin{itemize}
+            \item On simple factual questions, both model types may perform well.
+            \item For challenging tasks like GSM8K (grade-school math), symbolic reasoning, or logic puzzles, pattern-matching alone is not enough.
+            \item Success on these benchmarks improves dramatically when models are prompted to reason step by step (e.g., using Chain-of-Thought prompting).
+            \item \textit{Example:} In multi-step math problems, models that show their work (reasoning-focused) achieve much higher accuracy than those that just guess the answer.
+            \item This highlights the need for explicit reasoning capabilities in advanced language models.
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/lrm-grpo/leading_lrms ----
+\subsection{Leading Large Reasoning Models}
+\begin{frame}[allowframebreaks]{Leading Large Reasoning Models}
+    \large Following are some of the leading Large Reasoning Models (LRMs) as of 2024/2025:
+    \vspace{0.5em}
+    \begin{itemize}
+        \item \textbf{OpenAI o1/o3}
+        \begin{itemize}
+            \item \textbf{Architecture:} Undisclosed; trained with reinforcement learning to reason before answering.
+            \item \textbf{Training Data Transparency:} Proprietary, limited details.
+            \item \textbf{Strengths:} High-quality reasoning, STEM, coding.
+            \item \textbf{Reasoning Approach:} Hidden chain of thought, with the effort budget selectable as low, medium, or high.
+            \item \textbf{Efficiency:} 200K context window, 100K maximum output tokens.
+            \item \textbf{Best Use Case:} General AI, STEM research, API function calling.
+        \end{itemize}
+    \framebreak
+        \item \textbf{DeepSeek R1}
+        \begin{itemize}
+            \item \textbf{Architecture:} Mixture of Experts (MoE, 671B total, 37B active).
+            \item \textbf{Training Data Transparency:} Open weights (MIT licence); base model pretrained on 14.8T tokens and the RL recipe described in the paper.
+            \item \textbf{Strengths:} Math, coding, and STEM reasoning at open-weight cost.
+            \item \textbf{Reasoning Approach:} Large-scale RL on problems whose answers can be checked automatically, producing long explicit chains of thought.
+            \item \textbf{Efficiency:} Only 37B of 671B parameters are active per token, so each token costs a fraction of a dense model of the same size.
+            \item \textbf{Best Use Case:} Self-hosted reasoning assistant, coding and debugging.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Gemini 2.0 (Flash Thinking)}
+        \begin{itemize}
+            \item \textbf{Architecture:} Multimodal Transformer (Text+Image+Speech).
+            \item \textbf{Training Data Transparency:} Proprietary, multimodal (text, images, APIs).
+            \item \textbf{Strengths:} Multimodal (images, text, speech), deep reasoning.
+            \item \textbf{Reasoning Approach:} Flash Thinking mode (transparent thought process).
+            \item \textbf{Efficiency:} 1M token context (experimental), optimized for speed.
+            \item \textbf{Best Use Case:} AI assistant (multimodal, research, planning).
+        \end{itemize}
+    \framebreak
+        \item \textbf{Claude 3.7 Sonnet}
+        \begin{itemize}
+            \item \textbf{Architecture:} Undisclosed; a single model that answers either immediately or after extended thinking.
+            \item \textbf{Training Data Transparency:} Proprietary; evaluations documented in a published system card.
+            \item \textbf{Strengths:} Coding, agentic tasks, long-form dialogue.
+            \item \textbf{Reasoning Approach:} Extended thinking, shown to the user rather than hidden.
+            \item \textbf{Efficiency:} 200K context; thinking can be switched off, and its token budget set per API call.
+            \item \textbf{Best Use Case:} One deployment covering both quick replies and hard problems.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Magistral (Mistral)}
+        \begin{itemize}
+            \item \textbf{Architecture:} Dense Transformer; Magistral Small at 24B, Magistral Medium for enterprise use.
+            \item \textbf{Training Data Transparency:} Magistral Small released open-weight under Apache 2.0, with the RL recipe published.
+            \item \textbf{Strengths:} Reasoning traces that stay in the user's own language across scripts and alphabets.
+            \item \textbf{Reasoning Approach:} RL-trained chains of thought, kept legible for review.
+            \item \textbf{Efficiency:} 24B open-weight variant, self-hostable.
+            \item \textbf{Best Use Case:} Regulated or multilingual settings where the trace must be auditable.
+        \end{itemize}
+    \framebreak
+        \item \textbf{QwQ (Alibaba)}
+        \begin{itemize}
+            \item \textbf{Architecture:} Dense Transformer (32B), RL-trained for reasoning.
+            \item \textbf{Training Data Transparency:} Open weights under Apache 2.0; training corpus undisclosed.
+            \item \textbf{Strengths:} Math, logical puzzles, chain-of-thought self-verification.
+            \item \textbf{Reasoning Approach:} Outcome-reward RL scaled up from a cold-start checkpoint, plus self-reflection.
+            \item \textbf{Efficiency:} 32B parameters, yet comparable to DeepSeek-R1 on several reasoning benchmarks.
+            \item \textbf{Best Use Case:} Mathematical proofs, advanced reasoning on modest hardware.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/reasoning_techniques ----
+\section{Reasoning Techniques in LLMs}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Reasoning Techniques in LLMs
+\framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/reasoning-techniques.png}
+        \caption*{Input-output prompting, Chain-of-Thought, Self-Consistency and Tree-of-Thought side by side. Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Fig.~1.}
+    \end{figure}
+\end{frame}
+
+\subsection{Chain-of-Thought (CoT) Prompting}
+\begin{frame}{Chain-of-Thought Prompting (Recap)}
+    \begin{itemize}
+        \item CoT prompting makes the model generate intermediate reasoning steps before the final answer, either by showing worked examples or by appending ``Let's think step by step''.
+        \item For reasoning models this is the central mechanism: the techniques that follow make the intermediate steps longer, broader, or trained into the weights.
+        \item Beyond basic CoT: automatic exemplar construction (Auto-CoT), search over reasoning paths (Tree-of-Thought), and sampling-based answer selection (Self-Consistency).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Few-shot vs Zero-shot CoT}
+    \begin{itemize}
+        \item Few-shot CoT provides worked exemplars in the prompt (e.g. ``If 6 times 4 equals 24, then what is 6 times 5?'' followed by its reasoning steps); zero-shot CoT only appends an instruction such as ``Let's think step by step''.
+        \item Few-shot buys accuracy at the cost of hand-crafting exemplars for each task; zero-shot avoids that cost but is weaker on hard problems. Auto-CoT aims for few-shot accuracy without the manual effort.
+    \end{itemize}
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.34\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/few-shot_zero-shot.png}
+        \caption*{Four prompting settings on the same question: (a) Few-shot, (b) Few-shot-CoT, (c) Zero-shot and (d) Zero-shot-CoT. Only the two CoT settings reach the right answer. Source: \href{https://arxiv.org/abs/2205.11916}{Kojima et al. (2022)}, Fig.~1.}
+    \end{figure}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Auto-CoT Prompting}
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.9\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/paper-auto-cot.png}
+    \end{figure}
+    \begin{itemize}
+        \item \textbf{What is Auto-CoT?}
+        \begin{itemize}
+            \item A method for building the worked exemplars that few-shot CoT needs, without writing them by hand.
+            \item The reasoning chains in the prompt are generated by the model itself rather than by an annotator.
+        \end{itemize}
+        \item \textbf{How it works:}
+        \begin{itemize}
+            \item \textbf{Cluster:} encode the task's questions with Sentence-BERT and partition them into $k$ clusters.
+            \item \textbf{Construct:} from each cluster take the question closest to the centre and generate its chain with Zero-shot CoT (``Let's think step by step''), keeping the first chain that passes simple length and format criteria.
+            \item The $k$ resulting question-and-chain pairs become the few-shot prompt. Clustering spreads the exemplars over different question types, so one flawed chain cannot dominate the prompt.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Benefits:}
+        \begin{itemize}
+            \item Removes the manual effort of writing exemplars while matching, and on some benchmarks exceeding, hand-crafted few-shot CoT.
+            \item Needs only a pool of unlabelled questions from the task: no reference reasoning chains and no answer labels.
+        \end{itemize}
+        \item \textbf{Cost:}
+        \begin{itemize}
+            \item The exemplars are only as good as the zero-shot chains behind them, so the selection criteria are what keep wrong reasoning out of the prompt.
+        \end{itemize}
+    \end{itemize}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/auto-cot.png}
+        \caption*{Auto-CoT Prompting. Source: \href{https://arxiv.org/abs/2210.03493}{Zhang et al. (2022)}, Fig.~4.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/algo-auto-cot-cluster.png}
+        \caption*{Clustering step: group the task's questions and sort each cluster by distance to its centre. Source: \href{https://arxiv.org/abs/2210.03493}{Zhang et al. (2022)}, Alg.~1.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/algo-auto-cot-construct.png}
+        \caption*{Construction step: generate a chain per cluster with Zero-shot CoT and keep the first that passes the selection criteria. Source: \href{https://arxiv.org/abs/2210.03493}{Zhang et al. (2022)}, Alg.~2.}
+    \end{figure}
+\end{frame}
+
+
+\subsection{Tree-of-Thought (ToT) Reasoning}
+\begin{frame}[allowframebreaks]{Tree-of-Thought (ToT) Reasoning}
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.9\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/paper-tot.png}
+    \end{figure}
+    \begin{itemize}
+        \item \textbf{What is ToT?}
+        \begin{itemize}
+            \item A reasoning technique that structures the thought process as a tree, allowing for exploration of multiple reasoning paths.
+            \item Each node in the tree represents a step in the reasoning process, and branches represent different possible paths or decisions.
+        \end{itemize}
+        \item \textbf{How it works:}
+        \begin{itemize}
+            \item The model generates a tree structure where each branch represents a different reasoning path.
+            \item The model can explore multiple paths simultaneously, evaluating the outcomes of each.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Benefits:}
+        \begin{itemize}
+            \item Allows for more complex reasoning by considering multiple possibilities at once.
+            \item Helps the model avoid getting stuck in a single line of reasoning, improving problem-solving capabilities.
+        \end{itemize}
+        \item \textbf{Example (Game of 24):}
+        \begin{itemize}
+            \item Given four numbers, reach 24 using each exactly once. A thought is one intermediate equation, e.g.\ ``$4 + 9 = 13$ (left: 5, 10, 13)''.
+            \item At each level the model proposes candidate next equations, then rates each resulting state as sure, maybe, or impossible, and only the most promising states are expanded.
+            \item Search matters here because a single greedy chain commits to its first arithmetic step and cannot recover: CoT solves 4\% of these puzzles, ToT with breadth 5 solves 74\%.
+        \end{itemize}
+    \end{itemize}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/tot-reasoning.png}
+        \caption*{ToT in a game of 24. The LM is prompted for (a) thought generation and (b) valuation. Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Fig.~2.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/algo-tot-bfs.png}
+        \caption*{Breadth-first search over thoughts: keep the $b$ best-valued states at each of the $T$ levels. Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Alg.~1.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/algo-tot-dfs.png}
+        \caption*{Depth-first search over thoughts: follow one branch, pruning any state valued below the threshold $v_{th}$. Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Alg.~2.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/tot-analysis+result.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Table~2 and Fig.~3.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/tot-creative-writing-task.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Fig.~4.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/tot-creative-writing-result.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2305.10601}{Yao et al. (2023)}, Fig.~5.}
+    \end{figure}
+\end{frame}
+
+
+\subsection{Self-Consistency (SC)}
+\begin{frame}[allowframebreaks]{Self-Consistency (SC)}
+    \begin{itemize}
+        \item Self-consistency samples several reasoning paths for the same prompt, then keeps the answer the paths agree on.
+        \item Why it works: greedy decoding finds the most likely \emph{pair} of reasoning $r$ and answer $a$, but we want the most likely \emph{answer}. So sum over reasoning paths, estimate the sum by sampling, and take $\arg\max_a$:
+        \[
+            \mathbb{P}(a\mid q)=\sum_{r}\mathbb{P}(r,a\mid q)\approx\frac{\#\{i:\ a_i=a\}}{N}
+        \]
+        \item The figures below give the empirical picture from Wang et al. (2022): consistent gains across arithmetic and commonsense benchmarks, growing with the number of sampled paths, at a linear increase in inference cost.
+        \item Sampling many paths at inference time is an early form of test-time compute scaling, the same trade later used by dedicated reasoning models.
+    \end{itemize}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.9\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/paper-self-consistency.png}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/self-consistency.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2203.11171}{Wang et al. (2022)}, Fig.~1.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/self-consistency-accuracy.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2203.11171}{Wang et al. (2022)}, Fig.~2. Note that the gain saturates: extra samples buy less and less.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/self-consistency-benchmark.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2203.11171}{Wang et al. (2022)}, Table~4.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.72\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/self-consistency-accuracy-2.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2203.11171}{Wang et al. (2022)}, Fig.~8.}
+    \end{figure}
+\end{frame}% ---- sections/lrm-grpo/instruction_tuning ----
+\section{Instruction Tuning for Reasoning Tasks}
+\begin{frame}[allowframebreaks]{}
+    \LARGE Instruction Tuning for Reasoning Tasks
+\framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/lrm+moe/instruction-tuning.png}
+        \caption*{Instruction tuning next to the two paradigms it draws on: task-specific finetuning and few-shot prompting. Source: \href{https://arxiv.org/abs/2109.01652}{Wei et al. (2022)}, Fig.~2.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Instruction Tuning}
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.9\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/paper-instruction-tuning.png}
+    \end{figure}
+    \begin{itemize}
+        \item \textbf{What is Instruction Tuning?}
+        \begin{itemize}
+            \item Fine-tuning LLMs on a dataset of instruction-response pairs.
+            \item Enhances the model's ability to follow instructions and perform tasks.
+        \end{itemize}
+        \item \textbf{Why is it important?}
+        \begin{itemize}
+            \item Improves model performance on diverse tasks.
+            \item Enables better generalization to unseen tasks.
+        \end{itemize}
+    \end{itemize}
+    \framebreak
+    \begin{block}{Why Instruction Tune LLMs?}
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em}
+            \item Pre-trained LLMs are optimized for next-word prediction, not for following instructions or engaging in conversations.
+            \item Without instruction tuning, LLMs may generate text that is linguistically correct but not aligned with user intent.
+            \item Instruction tuning uses supervised learning on instruction-response pairs, teaching the model to generate helpful and relevant outputs for user prompts.
+            \item Fine-tuning is much more efficient than training a large model from scratch and can be performed with less data and compute.
+            \item Instruction tuning bridges the gap between generic language modeling and practical, task-oriented use cases, making LLMs more useful and predictable.
+        \end{itemize}
+    \end{block}
+    \framebreak
+    \begin{block}{Summary of Instruction Tuning}
+        \begin{itemize}
+            \setlength{\itemsep}{1em}
+            \item \textbf{Definition:} Fine-tuning LLMs on diverse instruction-response pairs.
+            \item \textbf{Key Elements:}
+            \begin{itemize}
+                \item \textit{Instruction:} Task description in natural language.
+                \item \textit{Additional Information:} Optional context or input.
+                \item \textit{Desired Output:} Target response for evaluation.
+            \end{itemize}
+            \item \textbf{Benefits:}
+            \begin{itemize}
+                \item Improves ability to follow instructions.
+                \item Reduces need for prompt engineering and few-shot examples.
+                \item Enhances generalization to unseen tasks.
+            \end{itemize}
+            \item \textbf{Applications:}
+            \begin{itemize}
+                \item Translation, question answering, reading comprehension, NLI.
+                \item Broad improvements across reasoning and practical tasks.
+            \end{itemize}
+        \end{itemize}
+    \end{block}
+    \framebreak
+    \textbf{Examples of Instruction Tuning in Practice}
+        \begin{itemize}
+            \item \textbf{FLAN-T5:}
+            \begin{itemize}
+                \item Instruction-tuned T5 models show strong improvements on reasoning benchmarks such as DROP (reading comprehension), ARC (science questions), and MultiRC (multi-sentence reasoning).
+                \item For example, when given instructions like ``Answer the following science question'' or ``Read the passage and answer the question,'' FLAN-T5 produces more accurate and relevant responses.
+                \item \textit{Example:}
+                \begin{itemize}
+                    \item \textbf{Instruction:} ``Read the passage and answer: What did the boy do after school?''
+                    \item \textbf{Passage:} ``The boy finished his homework and went to play soccer.''
+                    \item \textbf{FLAN-T5 Output:} ``He went to play soccer.''
+                \end{itemize}
+            \end{itemize}
+            \framebreak
+            \item \textbf{FLAN-MoE:}
+            \begin{itemize}
+                \item Mixture-of-Experts (MoE) models, when instruction-tuned, outperform larger dense models on reasoning tasks while using less computation: FLAN-MoE-32B beats FLAN-PaLM-62B on four benchmarks at a third of the FLOPs.
+                \item Sparsity and instruction tuning compound: the gain from instruction tuning is larger for MoE models than for their dense counterparts.
+                \item \textit{Example:}
+                \begin{itemize}
+                    \item \textbf{Instruction:} ``Translate this sentence to French: The cat is sleeping.''
+                    \item \textbf{FLAN-MoE Output:} ``Le chat dort.''
+                \end{itemize}
+            \end{itemize}
+        \end{itemize}
+\framebreak
+    \begin{block}{Why Does Instruction Tuning Work?}
+        \begin{itemize}
+            \item Models learn to \textbf{follow instructions step by step}, rather than just predicting the next word or memorizing answers.
+            \item Encourages \textbf{logical reasoning}: Models are guided to explain their answers or show their work, which helps in tasks like math, logic puzzles, and multi-step questions.
+            \item \textbf{Generalization:} Instruction-tuned models can handle new types of questions or tasks they have not seen before, simply by following the provided instruction.
+            \item \textbf{Variety of Examples:}
+            \begin{itemize}
+                \item \textit{Math:} ``Solve: What is 15 divided by 3?'' $\rightarrow$ ``5''
+                \item \textit{Reasoning:} ``Is a whale a mammal or a fish? Explain your answer.'' $\rightarrow$ ``A whale is a mammal because it gives birth to live young and breathes air.''
+                \item \textit{Summarization:} ``Summarize the following paragraph in one sentence.''
+            \end{itemize}
+        \end{itemize}
+    \end{block}
+    \framebreak
+    \begin{block}{Instruction Tuning vs. Multi-Task Fine-Tuning (FLAN Ablation Study)}
+        \begin{itemize}
+            \item \textbf{Research Question:} Are the benefits of instruction tuning due to the instructions themselves, or just from fine-tuning on multiple tasks?
+            \item \textbf{Ablation Setups:}
+            \begin{itemize}
+                \item \textit{No Template:} Only input-output pairs, e.g., input: ``the dog runs'', output: ``le chien court''.
+                \item \textit{Dataset Name:} Input prepended with task and dataset, e.g., ``[Translation: WMT 14 to French] The dog runs''.
+                \item \textit{FLAN Instructions:} Full natural language instruction, e.g., ``Please translate this sentence to French: 'The dog runs.' ''
+            \end{itemize}
+            \item \textbf{Results:} zero-shot accuracy averaged over four held-out task clusters.
+            \begin{itemize}
+                \item FLAN instructions 55.2\%, dataset name 46.6\%, no template 37.3\%: a gap of 8.6 and 17.9 points respectively.
+                \item \textbf{Conclusion:} Most of the benefit comes from the instructions themselves, not from multi-task fine-tuning alone.
+            \end{itemize}
+        \end{itemize}
+    \end{block}
+    \framebreak
+    \begin{block}{Chain-of-Thought (CoT) Fine-Tuning}
+        \begin{itemize}
+            \item \textbf{How is it done?} This can be achieved by:
+            \begin{itemize}
+                \item Few-shot prompting with exemplars that demonstrate sequential reasoning.
+                \item Appending phrases like ``think step by step'' to prompts.
+            \end{itemize}
+            \item \textbf{Why is it important?}
+            \begin{itemize}
+                \item CoT prompting significantly enhances zero-shot performance on arithmetic, symbolic, and logical reasoning tasks.
+                \item Research (Chung et al., 2022) shows that instruction tuning without CoT tasks degrades performance on CoT evaluations.
+                \item Including CoT tasks in instruction tuning improves performance across all evaluations.
+            \end{itemize}
+            \item \textbf{Key Insight:} Fine-tuning on CoT tasks, both with and without few-shot exemplars, enables models to better perform step-by-step reasoning, rather than jumping to linguistically plausible answers.
+        \end{itemize}
+    \end{block}
+    \framebreak
+    \begin{block}{Instruction Tuning a Small Model on a Large One's Reasoning}
+        \begin{itemize}
+            \setlength{\itemsep}{0.5em}
+            \item FLAN instruction-tunes on human-written task templates. A cheaper route is to let a strong model write the training data: prompt a teacher LLM with Zero-shot CoT, then instruction-tune a small student on the resulting reasoning chains.
+            \item Ranaldi \& Freitas call this \textit{Self-refine Instruction-tuning} and add a second phase: the student generates its own answers and is then tuned on preferences over them with Direct Preference Optimization.
+            \item Both phases matter: adding self-refinement significantly outperforms instruction tuning alone, both on the tuned tasks and on held-out ones, bringing the small students closer to the reasoning ability of the much larger teachers.
+        \end{itemize}
+    \end{block}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/self-refine-instruction-tuning.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2405.00402}{Ranaldi \& Freitas (2024)}, Fig.~1.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/instruction-tuning-benchmark-result-2.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2405.00402}{Ranaldi \& Freitas (2024)}, Tables~2--3.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/instruction-tuning-result-3.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2405.00402}{Ranaldi \& Freitas (2024)}, Table~6.}
+    \end{figure}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[height=0.8\textheight,width=\textwidth,keepaspectratio]{images/lrm+moe/instruction-tuning-benchmark-result-1.png}
+        \caption*{Source: \href{https://arxiv.org/abs/2405.00402}{Ranaldi \& Freitas (2024)}, Fig.~2. Dashed lines mark the much larger teacher models.}
+    \end{figure}
+    \framebreak
+    \textbf{Challenges and Limitations of Instruction Tuning}
+        \begin{itemize}
+            \setlength{\itemsep}{1em}
+            \item \textbf{Dataset Quality and Diversity:}
+            \begin{itemize}
+                \item Large, high-quality datasets are costly to create.
+                \item Reliance on few open-source datasets may reduce diversity.
+            \end{itemize}
+            \item \textbf{Bias Propagation:}
+            \begin{itemize}
+                \item Proprietary LLMs used for instruction generation can spread their biases to open-source models.
+            \end{itemize}
+            \item \textbf{Evaluation Concerns:}
+            \begin{itemize}
+                \item Evaluation often uses proprietary models, which may not reveal all biases or limitations.
+            \end{itemize}
+            \framebreak
+            \item \textbf{Superficial Learning:}
+            \begin{itemize}
+                \item Smaller models may mimic style without true reasoning.
+                \item Gains may reflect pattern matching, not understanding.
+            \end{itemize}
+            \item \textbf{Overfitting to Training Tasks:}
+            \begin{itemize}
+                \item Evaluation tasks too similar to training can overstate improvements.
+            \end{itemize}
+            \item \textbf{Key Insight:}
+            \begin{itemize}
+                \item Improving base model quality is more impactful than just imitating proprietary systems.
+            \end{itemize}
+        \end{itemize}
+\end{frame}% ---- sections/lrm-grpo/limitations ----
+\section{Limitations of LRMs}
+\begin{frame}{Limitations of Large Reasoning Models}
+    \begin{itemize}
+        \item \textbf{Verbose outputs:} Chain-of-Thought and Tree-of-Thought produce long outputs.
+        \begin{itemize}
+            \item Extensive reasoning traces can bury the answer the user actually asked for.
+        \end{itemize}
+        \item \textbf{Prompt sensitivity:} Small changes in wording lead to large changes in output.
+        \begin{itemize}
+            \item CoT lifts GSM8K accuracy substantially, but the size of the gain depends on how the exemplars are written.
+            \item Careful prompt design is therefore part of the method, not an optional extra.
+        \end{itemize}
+        \item \textbf{Computation overhead:} Worst with self-consistency sampling and Tree-of-Thought search.
+        \begin{itemize}
+            \item Cost grows with the number of sampled paths or expanded nodes, so accuracy is bought with inference time.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Can the Reasoning Trace Be Trusted?}
+    The techniques above were each introduced with the claim that visible reasoning makes a model easier to audit. That claim needs qualifying.
+    \vspace{0.5em}
+    \begin{itemize}
+        \setlength{\itemsep}{0.5em}
+        \item \textbf{A trace need not describe the computation.}
+        \begin{itemize}
+            \item \href{https://arxiv.org/abs/2305.04388}{Turpin et al.\ (2023)} added a biasing feature to the prompt, for example reordering multiple-choice options so the correct answer was always the same letter.
+            \item Models followed the bias, wrote fluent reasoning that never mentioned it, and lost up to 36 accuracy points across 13 BIG-Bench Hard tasks.
+            \item So a trace can rationalise an answer after the fact rather than explain how it was produced. It is evidence about what the model will say, not about what it did.
+            \item Reasoning models do the same. Given a hint they used, Claude 3.7 Sonnet acknowledged it 25\% of the time and DeepSeek-R1 39\%; with a planted reward hack, models used it in over 99\% of examples and mentioned it in under 2\% (\href{https://arxiv.org/abs/2505.05410}{Chen et al., 2025}).
+        \end{itemize}
+    \framebreak
+        \item \textbf{Accuracy can collapse rather than degrade.}
+        \begin{itemize}
+            \item On puzzles whose difficulty can be dialled up smoothly, \href{https://arxiv.org/abs/2506.06941}{Shojaee et al.\ (2025)} report three regimes: plain LLMs win on the easiest instances, reasoning models win in the middle, and both fall to near zero past a threshold.
+            \item Past that threshold the models spend \emph{fewer} thinking tokens, not more, even with budget left over.
+            \item Read with care: \href{https://arxiv.org/abs/2506.09250}{Lawsen (2025)} attributes part of the collapse to output-token limits and to river-crossing instances that are mathematically unsolvable, so the ceiling is not purely a reasoning ceiling.
+        \end{itemize}
+    \framebreak
+        \item \textbf{Effort is not well matched to difficulty.}
+        \begin{itemize}
+            \item \href{https://arxiv.org/abs/2412.21187}{Chen et al.\ (2024)} show o1-style models spending long traces on questions like $2+3$, buying no accuracy for the extra tokens. On ``2+3'', QwQ-32B-Preview spends 1,953\% more tokens than a conventional LLM and writes 13 solutions; in their analysis the first solution is already right in over 92\% of cases.
+            \item The pathology runs both ways: overthinking on the easy end, and giving up early on the hard end.
+        \end{itemize}
+        \item \textbf{What follows for practice}
+        \begin{itemize}
+            \item Check the answer, not the prose: where correctness matters, verify the output against something external such as a unit test, a solver, or a known result.
+            \item Do not present a trace to a user as an explanation of the model's decision unless it has been tested for faithfulness.
+            \item Automatic checking of answers is what reinforcement learning with verifiable rewards builds on, and it is the reason that approach is more reliable than prompting alone.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/summary_foundations ----
+\begin{frame}{Summary}
+    \begin{itemize}\itemsep0.45em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Large reasoning models} differ from pattern-matching LLMs: they spend test-time compute on explicit multi-step reasoning traces.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Prompting techniques} (Chain-of-Thought, Tree-of-Thought, Self-Consistency) elicit reasoning from capable models without any training.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Instruction tuning} (FLAN and successors) teaches models to follow task descriptions and generalize to unseen tasks; CoT fine-tuning bakes reasoning into the weights.
+      \item[\textcolor{red}{$\blacktriangleright$}] The leading systems (o1/o3, DeepSeek-R1, Gemini Flash Thinking, QwQ) combine these ingredients with RL post-training.
+      \item[\textcolor{red}{$\blacktriangleright$}] Costs remain: verbose traces, prompt sensitivity, and inference compute overhead.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{A trace is not a proof.} Models can write reasoning that omits what actually drove the answer, so verify the answer rather than trusting the prose.
+    \end{itemize}
+\end{frame}
+% ---- sections/lrm-grpo/references_foundations ----
+\begin{frame}[allowframebreaks]{References \& Further Reading}
+  \small
+  \textbf{Prompting for reasoning}
+  \begin{itemize}\itemsep0.3em
+    \item Wei, J., et al. (2022). \emph{Chain-of-Thought Prompting Elicits Reasoning in Large Language Models}. \href{https://arxiv.org/abs/2201.11903}{arXiv:2201.11903}.
+    \item Kojima, T., et al. (2022). \emph{Large Language Models are Zero-Shot Reasoners}. \href{https://arxiv.org/abs/2205.11916}{arXiv:2205.11916}.
+    \item Zhang, Z., et al. (2022). \emph{Automatic Chain of Thought Prompting in Large Language Models}. \href{https://arxiv.org/abs/2210.03493}{arXiv:2210.03493}.
+    \item Yao, S., et al. (2023). \emph{Tree of Thoughts: Deliberate Problem Solving with Large Language Models}. \href{https://arxiv.org/abs/2305.10601}{arXiv:2305.10601}.
+    \item Wang, X., et al. (2022). \emph{Self-Consistency Improves Chain of Thought Reasoning in Language Models}. \href{https://arxiv.org/abs/2203.11171}{arXiv:2203.11171}.
+  \end{itemize}
+  \vspace{0.4em}
+  \textbf{Instruction tuning}
+  \begin{itemize}\itemsep0.3em
+    \item Wei, J., et al. (2022). \emph{Finetuned Language Models are Zero-Shot Learners} (FLAN). \href{https://arxiv.org/abs/2109.01652}{arXiv:2109.01652}.
+    \item Chung, H. W., et al. (2022). \emph{Scaling Instruction-Finetuned Language Models}. \href{https://arxiv.org/abs/2210.11416}{arXiv:2210.11416}.
+    \item Shen, S., et al. (2023). \emph{Mixture-of-Experts Meets Instruction Tuning: A Winning Combination for Large Language Models} (FLAN-MoE). \href{https://arxiv.org/abs/2305.14705}{arXiv:2305.14705}.
+    \item Ranaldi, L., \& Freitas, A. (2024). \emph{Self-Refine Instruction-Tuning for Aligning Reasoning in Language Models}. EMNLP 2024. \href{https://arxiv.org/abs/2405.00402}{arXiv:2405.00402}.
+    \item Zhang, S., et al. (2023). \emph{Instruction Tuning for Large Language Models: A Survey}. \href{https://arxiv.org/abs/2308.10792}{arXiv:2308.10792}.
+  \end{itemize}
+  \framebreak
+  \textbf{Reasoning models}
+  \begin{itemize}\itemsep0.3em
+    \item OpenAI (2024). \emph{Learning to Reason with LLMs}. \href{https://openai.com/index/learning-to-reason-with-llms/}{openai.com}.
+    \item DeepSeek-AI (2025). \emph{DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning}. \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}.
+    \item Anthropic (2025). \emph{Claude's Extended Thinking}. \href{https://www.anthropic.com/news/visible-extended-thinking}{anthropic.com}.
+    \item Mistral AI (2025). \emph{Magistral}. \href{https://arxiv.org/abs/2506.10910}{arXiv:2506.10910}.
+    \item Qwen Team (2025). \emph{QwQ-32B: Embracing the Power of Reinforcement Learning}. \href{https://qwenlm.github.io/blog/qwq-32b/}{qwenlm.github.io}.
+    \item Li, Y., et al. (2022). \emph{Competition-Level Code Generation with AlphaCode}. \emph{Science} 378(6624). \href{https://arxiv.org/abs/2203.07814}{arXiv:2203.07814}.
+    \item Financial Times (2025). \emph{Transcript: The story behind DeepSeek's breakthrough}. \href{https://www.ft.com/content/d23a01d8-4256-4142-a52c-a393ed6df1bc}{ft.com}.
+  \end{itemize}
+  \vspace{0.4em}
+  \textbf{Limits of reasoning traces}
+  \begin{itemize}\itemsep0.3em
+    \item Turpin, M., et al. (2023). \emph{Language Models Don't Always Say What They Think: Unfaithful Explanations in Chain-of-Thought Prompting}. NeurIPS 2023. \href{https://arxiv.org/abs/2305.04388}{arXiv:2305.04388}.
+    \item Shojaee, P., et al. (2025). \emph{The Illusion of Thinking: Understanding the Strengths and Limitations of Reasoning Models via the Lens of Problem Complexity}. \href{https://arxiv.org/abs/2506.06941}{arXiv:2506.06941}.
+    \item Lawsen, A. (2025). \emph{Comment on The Illusion of Thinking}. \href{https://arxiv.org/abs/2506.09250}{arXiv:2506.09250}.
+    \item Chen, X., et al. (2024). \emph{Do NOT Think That Much for 2+3=? On the Overthinking of o1-Like LLMs}. \href{https://arxiv.org/abs/2412.21187}{arXiv:2412.21187}.
+    \item Bos, N. (2024). \emph{Language Models and Spatial Reasoning: What's Good, What Is Still Terrible, and What Is Improving}. Towards Data Science. \href{https://towardsdatascience.com/language-models-and-spatial-reasoning-whats-good-what-is-still-terrible-and-what-is-improving-175d2099eb4c/}{towardsdatascience.com}.
+  \end{itemize}
+\end{frame}
+
+\end{document}

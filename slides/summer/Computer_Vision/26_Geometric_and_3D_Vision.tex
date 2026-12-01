@@ -1,0 +1,2128 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/26_Geometric_and_3D_Vision.pdf
+% Flattened from LaTeX/Computer_Vision/26_Geometric_and_3D_Vision.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% 90-120 minute graduate lecture: camera geometry, two-view geometry and stereo, monocular depth, camera pose and SfM, SLAM, and feed-forward 3D reconstruction.
+% Narrative thread: the projection model comes first because every later method either inverts it (depth, stereo, pose) or optimises it over many views (SfM, SLAM, feed-forward models).
+\documentclass[10pt,aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, calc, shapes.geometric, fit, backgrounds, decorations.pathreplacing, patterns}
+
+
+\title[Geometric and 3D Vision]{Geometric and 3D Vision}
+\subtitle{Depth Estimation, Stereo, Camera Pose, and SLAM}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/3d-vision/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em\footnotesize
+    \item Motivation: what a camera discards, four problems, and where geometry meets learning
+    \item Camera geometry: homogeneous coordinates, the pinhole model, intrinsics and extrinsics, distortion, homographies, and calibration
+    \item Two-view geometry: local features, the epipolar constraint, essential and fundamental matrices, RANSAC, and triangulation
+    \item Stereo: rectification, disparity and depth error, cost volumes, semi-global matching, learned stereo, and active sensors
+    \item Monocular depth: scale ambiguity, supervised and self-supervised training, relative and metric depth, and diffusion priors
+    \item Camera pose and structure from motion: PnP, visual localization, pose regression, bundle adjustment, and global SfM
+    \item SLAM: drift and loop closure, feature-based, direct, and learned SLAM, and dense maps
+    \item Feed-forward 3D reconstruction: pointmaps, DUSt3R, MASt3R, VGGT, and their successors
+    \item Limitations, summary, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/3d-vision/learning_outcomes ----
+\begin{frame}{Learning Outcomes}
+  By the end of this lecture you should be able to:
+  \begin{itemize}\small\itemsep0.2em
+    \item \textbf{Write} the pinhole projection and back-projection, and explain calibration and homographies.
+    \item \textbf{Derive} the epipolar constraint and recover relative pose and 3D points despite outliers.
+    \item \textbf{Compute} depth from disparity and its error, and explain cost volumes and learned stereo.
+    \item \textbf{Compare} monocular depth estimators by their training signal and evaluation protocol.
+    \item \textbf{Estimate} absolute camera pose and explain structure from motion with bundle adjustment.
+    \item \textbf{Describe} a visual SLAM system and contrast feature-based, direct, and learned SLAM.
+    \item \textbf{Explain} how feed-forward 3D models replace parts of the classical pipeline, and their limits.
+  \end{itemize}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize
+    \item \textbf{Prerequisite knowledge:} CNN encoder--decoders, GRUs, 3D convolutions; ViT, cross-attention, DINOv2, MAE; Stable Diffusion; optical flow, image retrieval; RGB-D, LiDAR; SVD; Depth Anything, SuperGlue.
+  \end{itemize}
+\end{frame}
+% ---- sections/3d-vision/introduction ----
+\begin{frame}{Why Recover 3D from Images}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item A camera maps the 3D world onto a 2D image and discards depth: every point on a ray through the camera centre lands on the same pixel.
+        \item Size and distance trade off. An object twice as tall and twice as far away covers the same pixels, so one image cannot separate a small near object from a large far one.
+        \item Many tasks need metric 3D, in metres: robot navigation and grasping, autonomous driving (the distance to the car ahead), augmented reality (AR) content that stays anchored to real surfaces, and mapping or inspection of buildings and sites.
+        \item Getting depth back needs extra information: a second view, camera motion, an object of known size, or priors learned from data.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \vspace{0.4em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.97, every node/.style={transform shape}]
+        \draw[dashed, gray] (0,0) -- (6.1,0) node[right, black] {$Z$};
+        \draw[thick, blue!60!black] (1,-0.35) -- (1,1.05) node[above] {image plane};
+        \draw[thick, red!70!black, ->] (0,0) -- (6.1,2.44);
+        \draw[line width=2.4pt, green!45!black] (1.8,0) -- (1.8,0.72);
+        \draw[line width=2.4pt, green!45!black] (5.4,0) -- (5.4,2.16);
+        \draw[line width=2.4pt, green!45!black] (1,0) -- (1,0.4);
+        \fill (0,0) circle (1.6pt) node[below=2pt] {camera centre};
+        \fill[red!70!black] (1,0.4) circle (1.6pt) node[above left=1pt and 0pt, black] {pixel};
+        \fill[red!70!black] (1.8,0.72) circle (1.6pt) node[above left=1pt and -2pt, black] {$\mathbf{X}_1$};
+        \fill[red!70!black] (3.6,1.44) circle (1.6pt) node[above left=1pt and -2pt, black] {$\mathbf{X}_2$};
+        \fill[red!70!black] (5.4,2.16) circle (1.6pt) node[above left=1pt and -2pt, black] {$\mathbf{X}_3$};
+        \node[below] at (1.8,0) {near, small};
+        \node[below] at (5.4,0) {far, large};
+      \end{tikzpicture}\\[0.5em]
+      {\scriptsize $\mathbf{X}_1$, $\mathbf{X}_2$ and $\mathbf{X}_3$ lie on one ray and image to the same pixel. The far object (green) is three times taller and three times farther away than the near one, so their images coincide.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Four Problems, One Geometry}
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      head/.style={draw=blue!60!black, fill=blue!12, minimum width=3.42cm, minimum height=0.55cm, font=\sffamily\footnotesize\bfseries},
+      body/.style={draw=blue!60!black, fill=white, anchor=north, inner sep=3pt},
+      slab/.style={draw=black!60, minimum width=13.92cm, minimum height=0.55cm, align=center}]
+    \node[head] at (1.75,3.3) {Depth estimation};
+    \node[body] at (1.75,3.025) {\parbox[t][2.25cm][t]{3.2cm}{\raggedright\hyphenpenalty10000 \textbf{In:} one image (or a video)\\[0.2em] \textbf{Out:} a depth for every pixel\\[0.2em] \textbf{Unknown:} the distance along each pixel's ray}};
+    \node[head] at (5.25,3.3) {Stereo};
+    \node[body] at (5.25,3.025) {\parbox[t][2.25cm][t]{3.2cm}{\raggedright\hyphenpenalty10000 \textbf{In:} two cameras a fixed distance apart, with known lens parameters and relative pose\\[0.2em] \textbf{Out:} dense depth\\[0.2em] \textbf{Unknown:} which pixel in one view matches each pixel in the other}};
+    \node[head] at (8.75,3.3) {Camera pose};
+    \node[body] at (8.75,3.025) {\parbox[t][2.25cm][t]{3.2cm}{\raggedright\hyphenpenalty10000 \textbf{In:} images, with or without a 3D map\\[0.2em] \textbf{Out:} position and orientation of each camera\\[0.2em] \textbf{Unknown:} where each image was taken (and the 3D points, if no map exists)}};
+    \node[head] at (12.25,3.3) {SLAM};
+    \node[body] at (12.25,3.025) {\parbox[t][2.25cm][t]{3.2cm}{\raggedright\hyphenpenalty10000 \textbf{In:} a live video stream\\[0.2em] \textbf{Out:} the camera trajectory and a map, updated online\\[0.2em] \textbf{Unknown:} pose and map at the same time, with no map given in advance}};
+    \node[slab, fill=orange!16] at (7,0.25) {\textbf{Correspondences:} the same 3D point identified in several images, or a learned prior when only one image exists};
+    \node[slab, fill=green!14] at (7,-0.35) {\textbf{Projection model:} how a 3D point becomes a pixel (camera geometry)};
+  \end{tikzpicture}}\\[0.6em]
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item SLAM stands for simultaneous localization and mapping. All four problems invert the same projection and differ in what is known: the cameras, the scene, or neither.
+    \item Learned priors increasingly replace hand-designed steps: learned features and matchers, networks that predict depth from a single image, and models that output cameras and 3D points in one forward pass.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Classical Geometry Meets Learned Priors}
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      geo/.style={draw=blue!60!black, fill=blue!10, rounded corners=2pt, align=center, text width=1.85cm, inner sep=2pt, execute at begin node=\hyphenpenalty10000},
+      lrn/.style={draw=orange!75!black, fill=orange!16, rounded corners=2pt, align=center, text width=1.85cm, inner sep=2pt, execute at begin node=\hyphenpenalty10000}]
+    \draw[->, thick, black!55] (0,0) -- (13.95,0);
+    \foreach \x in {1.000,2.085,3.170,4.255,5.340,6.425,7.510,8.595,9.680,10.765,11.850,12.935} {\fill[black!70] (\x,0) circle (1.5pt);}
+    \foreach \x in {1.000,3.170,5.340,7.510,9.680,11.850} {\draw[black!45] (\x,0) -- (\x,0.32);}
+    \foreach \x in {2.085,4.255,6.425,8.595,10.765,12.935} {\draw[black!45] (\x,0) -- (\x,-0.32);}
+    \node[geo, anchor=south] at (1.000,0.32) {\textbf{1981}\\ RANSAC\\ {\color{black!65}random sample consensus: fitting with outliers}};
+    \node[geo, anchor=north] at (2.085,-0.32) {\textbf{1997}\\ Normalized 8-point\\ {\color{black!65}two-view geometry from 8 matches}};
+    \node[geo, anchor=south] at (3.170,0.32) {\textbf{2000}\\ Zhang\\ {\color{black!65}camera parameters from a planar pattern}};
+    \node[geo, anchor=north] at (4.255,-0.32) {\textbf{2004}\\ SIFT\\ {\color{black!65}scale-invariant local features}};
+    \node[geo, anchor=south] at (5.340,0.32) {\textbf{2008}\\ Semi-global matching\\ {\color{black!65}dense stereo}};
+    \node[lrn, anchor=north] at (6.425,-0.32) {\textbf{2014}\\ Eigen et al.\\ {\color{black!65}deep-network depth from one image}};
+    \node[geo, anchor=south] at (7.510,0.32) {\textbf{2015}\\ ORB-SLAM\\ {\color{black!65}feature-based monocular SLAM}};
+    \node[geo, anchor=north] at (8.595,-0.32) {\textbf{2016}\\ COLMAP\\ {\color{black!65}cameras and 3D points from a photo collection}};
+    \node[lrn, anchor=south] at (9.680,0.32) {\textbf{2019}\\ Monodepth2\\ {\color{black!65}self-supervised depth}};
+    \node[lrn, anchor=north] at (10.765,-0.32) {\textbf{2021}\\ DROID-SLAM\\ {\color{black!65}deep visual SLAM}};
+    \node[lrn, anchor=south] at (11.850,0.32) {\textbf{2024}\\ DUSt3R\\ {\color{black!65}3D points from two images, cameras unknown}};
+    \node[lrn, anchor=north] at (12.935,-0.32) {\textbf{2025}\\ VGGT\\ {\color{black!65}cameras, depth, points in one pass}};
+    \node[geo, text width=3.3cm, anchor=west] at (0.0,-2.45) {hand-designed geometry};
+    \node[lrn, text width=3.3cm, anchor=west] at (3.6,-2.45) {learned from data};
+    \node[anchor=west, text=black!65] at (7.2,-2.45) {Evenly spaced; years of the cited papers.};
+  \end{tikzpicture}}\\[0.9em]
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item The lecture follows this arc: the geometry first, then the learned components that replace parts of it.
+  \end{itemize}
+\end{frame}
+% ---- sections/3d-vision/camera_geometry ----
+\begin{frame}{Homogeneous Coordinates}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.57\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Homogeneous coordinates:} write the pixel $(u,v)$ as the 3-vector $(wu,\,wv,\,w)^\top$ for any $w\neq0$. All of them are the same point, $\tilde{\mathbf{x}}=(u,v,1)^\top\sim(wu,wv,w)^\top$, where $\sim$ means equal up to a nonzero scale.
+        \item Back to pixels: divide by the last entry, $(x_1,x_2,x_3)^\top\mapsto(x_1/x_3,\;x_2/x_3)$. Example: $(6,4,2)^\top\sim(3,2,1)^\top$ is the pixel $(3,2)$.
+        \item \textbf{Points at infinity} have $w=0$: $(1,2,0)^\top$ is the direction $(1,2)$, the point where all lines with that direction meet.
+        \item \textbf{Lines} are 3-vectors too: $\mathbf{l}=(a,b,c)^\top$ is the line $au+bv+c=0$, so $\tilde{\mathbf{x}}$ lies on it exactly when $\mathbf{l}^\top\tilde{\mathbf{x}}=0$. Two lines meet at $\mathbf{l}_1\times\mathbf{l}_2$: the parallel lines $u=1$ and $u=2$, i.e.\ $(1,0,-1)^\top$ and $(1,0,-2)^\top$, meet at $(0,1,0)^\top$, the point at infinity in the $v$ direction.
+        \item \textbf{Why:} perspective division becomes a matrix product (next slide), and a rotation plus a translation of a 3D point, written as the 4-vector $(X,Y,Z,1)^\top$, becomes a single $4\times4$ matrix.
+      \end{itemize}
+    \column{0.41\textwidth}
+      \centering
+      \vspace{0.3em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, x={(0.45cm,0.32cm)}, y={(0cm,1.0cm)}, z={(1.5cm,0cm)}]
+        \draw[->, black!60] (0,0,0) -- (0,0,2.75) node[right, black] {$w$};
+        \draw[->, black!60] (0,0,0) -- (0,1.25,0) node[above, black] {$v$};
+        \draw[->, black!60] (0,0,0) -- (1.25,0,0) node[above right=-1pt, black] {$u$};
+        \filldraw[draw=blue!60!black, fill=blue!10, fill opacity=0.8] (-1,-0.9,1) -- (1,-0.9,1) -- (1,1.1,1) -- (-1,1.1,1) -- cycle;
+        \node[blue!50!black, anchor=north west] at (1,-0.9,1) {plane $w=1$};
+        \draw[thick, red!70!black, ->] (0,0,0) -- (1.15,1.265,2.3);
+        \fill (0,0,0) circle (1.5pt) node[below] {origin};
+        \fill[red!70!black] (0.5,0.55,1) circle (1.6pt) node[above left=1pt and -1pt, black] {$(u,v,1)$};
+        \fill[red!70!black] (1,1.1,2) circle (1.6pt) node[above left=1pt and -1pt, black] {$(2u,2v,2)$};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Every homogeneous vector is a ray through the origin; the pixel is where that ray meets the plane $w=1$. After Hartley and Zisserman (2004), Ch.~2.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Pinhole Camera Model}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Pinhole model:} every ray from a scene point $\mathbf{X}=(X,Y,Z)^\top$ passes through the optical centre $C$ and meets the image plane at distance $f$ (the focal length) behind $C$, upside down. A virtual plane at $f$ in front of $C$ gives the same image unflipped; later figures use it.
+        \item Camera coordinates: origin at $C$, $Z$ along the optical axis (the line through $C$ perpendicular to the image plane), $X$ and $Y$ parallel to the image axes. Similar triangles give
+        \[ x = f\,\frac{X}{Z},\qquad y = f\,\frac{Y}{Z}\qquad (Z>0), \]
+        with $(x,y)$ in the units of $f$, e.g.\ millimetres.
+        \item In homogeneous coordinates the division becomes the scale, with $\tilde{\mathbf{X}}=(X,Y,Z,1)^\top$:
+        \[ \begin{pmatrix} x\\ y\\ 1\end{pmatrix} \sim \begin{pmatrix} fX\\ fY\\ Z\end{pmatrix} = \begin{bmatrix} f&0&0&0\\ 0&f&0&0\\ 0&0&1&0\end{bmatrix}\tilde{\mathbf{X}}. \]
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.6em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.86, every node/.style={transform shape}]
+        \coordinate (C) at (0,0);
+        \coordinate (X) at (4.5,2.0);
+        \coordinate (xv) at ($(C)!0.266667!(X)$);
+        \coordinate (xr) at ($(C)!-0.266667!(X)$);
+        \fill[green!14] (C) -- (4.5,0) -- (X) -- cycle;
+        \fill[orange!30] (C) -- (1.2,0) -- (xv) -- cycle;
+        \draw[dashed, gray] (-1.7,0) -- (5.3,0) node[right, black] {$Z$};
+        \draw[thick, blue!60!black] (1.2,-0.9) -- (1.2,1.3) node[above, align=center] {virtual\\image plane};
+        \draw[thick, black!45] (-1.2,-1.3) -- (-1.2,0.9) node[above, align=center, text=black!70] {real image\\(inverted)};
+        \draw[thick, red!70!black] (xr) -- (X);
+        \fill (C) circle (1.6pt) node[above left] {$C$};
+        \fill[red!70!black] (X) circle (1.6pt) node[above] {$\mathbf{X}=(X,Y,Z)$};
+        \fill[red!70!black] (xv) circle (1.5pt);
+        \fill[black!55] (xr) circle (1.5pt);
+        \draw[|<->|] (4.85,0) -- (4.85,2.0) node[midway, right] {$Y$};
+        \draw[|<->|] (1.45,0) -- (1.45,0.533333) node[midway, right] {$y$};
+        \draw[|<->|] (0,-0.45) -- (1.2,-0.45) node[midway, below] {$f$};
+        \draw[|<->|] (0,-1.05) -- (4.5,-1.05) node[midway, below] {$Z$};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Side view. The ray from $\mathbf{X}$ through $C$ meets the virtual plane at $y=fY/Z$ and the real image at $-fY/Z$; the two shaded triangles are similar. The depth $Z$ is divided out, so a single pixel cannot return it. Camera model after Hartley and Zisserman (2004), Ch.~6.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Intrinsics: From Image Plane to Pixels}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Pixels are not millimetres: each sensor pixel has a pitch (size) $\rho_x\times\rho_y$, and pixel $(0,0)$ sits at the top-left corner, away from the optical axis.
+        \item \textbf{Intrinsics $K$:} with the depth $\lambda=Z$,
+        \[ \lambda\begin{pmatrix}u\\ v\\ 1\end{pmatrix} = \underbrace{\begin{bmatrix} f_x & s & c_x\\ 0 & f_y & c_y\\ 0&0&1\end{bmatrix}}_{K}\begin{pmatrix}X\\ Y\\ Z\end{pmatrix}. \]
+        \item $f_x=f/\rho_x$ and $f_y=f/\rho_y$: focal lengths in pixels. $(c_x,c_y)$: the principal point, where the optical axis meets the image, usually near its centre. $s$: skew between the pixel axes, $\approx0$ for most cameras.
+        \item $K$ has 5 parameters and depends only on the camera itself (lens, sensor, zoom and focus setting); moving the camera leaves it unchanged.
+        \item \textbf{Field of view:} with the principal point at the centre of a $W$-pixel-wide image, the horizontal field of view is $\mathrm{HFOV}=2\arctan\!\big(W/(2f_x)\big)$.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{0.5em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex]
+        \fill[blue!8] (0,0) -- (-1.5,1.5) -- (1.5,1.5) -- cycle;
+        \draw (0,0) -- (-1.5,1.5);
+        \draw (0,0) -- (1.5,1.5);
+        \draw[very thick, blue!60!black] (-1.5,1.5) -- (1.5,1.5);
+        \draw[dashed] (0,0) -- (0,1.5);
+        \draw (0,0.55) arc[start angle=90, end angle=45, radius=0.55];
+        \node at (0.31,0.8) {$45^\circ$};
+        \fill (0,0) circle (1.5pt) node[below] {$C$};
+        \draw[|<->|] (-1.5,1.75) -- (1.5,1.75) node[midway, above] {$W=1920$ px};
+        \draw[|<->|] (1.8,0) -- (1.8,1.5) node[midway, right] {$f_x=960$ px};
+      \end{tikzpicture}\\[0.6em]
+      \begin{minipage}{\linewidth}\scriptsize\raggedright
+        \textbf{Worked example (top view):} a 1920-pixel-wide image with $\mathrm{HFOV}=90^\circ$ has
+        \[ f_x=\frac{W/2}{\tan(\mathrm{HFOV}/2)}=\frac{960}{\tan45^\circ}=960\ \text{px}. \]
+        The same camera from its hardware: a 3.0\,mm lens on pixels of pitch $3.125\,\mu\mathrm{m}$ gives $f_x=3.0\,\mathrm{mm}/3.125\,\mu\mathrm{m}=960$ px, and the 1920 pixels span 6.0\,mm.
+      \end{minipage}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Extrinsics and the Projection Matrix}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Extrinsics $[R\mid\mathbf{t}]$:} a rigid motion takes world coordinates to camera coordinates,
+        \[ \mathbf{X}_c = R\,\mathbf{X}_w+\mathbf{t}. \]
+        $R\in SO(3)$, the group of 3D rotations ($R^\top R=I$, $\det R=1$), has 3 degrees of freedom (DoF); $\mathbf{t}\in\mathbb{R}^3$ has 3 more.
+        \item In homogeneous form, $\tilde{\mathbf{X}}_c=T\,\tilde{\mathbf{X}}_w$ with $T=\begin{bmatrix}R&\mathbf{t}\\ \mathbf{0}^\top&1\end{bmatrix}\in SE(3)$, the group of rigid motions.
+        \item \textbf{Camera centre:} $\mathbf{X}_c=\mathbf{0}$ gives $\mathbf{C}=-R^\top\mathbf{t}$ in world coordinates; $\mathbf{t}$ is the world origin expressed in camera coordinates.
+        \item \textbf{Projection:}
+        \[ \lambda\,\tilde{\mathbf{x}} = K\,[R\mid\mathbf{t}]\,\tilde{\mathbf{X}} = P\,\tilde{\mathbf{X}}. \]
+        $P$ is $3\times4$ and defined up to scale: $12-1=11$ DoF, 5 intrinsic plus 6 extrinsic. $\lambda=Z_c$ is the depth; $\pi(K,R,\mathbf{t},\mathbf{X})$ denotes the resulting pixel $\mathbf{x}$.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \vspace{0.6em}
+      \begin{tcolorbox}[colframe=KAred, colback=gray!6, boxrule=0.5pt, left=4pt, right=4pt, top=3pt, bottom=3pt]
+        \footnotesize
+        \textbf{Worked example}\\[0.3em]
+        $f_x=f_y=500$, $s=0$, $(c_x,c_y)=(320,240)$; $R=I$, $\mathbf{t}=(0,0,4)^\top$; world point $\mathbf{X}_w=(1,\,0.5,\,0)^\top$, in metres.
+        \begin{enumerate}\itemsep0.3em
+          \item $\mathbf{X}_c=R\,\mathbf{X}_w+\mathbf{t}=(1,\,0.5,\,4)^\top$
+          \item $K\mathbf{X}_c=(500\cdot1+320\cdot4,\;500\cdot0.5+240\cdot4,\;4)^\top$\\ $=(1780,\,1210,\,4)^\top$
+          \item Divide by $\lambda=4$: $(u,v)=(445,\,302.5)$
+          \item $\mathbf{C}=-R^\top\mathbf{t}=(0,0,-4)^\top$: the camera is 4\,m behind the world origin.
+        \end{enumerate}
+      \end{tcolorbox}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Back-Projection: A Pixel Is a Ray}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.64\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Back-projection} inverts the projection for a pixel whose depth $Z$ is known ($s=0$):
+        \[ \mathbf{X}_c = Z\,K^{-1}\tilde{\mathbf{x}} = \Big(Z\,\frac{u-c_x}{f_x},\;\; Z\,\frac{v-c_y}{f_y},\;\; Z\Big)^{\!\top}, \]
+        and $\mathbf{X}_w = R^\top(\mathbf{X}_c-\mathbf{t})$ in world coordinates. Check: $(445,\,302.5)$ at $Z=4$ gives $(4\cdot125/500,\;4\cdot62.5/500,\;4)=(1,\,0.5,\,4)$.
+        \item Without $Z$ a pixel fixes only a ray, $\{\mu\,K^{-1}\tilde{\mathbf{x}}:\mu>0\}$. Depth means the $Z$ coordinate, measured along the optical axis; the distance along an off-axis ray is larger.
+        \item \textbf{Scale ambiguity:} scaling the scene and the translation by the same $\alpha>0$ changes no pixel, since $K[R\mid\alpha\mathbf{t}]\,(\alpha\mathbf{X}_w,1)^\top=\alpha\,K[R\mid\mathbf{t}]\,\tilde{\mathbf{X}}$. One moving camera therefore recovers depth only up to scale. A stereo pair with a known distance between the cameras (the baseline), an object of known size, or an IMU (inertial measurement unit: accelerometers and gyroscopes) fixes it.
+        \item A depth map $D(\mathbf{p})$, one depth per pixel $\mathbf{p}$, back-projects to a \textbf{point cloud}: an unordered set of 3D points $\{D(\mathbf{p})\,K^{-1}\tilde{\mathbf{p}}\}$, often with each pixel's colour.
+      \end{itemize}
+    \column{0.34\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.86, every node/.style={transform shape}]
+        \coordinate (C1) at (0,0);
+        \coordinate (C2) at (1,0);
+        \coordinate (C3) at (2,0);
+        \coordinate (X) at (0.6,1.6);
+        \coordinate (X2) at (1.2,3.2);
+        \foreach \c in {0,1,2} {\draw[thick, black!55] (\c-0.3,0.4) -- (\c+0.3,0.4);}
+        \draw[black!75] (C1) -- (X2);
+        \draw[thick, blue!70!black] (C2) -- (X);
+        \draw[thick, orange!85!black] (C3) -- (X2);
+        \fill (C1) circle (1.5pt) node[below] {$C_1$};
+        \fill[blue!70!black] (C2) circle (1.5pt) node[below] {$C_2$};
+        \fill[orange!85!black] (C3) circle (1.5pt) node[below] {$C_2'$};
+        \fill[blue!70!black] (X) circle (1.6pt) node[left] {$\mathbf{X}$};
+        \fill[orange!85!black] (X2) circle (1.6pt) node[left] {$2\mathbf{X}$};
+        \fill ($(C1)!0.25!(X)$) circle (1.2pt);
+        \fill[blue!70!black] ($(C2)!0.25!(X)$) circle (1.2pt);
+        \fill[orange!85!black] ($(C3)!0.125!(X2)$) circle (1.2pt);
+        \draw[|<->|, blue!70!black] (0,-0.62) -- (1,-0.62) node[midway, below] {baseline $B$};
+        \draw[|<->|, orange!85!black] (0,-1.2) -- (2,-1.2) node[midway, below] {$2B$};
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Top view, short bars are image planes. Doubling the scene and the baseline (orange) gives the same pixels: the orange ray is parallel to the blue one, and the black ray is shared.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Lens Distortion}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.60\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Lens distortion:} a real lens departs from the pinhole's central projection, mostly because its magnification changes with the distance from the principal point, so straight lines can image as curves. The pinhole model holds only after this is removed.
+        \item On normalized coordinates $(x,y)=(X/Z,\,Y/Z)$, the pinhole image for $f=1$, with $r^2=x^2+y^2$:
+        \[ \begin{aligned} x_d &= x\,(1+k_1r^2+k_2r^4+k_3r^6) + 2p_1xy + p_2(r^2+2x^2),\\ y_d &= y\,(1+k_1r^2+k_2r^4+k_3r^6) + p_1(r^2+2y^2) + 2p_2xy,\\ u &= f_x\,x_d+c_x,\quad v = f_y\,y_d+c_y\quad (s=0\text{ as in OpenCV}). \end{aligned} \]
+        \item \textbf{Radial} terms $k_1,k_2,k_3$ move points along the radius, more towards the border: barrel distortion when $1+k_1r^2+k_2r^4+k_3r^6$ decreases with $r$ (usually $k_1<0$), pincushion when it increases.
+        \item \textbf{Tangential} (decentering) terms $p_1,p_2$ come from lens elements that are not exactly centred and parallel to the sensor.
+        \item \textbf{Calibration} estimates $K$ and these coefficients (next slides); images or keypoints are then undistorted by inverting this map numerically.
+      \end{itemize}
+    \column{0.38\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.95, every node/.style={transform shape}]
+        \foreach \kk/\xo/\lab in {-0.12/0/{barrel, $k_1=-0.12$}, 0.12/2.85/{pincushion, $k_1=+0.12$}} {
+          \begin{scope}[xshift=\xo cm]
+            \foreach \g in {-1,-0.5,0,0.5,1} {
+              \draw[black!28] (\g,-1) -- (\g,1);
+              \draw[black!28] (-1,\g) -- (1,\g);
+            }
+            \foreach \g in {-1,-0.5,0,0.5,1} {
+              \draw[blue!70!black, thick] plot[domain=-1:1, samples=25, smooth, variable=\t] ({(\g)*(1+(\kk)*((\g)*(\g)+(\t)*(\t)))}, {(\t)*(1+(\kk)*((\g)*(\g)+(\t)*(\t)))});
+              \draw[blue!70!black, thick] plot[domain=-1:1, samples=25, smooth, variable=\t] ({(\t)*(1+(\kk)*((\g)*(\g)+(\t)*(\t)))}, {(\g)*(1+(\kk)*((\g)*(\g)+(\t)*(\t)))});
+            }
+            \node[below] at (0,-1.3) {\lab};
+          \end{scope}
+        }
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Grey: a square grid of half-width 1 in normalized coordinates. Blue: its image under the radial term $k_1$ alone. A real camera with a 6\,mm lens, calibrated by Zhang (MSR-TR-98-71, Table~1), has $k_1=-0.228$, $k_2=0.190$: barrel.\par}\vspace{0.3em}
+      {\scriptsize Model: Brown (1971), Eq.~20, written there as the inverse correction; forward form and names from OpenCV calib3d, \href{https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html}{docs.opencv.org}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Homographies: Planes and Pure Rotations}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.60\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.15em
+        \item A \textbf{homography} is an invertible $3\times3$ matrix on homogeneous pixels, $\tilde{\mathbf{x}}'\sim H\tilde{\mathbf{x}}$, defined up to scale (8~DoF). It maps lines to lines.
+        \item \textbf{Plane-induced homography:} put the world plane at $Z=0$. The third column $\mathbf{r}_3$ of $R=[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{r}_3]$ then drops out:
+        \[ \lambda\tilde{\mathbf{x}} = K[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{r}_3\ \mathbf{t}]\,(X,Y,0,1)^\top = \underbrace{K[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{t}]}_{H}\,(X,Y,1)^\top. \]
+        Two views of the same plane are therefore related by $H_2H_1^{-1}$.
+        \item \textbf{Pure rotation} (no translation, as for a panorama): $\tilde{\mathbf{x}}'\sim KRK^{-1}\tilde{\mathbf{x}}$ for every point, whatever its depth.
+        \item \textbf{DLT} (direct linear transform): with $\mathbf{a}^\top,\mathbf{b}^\top,\mathbf{c}^\top$ the rows of $H$, $u'=\mathbf{a}^\top\tilde{\mathbf{x}}/\mathbf{c}^\top\tilde{\mathbf{x}}$ and $v'=\mathbf{b}^\top\tilde{\mathbf{x}}/\mathbf{c}^\top\tilde{\mathbf{x}}$ give two equations per match,
+        \[ \mathbf{a}^\top\tilde{\mathbf{x}}-u'\,\mathbf{c}^\top\tilde{\mathbf{x}}=0,\qquad \mathbf{b}^\top\tilde{\mathbf{x}}-v'\,\mathbf{c}^\top\tilde{\mathbf{x}}=0, \]
+        linear in the 9 entries $\mathbf{h}$ of $H$. Stack $n\geq4$ matches into $A\mathbf{h}=\mathbf{0}$ ($A$ is $2n\times9$); $\mathbf{h}$ is the right singular vector of $A$ with the smallest singular value (SVD). First translate and scale each image's points to zero mean and mean distance $\sqrt{2}$ (matrices $T$, $T'$), solve for $\hat{H}$, then undo it: $H=T'^{-1}\hat{H}\,T$.
+        \item Wrong matches (outliers) ruin this fit; RANSAC (random sample consensus) removes them.
+      \end{itemize}
+    \column{0.38\textwidth}
+      \centering
+      \vspace{0.8em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=1.12, every node/.style={transform shape}, gridln/.style={blue!55!black, thin}]
+        \fill[blue!6] (0,0) -- (2.2,0.25) -- (1.75,1.85) -- (0.35,1.6) -- cycle;
+        \draw[gridln] (0.514,0.058) -- (0.685,1.660);
+        \draw[gridln] (1.051,0.119) -- (1.030,1.721);
+        \draw[gridln] (1.613,0.183) -- (1.385,1.785);
+        \draw[gridln] (0.097,0.446) -- (2.072,0.706);
+        \draw[gridln] (0.178,0.812) -- (1.968,1.074);
+        \draw[gridln] (0.244,1.118) -- (1.883,1.378);
+        \draw[gridln] (0.301,1.377) -- (1.811,1.633);
+        \draw[thick] (0,0) -- (2.2,0.25) -- (1.75,1.85) -- (0.35,1.6) -- cycle;
+        \foreach \p in {(0,0),(2.2,0.25),(1.75,1.85),(0.35,1.6)} {\fill[red!70!black] \p circle (1.5pt);}
+        \node[below] at (1.1,-0.05) {photographed page};
+        \begin{scope}[xshift=3.15cm]
+          \fill[blue!6] (0,0) rectangle (1.4,1.98);
+          \foreach \x in {0.35,0.7,1.05} {\draw[gridln] (\x,0) -- (\x,1.98);}
+          \foreach \y in {0.396,0.792,1.188,1.584} {\draw[gridln] (0,\y) -- (1.4,\y);}
+          \draw[thick] (0,0) rectangle (1.4,1.98);
+          \foreach \p in {(0,0),(1.4,0),(1.4,1.98),(0,1.98)} {\fill[red!70!black] \p circle (1.5pt);}
+          \node[below] at (0.7,-0.05) {rectified};
+        \end{scope}
+        \draw[->, thick] (2.3,1.0) -- (3.0,1.0) node[midway, above] {$H$};
+      \end{tikzpicture}\\[0.5em]
+      {\scriptsize Four corner matches (red) fix $H$, and every grid line of the photographed page lands on its place in the upright page. A bird's-eye view of a road applies the same mapping to the road plane. After Hartley and Zisserman (2004), Ch.~4 and~13.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Calibrating a Camera with a Planar Pattern}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.61\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item Zhang's calibration method uses a flat pattern of known geometry, such as a printed checkerboard, as the plane $Z=0$, so every corner has known coordinates $(X,Y,0)$.
+        \item The camera sees the pattern ``at a few (at least two) different orientations''; the camera or the board may move, and the motion need not be known.
+        \item \textbf{Per view $i$:} detect the corners and fit the plane-induced $H_i=[\mathbf{h}_1\ \mathbf{h}_2\ \mathbf{h}_3]\sim K[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{t}]$ by DLT ($\mathbf{r}_1,\mathbf{r}_2,\mathbf{t}$ of view $i$, index dropped). Since $\mathbf{r}_1\perp\mathbf{r}_2$ and $\lVert\mathbf{r}_1\rVert=\lVert\mathbf{r}_2\rVert$,
+        \[ \mathbf{h}_1^\top\omega\,\mathbf{h}_2=0,\qquad \mathbf{h}_1^\top\omega\,\mathbf{h}_1=\mathbf{h}_2^\top\omega\,\mathbf{h}_2,\qquad \omega=K^{-\top}K^{-1}. \]
+        \item \textbf{Closed form:} two linear equations per view in the 6 entries of the symmetric $\omega$, solved by SVD; 3 views suffice in general, 2 with zero skew. Then $K$ follows from $\omega$, and $R_i,\mathbf{t}_i$ from each $H_i$.
+        \item \textbf{Refinement:} nonlinear least squares over $K$, the distortion coefficients $\mathbf{k}$ and all poses, minimizing the squared \textbf{reprojection error}, the pixel distance between each observed corner $\mathbf{x}_{ij}$ and the projection of its known point $\mathbf{X}_j$, with the distortion map (coefficients $\mathbf{k}$) applied before $K$:
+        \[ \textstyle\sum_i\sum_j \big\lVert\mathbf{x}_{ij}-\pi(K,\mathbf{k},R_i,\mathbf{t}_i,\mathbf{X}_j)\big\rVert^2. \]
+        On Zhang's $640\times480$ camera with 5 views, the root-mean-square (RMS) error fell from 0.881\,px (closed form) to 0.335\,px.
+      \end{itemize}
+    \column{0.37\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.53\textheight,keepaspectratio]{images/3d-vision/zhang_fig4_calibration_views.jpg}\\[0.2em]
+      {\scriptsize The five views of Zhang's real-data experiment: $8\times8$ separate squares, 256 corners, 17\,cm wide. Z.~Zhang, ``A Flexible New Technique for Camera Calibration,'' IEEE TPAMI 2000, \href{https://doi.org/10.1109/34.888718}{doi:10.1109/34.888718}; figure from the report \href{https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr98-71.pdf}{MSR-TR-98-71}, Figure~4.\par}
+  \end{columns}
+\end{frame}
+% ---- sections/3d-vision/two_view_geometry ----
+\begin{frame}{Local Features: Detect, Describe, Match}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Detect} repeatable points: the same corner or blob is found again from another viewpoint.
+        \item \textbf{Describe} each point by a vector computed from its neighbourhood, built to change little under rotation, scale and illumination. \textbf{Match} by nearest neighbour in descriptor space.
+        \item \textbf{SIFT} (Scale Invariant Feature Transform; Lowe, 2004): keypoints are extrema of a difference-of-Gaussians scale space (differences of successively blurred copies of the image). The descriptor holds gradient-orientation histograms over $4\times4$ cells $\times$ 8 bins $=128$ values, measured relative to the keypoint's dominant orientation.
+        \item \textbf{ORB} (Oriented FAST and Rotated BRIEF; Rublee et al., 2011): FAST corners (an intensity test on a ring of pixels) given an orientation, and a 256-bit string of pixel-pair intensity comparisons rotated with the keypoint, compared by Hamming distance (the number of differing bits). On the same 640$\times$480 images with about 1000 features: 15.3\,ms per frame against 5228.7\,ms for SIFT.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.40\textheight,keepaspectratio]{images/3d-vision/sift_fig11_distance_ratio_pdf.png}\\[0.2em]
+      {\scriptsize Lowe, ``Distinctive Image Features from Scale-Invariant Keypoints,'' IJCV 60(2), 2004, \href{https://doi.org/10.1023/B:VISI.0000029664.99615.94}{doi:10.1023/B:VISI.0000029664.99615.94}, Figure~11.\par}
+      \vspace{0.5em}
+      \raggedright\footnotesize
+      \textbf{Ratio test:} keep the nearest neighbour only if $d_1/d_2<0.8$, where $d_1$ and $d_2$ are the distances to the closest and second-closest descriptors. Correct matches (solid curve) have low ratios; Lowe reports that the 0.8 threshold ``eliminates 90\% of the false matches while discarding less than 5\% of the correct matches.''
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Learned Detectors and Matchers}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{SuperPoint} (DeTone et al., 2018): one fully convolutional network, a shared encoder with two heads (keypoint heatmap, 256-D descriptors), run once per image. Self-supervised: a detector trained on rendered synthetic shapes with known corners labels real images by \emph{homographic adaptation}, pooling its detections over many random homographic warps of each image.
+        \item \textbf{SuperGlue} matches two keypoint sets jointly with self- and cross-attention and a Sinkhorn assignment.
+        \item \textbf{LightGlue} (Lindenberger et al., 2023) adapts its computation to the pair. After each layer it predicts how confident each point is, stops once enough points are confident (depth), and drops points it is sure are unmatchable (width). For pose estimation on MegaDepth-1500 (1500 outdoor image pairs): 31.4\,ms per pair against 70.0\,ms for SuperGlue, at similar accuracy.
+        \item \textbf{LoFTR} (Local Feature TRansformer; Sun et al., 2021) has no detector. Self- and cross-attention over a dense grid of 1/8-resolution features give coarse matches (mutual nearest neighbours), each refined to sub-pixel in a window of 1/2-resolution features. It finds matches on texture-less walls, where detectors struggle to find repeatable points.
+        \item \textbf{RoMa} (Edstedt et al., 2024): dense matching, a warp plus a certainty for every pixel, from frozen DINOv2 coarse features and ConvNet fine features.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \vspace{0.8em}
+      \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/3d-vision/lightglue_fig1_speed_accuracy.png}\\[0.2em]
+      {\scriptsize ``LightGlue matches sparse features faster and better than existing approaches like SuperGlue.'' Lindenberger et al., ``LightGlue: Local Feature Matching at Light Speed,'' ICCV 2023, \href{https://arxiv.org/abs/2306.13643v1}{arXiv:2306.13643v1}, Figure~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Epipolar Geometry}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \centering
+      % Exact 3D construction in an orthographic view (45 deg elevation): cameras toed in by
+      % 45 deg, focal distance 1, image planes 2.5 x 1.1. Epipoles and image points are computed
+      % ray-plane intersections, so they lie on their planes, rays and epipolar lines.
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          x={(1.4cm,0cm)}, y={(0cm,0.99cm)}, z={(0cm,0.99cm)},
+          pt/.style={circle, fill=black, inner sep=1.1pt},
+          cand/.style={circle, draw=black, fill=white, inner sep=1.0pt},
+          epi/.style={red!75!black, thick},
+          imgplane/.style={draw=blue!55!black, fill=blue!12, fill opacity=0.8}]
+        \coordinate (C1) at (0,0,0);
+        \coordinate (C2) at (4.6,0,0);
+        \coordinate (X) at (2.3,1,2.8);
+        \coordinate (Xa) at (1.035,0.45,1.26);
+        \coordinate (Xb) at (1.61,0.7,1.96);
+        \coordinate (e1) at (1.414,0,0);
+        \coordinate (e2) at (3.186,0,0);
+        \coordinate (x1) at (0.638,0.277,0.776);
+        \coordinate (x2) at (3.962,0.277,0.776);
+        \coordinate (x2a) at (3.555,0.132,0.369);
+        \coordinate (x2b) at (3.746,0.2,0.56);
+        \fill[orange!16] (C1) -- (X) -- (C2) -- cycle;
+        \filldraw[imgplane] (-0.177,-0.55,1.591) -- (1.591,-0.55,-0.177) -- (1.591,0.55,-0.177) -- (-0.177,0.55,1.591) -- cycle;
+        \filldraw[imgplane] (3.009,-0.55,-0.177) -- (4.777,-0.55,1.591) -- (4.777,0.55,1.591) -- (3.009,0.55,-0.177) -- cycle;
+        \draw[thick] (C1) -- (C2);
+        \draw (C1) -- (X);
+        \draw (C2) -- (X);
+        \draw[densely dashed, black!60] (C2) -- (Xa);
+        \draw[densely dashed, black!60] (C2) -- (Xb);
+        \draw[epi] (1.591,-0.063,-0.177) -- (-0.126,0.55,1.54);
+        \draw[epi] (3.009,-0.063,-0.177) -- (4.726,0.55,1.54);
+        \node[pt] at (C1) {};
+        \node[pt] at (C2) {};
+        \node[pt] at (X) {};
+        \node[cand] at (Xa) {};
+        \node[cand] at (Xb) {};
+        \node[pt, fill=red!75!black] at (e1) {};
+        \node[pt, fill=red!75!black] at (e2) {};
+        \node[pt] at (x1) {};
+        \node[pt] at (x2) {};
+        \node[cand] at (x2a) {};
+        \node[cand] at (x2b) {};
+        \node[below left] at (C1) {$C_1$};
+        \node[below right] at (C2) {$C_2$};
+        \node[above] at (2.3,0,0) {baseline};
+        \node[above] at (X) {$\mathbf{X}$};
+        \node[left] at (Xa) {$\mathbf{X}'$};
+        \node[left] at (Xb) {$\mathbf{X}''$};
+        \node[left] at (x1) {$\mathbf{x}_1$};
+        \node[right] at (x2) {$\mathbf{x}_2$};
+        \node[below left] at (e1) {$\mathbf{e}_1$};
+        \node[below right] at (e2) {$\mathbf{e}_2$};
+        \node[left, red!75!black] at (-0.126,0.55,1.54) {$\mathbf{l}_1$};
+        \node[right, red!75!black] at (4.726,0.55,1.54) {$\mathbf{l}_2$};
+        \node[anchor=south west, blue!55!black] at (-0.177,0.55,1.591) {image 1};
+        \node[anchor=south east, blue!55!black] at (4.777,0.55,1.591) {image 2};
+      \end{tikzpicture}
+    \column{0.40\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item The baseline joins the camera centres $C_1$ and $C_2$. Together with a scene point $\mathbf{X}$ it spans the \textbf{epipolar plane} (shaded).
+        \item The \textbf{epipoles} $\mathbf{e}_1,\mathbf{e}_2$ are where the baseline pierces the image planes: $\mathbf{e}_2$ is the image of $C_1$ in view 2, and $\mathbf{e}_1$ the image of $C_2$ in view 1.
+        \item The epipolar plane cuts the image planes in the \textbf{epipolar lines} $\mathbf{l}_1,\mathbf{l}_2$. Every point on the ray through $\mathbf{x}_1$ ($\mathbf{X}$, $\mathbf{X}'$, $\mathbf{X}''$) lies in that plane, so its image in view 2 lies on $\mathbf{l}_2$.
+        \item The search for the match of $\mathbf{x}_1$ shrinks from the whole image (2D) to the line $\mathbf{l}_2$ (1D). All epipolar lines of an image pass through its epipole.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Essential and Fundamental Matrices}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Take camera 1 as the world frame: a point at $\mathbf{X}_1$ in camera 1 is at $\mathbf{X}_2=R\,\mathbf{X}_1+\mathbf{t}$ in camera 2, so $\mathbf{t}$ is the position of $C_1$ seen from $C_2$.
+        \item The normalized coordinates, written homogeneously as $\hat{\mathbf{x}}_i=K_i^{-1}\tilde{\mathbf{x}}_i=(x_i,y_i,1)^\top$, are ray directions: $\mathbf{X}_i=Z_i\,\hat{\mathbf{x}}_i$, with $Z_i$ the depth in camera $i$.
+        \item In camera-2 axes, $\hat{\mathbf{x}}_2$, $\mathbf{t}$ and $R\hat{\mathbf{x}}_1$ all lie in the epipolar plane, so they are coplanar: $\hat{\mathbf{x}}_2\cdot(\mathbf{t}\times R\hat{\mathbf{x}}_1)=0$, that is
+        \[ \hat{\mathbf{x}}_2^\top E\,\hat{\mathbf{x}}_1=0,\qquad E=[\mathbf{t}]_\times R, \]
+        with the cross-product matrix $[\mathbf{t}]_\times=\left[\begin{smallmatrix}0&-t_3&t_2\\ t_3&0&-t_1\\ -t_2&t_1&0\end{smallmatrix}\right]$, so that $[\mathbf{t}]_\times\mathbf{a}=\mathbf{t}\times\mathbf{a}$ for any vector $\mathbf{a}$.
+        \item Substituting $\hat{\mathbf{x}}_i=K_i^{-1}\tilde{\mathbf{x}}_i$ moves the constraint to pixels: $\tilde{\mathbf{x}}_2^\top F\,\tilde{\mathbf{x}}_1=0$ with $F=K_2^{-\top}E\,K_1^{-1}$.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      {\footnotesize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.55cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.2cm}@{}}
+        \toprule
+         & \textbf{Essential} $E$ & \textbf{Fundamental} $F$ \\
+        \midrule
+        Points & normalized $\hat{\mathbf{x}}$ ($K$ known) & pixels $\tilde{\mathbf{x}}$ \\
+        \addlinespace[0.3em]
+        Degrees of freedom & 5: 3 for $R$, 3 for $\mathbf{t}$, minus 1 for scale & 7: 9 entries, minus 1 for scale, minus 1 for $\det F=0$ \\
+        \addlinespace[0.3em]
+        Rank & 2, singular values $(\sigma,\sigma,0)$ & 2 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Epipolar line} of $\tilde{\mathbf{x}}_1$ in image 2: $\mathbf{l}_2=F\tilde{\mathbf{x}}_1$, so its match satisfies $\tilde{\mathbf{x}}_2^\top\mathbf{l}_2=0$.
+        \item \textbf{Epipoles} are the null vectors: $F\mathbf{e}_1=\mathbf{0}$ and $F^\top\mathbf{e}_2=\mathbf{0}$.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Hartley and Zisserman, \emph{Multiple View Geometry in Computer Vision}, 2nd ed., 2004, \href{https://doi.org/10.1017/CBO9780511811685}{doi:10.1017/CBO9780511811685}, Table~9.1 and Section~9.6.\par}
+\end{frame}
+
+\begin{frame}{Estimating F: The Eight-Point Algorithm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item A match $(u_1,v_1)\leftrightarrow(u_2,v_2)$ turns $\tilde{\mathbf{x}}_2^\top F\tilde{\mathbf{x}}_1=0$ into one linear equation in the 9 entries $\mathbf{f}=(F_{11},F_{12},\dots,F_{33})^\top$:
+        \[ (u_2u_1,\ u_2v_1,\ u_2,\ v_2u_1,\ v_2v_1,\ v_2,\ u_1,\ v_1,\ 1)\,\mathbf{f}=0. \]
+        \item Stack $n\geq8$ matches into $A\mathbf{f}=\mathbf{0}$, with $A$ of size $n\times9$. The minimizer of $\lVert A\mathbf{f}\rVert$ subject to $\lVert\mathbf{f}\rVert=1$ is the right singular vector of $A$ for its smallest singular value.
+        \item \textbf{Enforce rank 2:} from $F=U\,\mathrm{diag}(\sigma_1,\sigma_2,\sigma_3)\,V^\top$ keep $U\,\mathrm{diag}(\sigma_1,\sigma_2,0)\,V^\top$, the closest singular matrix in Frobenius norm (root of the sum of squared entries). Without it the epipolar lines do not meet in a single epipole.
+      \end{itemize}
+      \vspace{0.3em}
+      {\scriptsize Hartley, ``In Defense of the Eight-Point Algorithm,'' TPAMI 19(6), 1997, \href{https://doi.org/10.1109/34.601246}{doi:10.1109/34.601246}. Nist\'er, ``An Efficient Solution to the Five-Point Relative Pose Problem,'' TPAMI 26(6), 2004, \href{https://doi.org/10.1109/TPAMI.2004.17}{doi:10.1109/TPAMI.2004.17}.\par}
+    \column{0.48\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Normalize first} (Hartley, 1997), with translate-and-scale matrices $T_i$ as for the homography DLT: estimate $\hat{F}$ from the points $T_i\tilde{\mathbf{x}}_i$, then undo it: $F=T_2^\top\hat{F}\,T_1$.
+        \item \textbf{Why:} with pixel coordinates near 100, a row of $A$ mixes entries near $10^4$ with entries equal to 1, so $A^\top A$ has entries from $10^8$ down to 1 and a condition number (eigenvalue ratio) of at least about $10^4$. Small noise then swings the solution; after normalization the linear algorithm is comparable with the best iterative ones.
+        \item \textbf{Minimal solvers:} 7 matches leave a 2-D null space, $F=\alpha F_1+(1-\alpha)F_2$, and $\det F=0$ is a cubic in $\alpha$: up to 3 solutions. With $K$ known, 5 matches fix $E$ (Nist\'er, 2004) as roots of a tenth-degree polynomial: up to 10 solutions.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{RANSAC: Fitting Despite Outliers}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      {\footnotesize \textbf{RANSAC} (random sample consensus; Fischler and Bolles, 1981) repeats $N$ times:\par}
+      \begin{enumerate}\footnotesize\itemsep0.15em
+        \item Sample a minimal set of $s$ matches at random.
+        \item Fit the model to them: four-point homography, five-point $E$, seven- or eight-point $F$.
+        \item Count the \textbf{inliers}: matches whose error is below a threshold $\tau$ (for $F$, the distance from $\tilde{\mathbf{x}}_2$ to its epipolar line $F\tilde{\mathbf{x}}_1$).
+        \item Keep the model with the most inliers.
+      \end{enumerate}
+      {\footnotesize Finally, refit the best model on all of its inliers.\par}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item With inlier ratio $w$, a sample is outlier-free with probability $w^s$, and all $N$ samples fail with probability $(1-w^s)^N$. Asking for success probability $p$:
+      \end{itemize}
+      \[ N=\frac{\log(1-p)}{\log(1-w^s)} \]
+    \column{0.50\textwidth}
+      \centering
+      {\footnotesize Samples $N$ for $p=0.99$ (rounded up)\par}
+      \vspace{0.3em}
+      {\footnotesize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+         & $s=4$ & $s=5$ & $s=7$ & $s=8$ \\
+         & $H$ & $E$ & $F$ & $F$ \\
+        \midrule
+        $w=0.5$ & 72 & 146 & 588 & 1177 \\
+        $w=0.3$ & 567 & 1893 & 21\,055 & 70\,188 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.6em}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item $N$ grows exponentially with the sample size $s$. At 30\% inliers the eight-point algorithm needs about 37 times as many samples as the five-point solver (70\,188 against 1893).
+        \item This is why minimal solvers matter: they shrink $s$ inside the exponent.
+      \end{itemize}
+      \vspace{0.2em}
+      {\scriptsize Fischler and Bolles, ``Random Sample Consensus: A Paradigm for Model Fitting with Applications to Image Analysis and Automated Cartography,'' \emph{Communications of the ACM} 24(6), 1981, \href{https://doi.org/10.1145/358669.358692}{doi:10.1145/358669.358692}, which derives the same number of trials.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Relative Pose and Triangulation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Four candidates.} Take the SVD $E=U\,\mathrm{diag}(1,1,0)\,V^\top$ with $\det U=\det V=1$. Then
+        \[ R\in\{UWV^\top,\ UW^\top V^\top\},\qquad \mathbf{t}=\pm\mathbf{u}_3, \]
+        with $W=\left[\begin{smallmatrix}0&-1&0\\ 1&0&0\\ 0&0&1\end{smallmatrix}\right]$ and $\mathbf{u}_3$ the last column of $U$.
+        \item \textbf{Cheirality} (a point must lie in front of a camera): triangulate a match with each candidate; only one puts it at positive depth in both views.
+        \item \textbf{Scale:} $E$ is defined only up to scale (any multiple of $E$ satisfies $\hat{\mathbf{x}}_2^\top E\,\hat{\mathbf{x}}_1=0$), so the length of $\mathbf{t}$ is not observable and is set to $\lVert\mathbf{t}\rVert=1$. Metric scale needs outside information, such as a known length.
+        \item \textbf{Triangulation (DLT):} $\tilde{\mathbf{x}}\times P\tilde{\mathbf{X}}=\mathbf{0}$ gives two independent equations per view, $u\,\mathbf{p}^{3\top}\tilde{\mathbf{X}}-\mathbf{p}^{1\top}\tilde{\mathbf{X}}=0$ and $v\,\mathbf{p}^{3\top}\tilde{\mathbf{X}}-\mathbf{p}^{2\top}\tilde{\mathbf{X}}=0$, with $\mathbf{p}^{k\top}$ row $k$ of $P$. Stack both views into a $4\times4$ system, take the SVD null vector, then refine $\mathbf{X}$ by minimizing the reprojection error.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      % Exact geometry: point at depth 3, ray error +-3 deg; the red regions are the computed
+      % intersections of the two error wedges (depth extent 2.84 for baseline 0.8, 0.69 for 4).
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, x=0.72cm, y=0.72cm,
+          cam/.style={circle, fill=black, inner sep=1.1pt},
+          wedgeone/.style={fill=blue!30, fill opacity=0.45},
+          wedgetwo/.style={fill=orange!45, fill opacity=0.45},
+          region/.style={fill=red!65, draw=red!70!black}]
+        \fill[wedgeone] (-0.4,0) -- (0.05,5.6) -- (0.647,5.6) -- cycle;
+        \fill[wedgetwo] (0.4,0) -- (-0.647,5.6) -- (-0.05,5.6) -- cycle;
+        \filldraw[region] (0,2.138) -- (0.16,2.992) -- (0,4.977) -- (-0.16,2.992) -- cycle;
+        \draw[thick] (-0.4,0) -- (0.4,0);
+        \node[cam] at (-0.4,0) {};
+        \node[cam] at (0.4,0) {};
+        \node[below, align=center] at (0,-0.12) {short\\baseline};
+        \fill[wedgeone] (1.4,0) -- (3.893,4.2) -- (4.529,4.2) -- cycle;
+        \fill[wedgetwo] (5.4,0) -- (2.271,4.2) -- (2.907,4.2) -- cycle;
+        \filldraw[region] (3.4,2.684) -- (3.626,2.988) -- (3.4,3.37) -- (3.174,2.988) -- cycle;
+        \draw[thick] (1.4,0) -- (5.4,0);
+        \node[cam] at (1.4,0) {};
+        \node[cam] at (5.4,0) {};
+        \node[below, align=center] at (3.4,-0.12) {wide\\baseline};
+        \node[cam, fill=white, draw=black, inner sep=0.8pt] at (0,3) {};
+        \node[cam, fill=white, draw=black, inner sep=0.8pt] at (3.4,3) {};
+        \node[left] at (-0.2,3) {$\mathbf{X}$};
+        \node[left] at (3.1,3) {$\mathbf{X}$};
+      \end{tikzpicture}\\[0.3em]
+      {\scriptsize\raggedright Both cameras see $\mathbf{X}$ (white dot) with the same $\pm3^\circ$ ray error. With nearly parallel rays (short baseline, little parallax) the possible positions (red) stretch about four times as far in depth.\par}
+  \end{columns}
+\end{frame}
+% ---- sections/3d-vision/stereo ----
+\begin{frame}{Rectified Stereo: Depth from Disparity}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Rectified rig:} two cameras with the same $K$ (zero skew, $f_x=f_y$, written $f$ and in pixels from here on) and parallel optical axes, centres $C_L$ and $C_R$ a baseline $B$ apart along $x$. A point $\mathbf{X}=(X,Y,Z)^\top$ in left-camera coordinates lands on the same row $v$ in both images.
+        \item \textbf{Columns}, by the pinhole model:
+        \[ u_L = \frac{fX}{Z}+c_x, \qquad u_R = \frac{f\,(X-B)}{Z}+c_x . \]
+        \item \textbf{Disparity} $d = u_L - u_R$ (pixels); $c_x$ cancels:
+        \[ d = \frac{fB}{Z} \quad\Longleftrightarrow\quad Z = \frac{fB}{d} \quad (\text{in the units of } B). \]
+        \item \textbf{Similar triangles} (shaded; $f$, $d$ as lengths on the image plane): apex $\mathbf{X}$, bases $B$ at depth $0$ and $B-d$ at depth $f$, so $(B-d)/(Z-f) = B/Z$, again $Z = fB/d$. Only $f/d$ enters, so pixel units give the same $Z$.
+        \item Depth is inversely proportional to disparity: near points shift a lot, and $d \to 0$ as $Z \to \infty$.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex]
+        % f/Z = 1.4/4 = 0.35, so the points at fraction 0.35 along each ray lie on the image planes
+        \coordinate (CL) at (0,0);
+        \coordinate (CR) at (3,0);
+        \coordinate (X) at (1.2,4);
+        \coordinate (xL) at ($(CL)!0.35!(X)$);
+        \coordinate (xR) at ($(CR)!0.35!(X)$);
+        \fill[blue!8] (CL) -- (CR) -- (X) -- cycle;
+        \fill[blue!22] (xL) -- (xR) -- (X) -- cycle;
+        \draw[dashed, gray] (CL) -- (0,1.4);
+        \draw[dashed, gray] (CR) -- (3,1.4);
+        \draw[very thick] (-1.0,1.4) -- (1.0,1.4);
+        \draw[very thick] (2.0,1.4) -- (4.0,1.4);
+        \draw[thick, red!70!black] (CL) -- (X) -- (CR);
+        \fill (CL) circle (1.6pt) node[below=2pt] {$C_L$};
+        \fill (CR) circle (1.6pt) node[below=2pt] {$C_R$};
+        \fill[red!70!black] (X) circle (1.8pt) node[above=1pt] {$\mathbf{X}$};
+        \fill (xL) circle (1.3pt);
+        \fill (xR) circle (1.3pt);
+        \node at (1.5,1.2) {$B-d$};
+        \draw[<->] (0,1.62) -- node[above] {$u_L$} (0.42,1.62);
+        \draw[<->] (3,1.62) -- node[above] {$u_R$} (2.37,1.62);
+        \draw[gray] (0,-0.45) -- (0,-0.8);
+        \draw[gray] (3,-0.45) -- (3,-0.8);
+        \draw[<->] (0,-0.68) -- node[below] {$B$} (3,-0.68);
+        \draw[gray] (-0.12,0) -- (-1.45,0);
+        \draw[gray] (-1.05,1.4) -- (-1.45,1.4);
+        \draw[<->] (-1.35,0) -- node[left] {$f$} (-1.35,1.4);
+        \draw[gray] (3.12,0) -- (4.65,0);
+        \draw[gray, dotted] (1.35,4) -- (4.65,4);
+        \draw[<->] (4.55,0) -- node[right] {$Z$} (4.55,4);
+        \node[align=left, anchor=west] at (-1.45,2.75) {image planes\\ at depth $f$};
+        \draw[gray, ->] (-0.75,2.45) -- (-0.6,1.48);
+      \end{tikzpicture}\\[0.2em]
+      {\scriptsize Top view. The rays from $C_L$ and $C_R$ meet at $\mathbf{X}$. $u_L$ and $u_R$ are measured from each principal point ($u_R<0$ here).\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Stereo Rectification}
+  \centering
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.72, every node/.style={transform shape}]
+    % Computed example (Python): converging pair with K = diag(500,500,1) + (320,240), baseline along x,
+    % rectified as in Fusiello et al. (2000); 0.0042 cm per pixel, image y axis pointing down.
+    \node at (2.81,0.75) {\textbf{Before:} converging cameras};
+    \node at (9.51,0.75) {\textbf{After:} $H_L$ and $H_R$ applied};
+    \draw[thick] (0,0) rectangle (2.688,-2.016);
+    \draw[thick] (2.940,0) rectangle (5.628,-2.016);
+    \draw[red!75!black] (0,-0.294) -- (2.688,-0.626);
+    \draw[red!75!black] (5.628,-0.479) -- (2.940,-0.751);
+    \draw[blue!75!black] (0,-0.855) -- (2.688,-1.083);
+    \draw[blue!75!black] (5.628,-1.025) -- (2.940,-1.207);
+    \draw[green!50!black] (0,-1.272) -- (2.688,-1.423);
+    \draw[green!50!black] (5.628,-1.445) -- (2.940,-1.557);
+    \fill[red!75!black] (1.218,-0.444) circle (1.5pt);
+    \fill[red!75!black] (4.187,-0.624) circle (1.5pt);
+    \fill[blue!75!black] (1.227,-0.959) circle (1.5pt);
+    \fill[blue!75!black] (4.445,-1.105) circle (1.5pt);
+    \fill[green!50!black] (1.027,-1.330) circle (1.5pt);
+    \fill[green!50!black] (4.237,-1.503) circle (1.5pt);
+    \node at (1.344,-2.25) {left image};
+    \node at (4.284,-2.25) {right image};
+    \draw[->, thick] (5.78,-1.0) -- (6.38,-1.0);
+    \draw[thick, fill=gray!8] (6.467,-0.190) -- (9.207,0.238) -- (9.416,-2.023) -- (6.606,-2.039) -- cycle;
+    \draw[thick, fill=gray!8] (9.722,0.419) -- (12.560,0.004) -- (12.370,-1.859) -- (9.672,-1.841) -- cycle;
+    \draw[red!75!black] (6.487,-0.457) -- (9.271,-0.457);
+    \draw[red!75!black] (9.703,-0.457) -- (12.513,-0.457);
+    \draw[blue!75!black] (6.525,-0.969) -- (9.318,-0.969);
+    \draw[blue!75!black] (9.691,-0.969) -- (12.461,-0.969);
+    \draw[green!50!black] (6.554,-1.351) -- (9.354,-1.351);
+    \draw[green!50!black] (9.683,-1.351) -- (12.422,-1.351);
+    \fill[red!75!black] (7.610,-0.457) circle (1.5pt);
+    \fill[red!75!black] (11.133,-0.457) circle (1.5pt);
+    \fill[blue!75!black] (7.661,-0.969) circle (1.5pt);
+    \fill[blue!75!black] (11.364,-0.969) circle (1.5pt);
+    \fill[green!50!black] (7.493,-1.351) circle (1.5pt);
+    \fill[green!50!black] (11.128,-1.351) circle (1.5pt);
+    \node at (7.94,-2.27) {rectified left};
+    \node at (11.02,-2.1) {rectified right};
+  \end{tikzpicture}\\[0.2em]
+  {\scriptsize Computed example: three matches and their epipolar lines; after warping, each pair of lines is one row.\par}
+  \begin{itemize}\scriptsize\itemsep0.15em
+    \item \textbf{Goal:} warp both images by homographies $H_L$, $H_R$ that send both epipoles to infinity along $x$. Matching then becomes a 1D scan along one row.
+    \item \textbf{Calibrated method} (after Fusiello et al.\ 2000, who take $\mathbf{r}_1$ along $C_L-C_R$; the sign here keeps the images upright): keep both centres and rotate both cameras to one orientation $R_n=[\mathbf{r}_1\ \mathbf{r}_2\ \mathbf{r}_3]^\top$, whose rows are the new camera axes in world coordinates: $\mathbf{r}_1 = (C_R-C_L)/\lVert C_R-C_L\rVert$ (the baseline), $\mathbf{r}_2 = \mathbf{k}\times\mathbf{r}_1/\lVert\mathbf{k}\times\mathbf{r}_1\rVert$, $\mathbf{r}_3 = \mathbf{r}_1\times\mathbf{r}_2$, where $\mathbf{k}$ is the old left optical axis; give both cameras one $K_n$. Image $i$ is resampled with $H_i = K_n R_n R_i^\top K_i^{-1}$ ($K_i$, $R_i$: original camera) by bilinear interpolation (a distance-weighted blend of the four input pixels around each source position).
+    \item \textbf{Limits:} the construction fails for forward motion along the optical axis, where the epipole lies inside the image. Loop and Zhang (1999) need only the epipolar geometry ($F$) and choose $H_L$, $H_R$ to minimise image distortion.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Fusiello, Trucco, and Verri, ``A Compact Algorithm for Rectification of Stereo Pairs,'' \textit{Machine Vision and Applications} 12(1), 2000, \href{https://doi.org/10.1007/s001380050120}{doi:10.1007/s001380050120}, Sections~3--4; Loop and Zhang, ``Computing Rectifying Homographies for Stereo Vision,'' CVPR 1999, \href{https://doi.org/10.1109/CVPR.1999.786928}{doi:10.1109/CVPR.1999.786928}.\par}
+\end{frame}
+
+\begin{frame}{Depth Resolution Falls with Distance}
+  \begin{itemize}\footnotesize\itemsep0.25em
+    \item Differentiating $Z = fB/d$: a matching error of $\Delta d$ pixels gives
+    \[ \Delta Z \approx \Big|\frac{\partial Z}{\partial d}\Big|\,\Delta d = \frac{Z^2}{fB}\,\Delta d, \qquad \frac{\Delta Z}{Z} \approx \frac{Z}{fB}\,\Delta d . \]
+    \item \textbf{KITTI} (car-mounted rig, 2011-09-26 calibration, grayscale pair): rectified $f = 721.54$\,px and $fB = 387.57$ pixel-metres, so $B = 0.537$\,m; the paper gives both stereo baselines as approximately 54\,cm.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{r r r r r}
+    \toprule
+    \textbf{Depth $Z$} & \textbf{Disparity $d = fB/Z$} & \textbf{$\Delta Z$ at $\Delta d = 1$\,px} & \textbf{$\Delta Z/Z$} & \textbf{$Z$ at $d \pm 1$\,px} \\
+    \midrule
+    5\,m & 77.5\,px & 0.06\,m & 1.3\% & 4.94--5.07\,m \\
+    10\,m & 38.8\,px & 0.26\,m & 2.6\% & 9.75--10.26\,m \\
+    20\,m & 19.4\,px & 1.03\,m & 5.2\% & 19.02--21.09\,m \\
+    50\,m & 7.8\,px & 6.45\,m & 12.9\% & 44.29--57.41\,m \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  \begin{itemize}\footnotesize\itemsep0.25em
+    \item \textbf{Levers:} a longer baseline or a longer focal length divides every $\Delta Z$ by the same factor; sub-pixel matching shrinks $\Delta d$ itself (at $0.25$\,px every $\Delta Z$ above drops fourfold).
+    \item \textbf{Trade-offs:} doubling $B$ also doubles every disparity. With a search range of $D = 192$ disparities ($d \leq 191$), the nearest measurable depth $fB/(D-1)$ moves from $2.0$\,m to $4.1$\,m, and the region both cameras see starts farther out. A longer $f$ narrows the field of view.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Geiger et al., ``Vision Meets Robotics: The KITTI Dataset,'' \textit{IJRR} 32(11), 2013, \href{https://doi.org/10.1177/0278364913491297}{doi:10.1177/0278364913491297}, Section~II; raw-data calibration \texttt{2011\_09\_26/calib\_cam\_to\_cam.txt}, cameras 0 and 1.\par}
+\end{frame}
+
+\begin{frame}{Matching Costs and the Cost Volume}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.12em
+        \item \textbf{Matching cost} $C(\mathbf{p},d)$: left pixel $\mathbf{p}=(u,v)$ against right pixel $(u-d,v)$ over a window $\mathcal{W}$, e.g.\ the sum of absolute differences (SAD)
+        \[ C_{\mathrm{SAD}}(\mathbf{p},d) = \textstyle\sum_{(i,j)\in \mathcal{W}} \big|I_L(u{+}i,v{+}j) - I_R(u{+}i{-}d,v{+}j)\big| . \]
+        Squared differences (SSD) work alike; normalized cross-correlation (NCC) of zero-mean, unit-norm windows cancels gain and bias.
+        \item \textbf{Census transform:} one bit per neighbour, 1 when it is darker than the centre; the cost is the Hamming distance between the two bit strings. Only comparisons count: gain and bias cancel, and an outlier neighbour flips only its own bit.
+        \item \textbf{Cost volume} $C(u,v,d)$, $d \in \{0,\dots,D-1\}$: an $H\times W\times D$ array (the disparity space image of Scharstein and Szeliski). Winner-take-all: $d_{\mathbf{p}} = \operatorname*{arg\,min}_d C(\mathbf{p},d)$.
+        \item \textbf{Failures:} textureless regions (flat cost curve), repetitive patterns (several minima), occlusions (no true match), specular surfaces (view-dependent appearance).
+        \item \textbf{Left-right check:} with disparity maps $d_L$ and $d_R$ of both images, keep $\mathbf{p}$ only if $|d_L(u,v) - d_R(u - d_L(u,v), v)| \leq 1$.
+      \end{itemize}
+    \column{0.40\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          cell/.style={draw, minimum size=0.42cm, inner sep=0pt},
+          ctr/.style={cell, fill=orange!16}]
+        \node at (0.42,0.45) {left window};
+        \node[cell] at (0,0) {62}; \node[cell] at (0.42,0) {41}; \node[cell] at (0.84,0) {55};
+        \node[cell] at (0,-0.42) {38}; \node[ctr] at (0.42,-0.42) {50}; \node[cell] at (0.84,-0.42) {70};
+        \node[cell] at (0,-0.84) {44}; \node[cell] at (0.42,-0.84) {52}; \node[cell] at (0.84,-0.84) {30};
+        \node at (3.02,0.45) {right window};
+        \node[cell] at (2.6,0) {84}; \node[cell] at (3.02,0) {59}; \node[cell] at (3.44,0) {76};
+        \node[cell] at (2.6,-0.42) {56}; \node[ctr] at (3.02,-0.42) {70}; \node[cell] at (3.44,-0.42) {94};
+        \node[cell] at (2.6,-0.84) {63}; \node[cell] at (3.02,-0.84) {72}; \node[cell] at (3.44,-0.84) {46};
+        \draw[->] (1.15,-0.42) -- node[above, align=center] {gain $1.2$\\ bias $+10$} (2.29,-0.42);
+        \node at (0.42,-1.32) {census \texttt{01010101}};
+        \node at (3.02,-1.32) {census \texttt{01010101}};
+        \node at (1.72,-1.78) {SAD $= 178$, \quad Hamming distance $= 0$};
+        % cost volume: front face W x H, the disparity axis drawn obliquely
+        \begin{scope}[shift={(0.2,-3.85)}]
+          \fill[blue!10] (0,0) rectangle (1.6,1.0);
+          \fill[blue!5] (0,1.0) -- (0.6,1.4) -- (2.2,1.4) -- (1.6,1.0) -- cycle;
+          \fill[blue!16] (1.6,0) -- (2.2,0.4) -- (2.2,1.4) -- (1.6,1.0) -- cycle;
+          \draw (0,0) rectangle (1.6,1.0);
+          \draw (0,1.0) -- (0.6,1.4) -- (2.2,1.4) -- (1.6,1.0);
+          \draw (1.6,0) -- (2.2,0.4) -- (2.2,1.4);
+          \draw[very thick, red!70!black] (0.7,0.5) -- (1.3,0.9);
+          \fill[red!70!black] (0.7,0.5) circle (1.3pt);
+          \node[below] at (0.8,0) {$W$};
+          \node[left] at (0,0.5) {$H$};
+          \node[below right] at (1.85,0.2) {$D$};
+          \node[anchor=west, align=left] at (2.35,0.75) {costs of one pixel\\ over all $d$\\ (its cost curve)};
+        \end{scope}
+      \end{tikzpicture}\\[0.2em]
+      {\scriptsize Census bits in raster order, centre skipped.\par}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Zabih and Woodfill, ``Non-parametric Local Transforms for Computing Visual Correspondence,'' ECCV 1994, \href{https://doi.org/10.1007/BFb0028345}{doi:10.1007/BFb0028345}, Section~3; Scharstein and Szeliski, ``A Taxonomy and Evaluation of Dense Two-Frame Stereo Correspondence Algorithms,'' \textit{IJCV} 47(1--3), 2002, \href{https://doi.org/10.1023/A:1014573219977}{doi:10.1023/A:1014573219977}; left-right check: Hirschm\"uller (next slide), Eq.~15.\par}
+\end{frame}
+
+\begin{frame}{Semi-Global Matching}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.62\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.12em
+        \item \textbf{Energy} of a disparity map, with neighbours $\mathcal{N}_{\mathbf{p}}$ and $[\cdot]$ equal to $1$ when true:
+        \[ E(d) = \sum_{\mathbf{p}} C(\mathbf{p},d_{\mathbf{p}}) + \sum_{\mathbf{p}}\sum_{\mathbf{q}\in\mathcal{N}_{\mathbf{p}}} \Big( P_1[|d_{\mathbf{p}}-d_{\mathbf{q}}|=1] + P_2[|d_{\mathbf{p}}-d_{\mathbf{q}}|>1] \Big) \]
+        A small $P_1$ allows slanted and curved surfaces; a larger $P_2 \geq P_1$ charges every jump the same, which keeps depth edges sharp.
+        \item Minimising $E$ over the 2D image is NP-complete for such energies (no known algorithm solves every instance in time polynomial in the image size). Along a 1D path it is exact by \textbf{dynamic programming}: each pixel reuses the best costs of the previous pixel $\mathbf{p}-\mathbf{r}$ along direction $\mathbf{r}$,
+        \[ \begin{aligned} L_{\mathbf{r}}(\mathbf{p},d) &= C(\mathbf{p},d) + \min\big( L_{\mathbf{r}}(\mathbf{p}{-}\mathbf{r},d),\; L_{\mathbf{r}}(\mathbf{p}{-}\mathbf{r},d{-}1){+}P_1,\\ &\qquad L_{\mathbf{r}}(\mathbf{p}{-}\mathbf{r},d{+}1){+}P_1,\; \min\nolimits_i L_{\mathbf{r}}(\mathbf{p}{-}\mathbf{r},i){+}P_2 \big)\\ &\quad - \min\nolimits_k L_{\mathbf{r}}(\mathbf{p}{-}\mathbf{r},k). \end{aligned} \]
+        The last term keeps the values bounded without moving the minimum.
+        \item \textbf{Aggregate} $S(\mathbf{p},d) = \sum_{\mathbf{r}} L_{\mathbf{r}}(\mathbf{p},d)$ over at least 8 paths, 16 recommended, then winner-take-all on $S$. Cost $O(WHD)$.
+      \end{itemize}
+    \column{0.36\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.68]
+        \draw[gray!35, step=0.3] (-1.05,-1.05) grid (1.05,1.05);
+        \fill[orange!45] (-0.15,-0.15) rectangle (0.15,0.15);
+        \node at (0,0) {$\mathbf{p}$};
+        \foreach \a in {0,45,...,315}
+          \draw[-{Latex[length=1.3mm]}, thick, blue!70!black] (\a:1.55) -- (\a:0.55);
+        \foreach \a in {26.57,63.43,116.57,153.43,206.57,243.43,296.57,333.43}
+          \draw[-{Latex[length=1.3mm]}, densely dashed, red!70!black] (\a:1.55) -- (\a:0.55);
+      \end{tikzpicture}\\[0.2em]
+      {\scriptsize Paths into $\mathbf{p}$: 8 solid, plus 8 dashed for 16.\par}
+      \vspace{0.2em}
+      \begin{itemize}\scriptsize\itemsep0.1em
+        \item \textbf{Speed:} 1--2\,s on typical test images (Teddy, $450{\times}375$: 1.8\,s on a 2.2\,GHz CPU).
+        \item \textbf{Deployed:} Daimler ran it on a low-power field-programmable gate array (FPGA) for driver assistance (27\,Hz, under 3\,W); by 2011 the German Aerospace Center (DLR) had run it on over 100\,TB of aerial and satellite images.
+        \item OpenCV ships a variant, \texttt{StereoSGBM}: 5 directions by default, 8 in full mode (\href{https://docs.opencv.org/4.x/d2/d85/classcv_1_1StereoSGBM.html}{docs.opencv.org}).
+      \end{itemize}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Hirschm\"uller, ``Stereo Processing by Semiglobal Matching and Mutual Information,'' \textit{IEEE TPAMI} 30(2), 2008, \href{https://doi.org/10.1109/TPAMI.2007.1166}{doi:10.1109/TPAMI.2007.1166}, Eqs.~11--15; Hirschm\"uller, ``Semi-Global Matching: Motivation, Developments and Applications,'' Photogrammetric Week 2011, pp.~173--184.\par}
+\end{frame}
+
+\begin{frame}{Learned Stereo: Cost Volumes and Soft Argmin}
+  \centering
+  \includegraphics[width=\textwidth,height=0.26\textheight,keepaspectratio]{images/3d-vision/gcnet_fig1_architecture.png}\\[0.2em]
+  {\scriptsize Kendall et al., ``End-to-End Learning of Geometry and Context for Deep Stereo Regression,'' ICCV 2017, \href{https://arxiv.org/abs/1703.04309v1}{arXiv:1703.04309v1}, Figure~1.\par}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{GC-Net:} one 2D CNN with shared weights computes features for both images. For each disparity level, the left feature at $(u,v)$ is concatenated with the right feature at $(u-d,v)$: a 4D cost volume (height, width, disparity, feature).
+        \item \textbf{3D convolutions} in an encoder-decoder turn it into one cost $c_d$ per pixel and disparity.
+        \item \textbf{Soft argmin} (``Soft ArgMax'' in the figure): $\hat d = \sum_{d=0}^{D-1} d\cdot\sigma_d(-\mathbf{c})$, with $\sigma$ the softmax over the $D$ costs $\mathbf{c}$ of a pixel. It is differentiable and gives sub-pixel disparities; training minimises the L1 error $|d-\hat d|$ on pixels with ground truth.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{PSMNet:} spatial pyramid pooling averages the features over $64{\times}64$, $32{\times}32$, $16{\times}16$ and $8{\times}8$ windows, then upsamples and concatenates them, so each pixel carries context at four scales.
+        \item \textbf{Stacked hourglass:} three 3D encoder-decoders in a row, each predicting a disparity map with its own loss.
+        \item \textbf{Metrics:} end-point error (EPE), the mean $|\hat d - d|$ in pixels; KITTI~2015 \textbf{D1}, the share of pixels whose error is $\geq 3$\,px and $\geq 5\%$ of the true disparity.
+        \item GC-Net $\to$ PSMNet: EPE $2.51 \to 1.09$\,px on Scene Flow (rendered scenes); D1 over all pixels $2.87\% \to 2.32\%$ on the KITTI~2015 test set.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.1em}
+  {\scriptsize Chang and Chen, ``Pyramid Stereo Matching Network,'' CVPR 2018, \href{https://arxiv.org/abs/1803.08669v1}{arXiv:1803.08669v1}, Sections~3.2--3.4, Tables~4--5; D1: KITTI 2015 stereo benchmark, \href{https://www.cvlibs.net/datasets/kitti/eval_scene_flow.php?benchmark=stereo}{cvlibs.net/datasets/kitti}.\par}
+\end{frame}
+
+\begin{frame}{Iterative Refinement: RAFT-Stereo}
+  \begin{itemize}\scriptsize\itemsep0.1em
+    \item \textbf{RAFT} (optical flow as a dense motion field): a CNN $g$ maps both frames to features at $1/8$ resolution. The \textbf{correlation volume} holds the dot product of every pair of feature vectors, $C_{ijkl} = \sum_h g(I_1)_{ijh}\, g(I_2)_{klh}$, average-pooled into a 4-level pyramid.
+    \item \textbf{Recurrent updates:} the flow starts at $0$. Each iteration, a lookup $L_C$ reads the correlations within radius $r$ of the current estimate at every pyramid level, and a convolutional GRU (a GRU with convolutions in place of its fully connected layers) predicts an increment.
+    \item \textbf{RAFT-Stereo:} matches share a row, so only same-row pairs are kept, $C_{ijk} = \sum_h g(I_L)_{ijh}\, g(I_R)_{ikh}$ ($H{\times}W{\times}W$), pooled along the last axis only. GRUs at $1/8$, $1/16$ and $1/32$ resolution exchange hidden states, spreading context across textureless regions. No 3D convolutions: megapixel images fit. Loss: L1 on iterate $i$ of $N$, weighted $0.9^{N-i}$.
+    \item \textbf{Zero-shot test} (trained on Scene Flow only, no training on any test dataset), \% of pixels above the error threshold. KITTI 2015: driving; Middlebury: indoor, half resolution; ETH3D: indoor and outdoor.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{l c c c}
+    \toprule
+    & \textbf{KITTI 2015, 3\,px} & \textbf{Middlebury, 2\,px} & \textbf{ETH3D, 1\,px} \\
+    \midrule
+    PSMNet & 16.3 & 25.1 & 23.8 \\
+    RAFT-Stereo & 5.74 & 12.59 & 3.28 \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  {\scriptsize Table~1. Fine-tuned on Middlebury, RAFT-Stereo ranked first there at submission, its 1\,px error 29\% below the next method.\par}
+  \vspace{0.2em}
+  {\scriptsize Teed and Deng, ``RAFT: Recurrent All-Pairs Field Transforms for Optical Flow,'' ECCV 2020, \href{https://arxiv.org/abs/2003.12039v3}{arXiv:2003.12039v3}; Lipson, Teed, and Deng, ``RAFT-Stereo: Multilevel Recurrent Field Transforms for Stereo Matching,'' 3DV 2021, \href{https://arxiv.org/abs/2109.07547v1}{arXiv:2109.07547v1}.\par}
+\end{frame}
+
+\begin{frame}{RAFT-Stereo: Architecture}
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/3d-vision/raftstereo_fig1_architecture.png}\\[0.2em]
+  {\scriptsize Lipson, Teed, and Deng, \href{https://arxiv.org/abs/2109.07547v1}{arXiv:2109.07547v1}, Figure~1.\par}
+  \vspace{0.3em}
+  \begin{itemize}\scriptsize\itemsep0.15em
+    \item \textbf{Blue:} the feature encoder runs on $I_L$ and $I_R$; same-row dot products $\langle\cdot,\cdot\rangle$ build the correlation pyramid $C_1,\dots,C_4$. \textbf{White:} the context encoder sees $I_L$ only; it sets the GRUs' initial hidden state and feeds every GRU step.
+    \item \textbf{Green:} from disparity $\mathbf{0}$, each GRU step looks up the pyramid ($L$) at the current estimate and adds an update $\Delta$; the final estimate is upsampled to full resolution.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Stereo Foundation Models: FoundationStereo}
+  \begin{itemize}\scriptsize\itemsep0.25em
+    \item \textbf{Goal:} one model that works zero-shot in new domains.
+    \item \textbf{Data:} the FoundationStereo dataset (FSD), 1M synthetic stereo pairs; a self-curation loop drops ambiguous pairs (repeated texture, reflections, flat colour) and replaces them with newly generated ones.
+    \item \textbf{Side-Tuning Adapter (STA):} features of a frozen Depth Anything~V2 plus a trainable CNN bring monocular priors learned on real images.
+    \item \textbf{Attentive Hybrid Cost Filtering (AHCF):} a cost volume of group-wise correlations (feature channels split into 8 groups, one dot product per group) and concatenated features, filtered by axial-planar convolutions (a 3D convolution split into spatial and disparity parts) and a Disparity Transformer (self-attention along disparity).
+    \item A soft argmin gives the initial disparity; convolutional GRU updates refine it as in RAFT-Stereo.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{l l c c}
+    \toprule
+    \textbf{Model} & \textbf{Training data} & \textbf{Middlebury BP-2} & \textbf{ETH3D BP-1} \\
+    \midrule
+    RAFT-Stereo & Scene Flow & 12.6 & 3.3 \\
+    FoundationStereo & Scene Flow & 5.5 & 1.8 \\
+    FoundationStereo & FSD + 6 public sets & 1.1 & 0.5 \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  {\scriptsize Zero-shot results (Table~2). BP-$X$: \% of pixels with error above $X$ px; no method saw the target datasets. Fine-tuned, FoundationStereo ranked first on the ETH3D and Middlebury leaderboards at submission.\par}
+  \vspace{0.2em}
+  {\scriptsize Wen et al., ``FoundationStereo: Zero-Shot Stereo Matching,'' CVPR 2025, \href{https://arxiv.org/abs/2501.09898v4}{arXiv:2501.09898v4}, Sections~3--4.\par}
+\end{frame}
+
+\begin{frame}{FoundationStereo: Architecture}
+  \centering
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{images/3d-vision/foundationstereo_fig2_overview.png}\\[0.2em]
+  {\scriptsize Wen et al., \href{https://arxiv.org/abs/2501.09898v4}{arXiv:2501.09898v4}, Figure~2.\par}
+  \vspace{0.3em}
+  \begin{itemize}\scriptsize\itemsep0.15em
+    \item \textbf{Left:} frozen Depth Anything~V2 (snowflake) plus trainable side-tuning CNN (flame) give $f_l$, $f_r$; the context network sees the left image only. \textbf{Middle:} AHCF filters the hybrid volume $\mathbf{V_C}$ (APC, DT); a soft argmin gives the initial disparity.
+    \item \textbf{Right:} convolutional GRU blocks refine it, looking up the filtered volume and the correlation volume $\mathbf{V}_{\mathrm{corr}}$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Active Depth Sensing}
+  \begin{itemize}\scriptsize\itemsep0.1em
+    \item \textbf{Structured light:} a projector replaces the second camera. The shift of its known pattern in the camera image is a disparity, so $Z = fb/d$ as in stereo, with projector-camera baseline $b$.
+    \item \textbf{Time of flight (ToF):} light goes to the surface and back, so the distance along the pixel's ray is $\ell = ct/2$ ($c$: speed of light, $t$: round-trip time), and the depth is $Z = \ell/\lVert K^{-1}\tilde{\mathbf{x}}\rVert \leq \ell$. ToF cameras read $t$ from the phase $\varphi = 2\pi f_m t$ of light modulated at $f_m$, which wraps beyond $\ell = c/(2f_m)$; several frequencies are combined. \textbf{LiDAR} (light detection and ranging) times laser pulses along scanned beams.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{5.2cm}}
+    \toprule
+    \textbf{Sensor (example)} & \textbf{Output} & \textbf{Range, accuracy} & \textbf{Weaknesses} \\
+    \midrule
+    Structured light (first Kinect) & $640{\times}480$ depth, 30\,Hz & short: $b = 7.5$\,cm & sunlight swamps the pattern; devices interfere \\
+    \addlinespace[0.1em]
+    ToF camera (Kinect One) & $512{\times}424$ depth & driver cuts off near 4.5\,m & multipath (light arriving via other surfaces); mixed pixels at depth edges; interference \\
+    \addlinespace[0.1em]
+    LiDAR (Velodyne HDL-64E, KITTI) & 64 beams, 10\,Hz; about 120K points per scan & 120\,m, 2\,cm accuracy & sparse; fog, rain, snow; sunlight and other LiDARs interfere; cost, moving parts \\
+    \addlinespace[0.1em]
+    Passive stereo (KITTI rig) & every pixel, $1242{\times}375$ & error grows as $Z^2/(fB)$ & textureless and repetitive regions, occlusions, darkness \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.1em}
+  \begin{itemize}\scriptsize\itemsep0.1em
+    \item \textbf{Passive stereo wins} on cost, resolution and outdoor use: cameras emit nothing, so sunlight and other vehicles do not interfere, and range scales with $B$ and $f$. Active sensors win on blank walls, in the dark, and (LiDAR) at long range.
+  \end{itemize}
+  {\scriptsize Sarbolandi, Lefloch, and Kolb, ``Kinect Range Sensing: Structured-Light versus Time-of-Flight Kinect,'' \textit{CVIU} 139, 2015, \href{https://arxiv.org/abs/1505.05459v1}{arXiv:1505.05459v1}, Sections~1--2, Table~2; Li and Ibanez-Guzman, ``Lidar for Autonomous Driving: The Principles, Challenges, and Trends for Automotive Lidar and Perception Systems,'' \textit{IEEE Signal Processing Magazine} 37(4), 2020, \href{https://arxiv.org/abs/2004.08467v1}{arXiv:2004.08467v1}, Eq.~2; HDL-64E: Geiger et al.\ 2013, Sections~II and~III-A.\par}
+\end{frame}
+% ---- sections/3d-vision/monocular_depth ----
+\begin{frame}{One Image, Many Scenes}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.8em}
+      % Ray slope 1/4: object tops (2,0.5), (4,1), (6,1.5) and the image point (1,0.25) all lie on y = x/4.
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.9, every node/.style={transform shape}]
+        \draw[gray!60] (-0.3,0) -- (6.6,0);
+        \draw[thick, blue!60!black] (1,-0.45) -- (1,1.25) node[above] {image plane};
+        \draw[dashed, orange!80!black] (0,0) -- (6.6,1.65);
+        \fill (0,0) circle (1.8pt) node[left] {$\mathbf{C}$};
+        \draw[->, very thick, green!45!black] (2,0) -- (2,0.5);
+        \draw[->, very thick, green!45!black] (4,0) -- (4,1.0);
+        \draw[->, very thick, green!45!black] (6,0) -- (6,1.5);
+        \node[right] at (2.02,0.22) {$h$};
+        \node[right] at (4.02,0.45) {$2h$};
+        \node[right] at (6.02,0.7) {$3h$};
+        \node[below] at (2,-0.03) {$Z$};
+        \node[below] at (4,-0.03) {$2Z$};
+        \node[below] at (6,-0.03) {$3Z$};
+        \draw[line width=2.2pt, red!75!black] (1,0) -- (1,0.25);
+        \draw[->, red!75!black] (1.55,-0.62) node[right, xshift=-2pt] {image height $fh/Z$} -- (1.06,0.1);
+      \end{tikzpicture}\\[0.8em]
+      {\scriptsize Camera centre $\mathbf{C}$, image plane at focal length $f$. Objects of height $h$, $2h$, $3h$ at depths $Z$, $2Z$, $3Z$ give the same image, because the image height is $fh/Z$.\par}
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Ill-posed:} back-projection gives only a ray, $\mathbf{X}_c = Z\,K^{-1}\tilde{\mathbf{x}}$, and scaling the whole scene by any $\alpha>0$ leaves every pixel unchanged, so one image cannot fix $Z$.
+        \item \textbf{Monocular cues:} perspective (parallel lines converge), relative and familiar size, texture gradient (a uniform texture looks denser farther away), occlusion, shading, defocus blur, and height in the image (on a ground plane, farther points lie closer to the horizon).
+        \item \textbf{Learned reliably:} depth ordering (what occludes what) and scene shape up to a global scale.
+        \item \textbf{Absolute scale:} only through priors on familiar object sizes and on the camera; a network trained on one camera inherits its scale.
+        \item Most of the scenes that fit an image are physically implausible, yet ``At least one major ambiguity remains, though: the global scale.''
+      \end{itemize}
+      \vspace{0.1em}
+      {\scriptsize Quotation: Eigen et al., NIPS 2014, \href{https://arxiv.org/abs/1406.2283v1}{arXiv:1406.2283v1}, Section~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Supervised Depth and the Scale-Invariant Loss}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Two networks:} a coarse network (five convolution and pooling layers, then two fully connected layers) predicts the depth layout from the whole image; a fine network refines it locally, taking the coarse map as an extra feature map. The output is log depth.
+        \item \textbf{Scale-invariant loss} with $e_i = \ln y_i - \ln y_i^*$:
+        \[ L = \frac{1}{n}\sum_i e_i^2 \;-\; \frac{\lambda}{n^2}\Big(\sum_i e_i\Big)^2, \qquad \lambda\in[0,1] \]
+        $y_i$ is the predicted and $y_i^*$ the ground-truth depth at pixel $i$; $n$ counts the pixels that have ground truth.
+        \item $\lambda=0$ is the per-pixel $\ell_2$ error in log space. $\lambda=1$ is exactly scale-invariant: it equals that error after the best global rescaling of $y$. Training used $\lambda=0.5$, which kept good absolute scale.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \begin{tcolorbox}[colframe=KAred, colback=gray!6, boxrule=0.5pt, left=4pt, right=4pt, top=3pt, bottom=3pt]
+        \footnotesize\textbf{Worked example.} Predict $y_i = 2\,y_i^*$ at every pixel. Then $e_i = \ln 2 \approx 0.69$ for all $i$, and
+        \[ L = (1-\lambda)(\ln 2)^2 = \begin{cases} 0.48 & \lambda=0\\ 0.24 & \lambda=0.5\\ 0 & \lambda=1 \end{cases} \]
+      \end{tcolorbox}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Labels:} NYU Depth v2 records 464 indoor scenes as Microsoft Kinect video; KITTI projects a car-mounted rotating LiDAR into the camera.
+        \item \textbf{Sparse and noisy:} reprojected LiDAR covers under 5\% of KITTI pixels, and Kinect depth has holes at windows, specular surfaces, and object boundaries. Pixels without depth are masked out of the loss.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Eigen et al., NIPS 2014, \href{https://arxiv.org/abs/1406.2283v1}{arXiv:1406.2283v1}, Sections~3--4, Eqs.~3--4; LiDAR coverage: Godard et al., CVPR 2017, \href{https://arxiv.org/abs/1609.03677v3}{arXiv:1609.03677v3}, Section~4.\par}
+\end{frame}
+
+\begin{frame}{Self-Supervision from Video: View Synthesis}
+  \centering
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.81, every node/.style={transform shape},
+      box/.style={draw, rounded corners=0.1cm, align=center, minimum height=0.66cm},
+      img/.style={box, fill=gray!12, minimum width=1.7cm},
+      net/.style={box, fill=blue!12, minimum width=2.1cm},
+      geo/.style={box, fill=orange!16, minimum width=3.9cm},
+      lossbox/.style={box, fill=green!14, minimum width=2.6cm}]
+    \node[img] (it) at (0,1.15) {target $I_t$};
+    \node[img] (is) at (0,-0.35) {source $I_s$};
+    \node[net] (dn) at (2.9,1.15) {depth network};
+    \node[net] (pn) at (2.9,-0.35) {pose network};
+    \node[geo] (warp) at (7.0,0.4) {back-project, move, project\\bilinear sampling of $I_s$};
+    \node[lossbox] (loss) at (10.9,0.4) {photometric loss\\$\lvert I_t - \hat{I}_s\rvert$};
+    \node (kk) at (7.0,1.5) {$K$};
+    \draw[->] (it) -- (dn);
+    \draw[->] (it.south east) -- (pn.north west);
+    \draw[->] (is) -- (pn);
+    \draw[->] (dn.east) -- node[above, pos=0.45] {$D_t$} (warp.north west);
+    \draw[->] (pn.east) -- node[below right, pos=0.4] {$T_{t\to s}$} (warp.south west);
+    \draw[->] (kk) -- (warp.north);
+    \draw[->] (is.south) -- (0,-1.0) -| (warp.south);
+    \draw[->] (warp) -- node[above] {$\hat{I}_s$} (loss);
+    \draw[->] (it.north) -- (0,1.85) -| (loss.north);
+  \end{tikzpicture}\\[0.15em]
+  {\scriptsize Training graph of Zhou et al.\ in this lecture's notation ($I_s$: $I_{t\pm1}$). To predict depth at test time, only the depth network runs.\par}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item \textbf{Warp:} back-project pixel $\mathbf{p}_t$ with its predicted depth, move it by $T_{t\to s}$ (rotation $R$, translation $\mathbf{t}$), and project it into the source:
+        \[ \tilde{\mathbf{p}}_s \sim K\big(R\,D_t(\mathbf{p}_t)\,K^{-1}\tilde{\mathbf{p}}_t + \mathbf{t}\big) \]
+        \item \textbf{Bilinear sampling} reads $I_s$ at the non-integer point $\mathbf{p}_s$ to give $\hat{I}_s(\mathbf{p}_t)$, and is differentiable in $D_t$ and $T_{t\to s}$.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item \textbf{No depth labels:} the photometric loss trains both networks. It assumes a static scene, no occlusion, and Lambertian surfaces (brightness independent of viewpoint).
+        \item \textbf{Scale:} the scale ambiguity remains: $D_t$ and $\mathbf{t}$ can grow together without moving $\tilde{\mathbf{p}}_s$, so video gives depth only up to scale.
+        \item \textbf{Stereo pairs} (Godard et al., 2017): the source is the other rectified camera, and the known baseline $B$ gives metric depth via $Z = fB/d$.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.1em}
+  {\raggedright\scriptsize Zhou et al., ``Unsupervised Learning of Depth and Ego-Motion from Video,'' CVPR 2017, \href{https://arxiv.org/abs/1704.07813v2}{arXiv:1704.07813v2}, Sections~3.1--3.3; Godard et al., \href{https://arxiv.org/abs/1609.03677v3}{arXiv:1609.03677v3}, Section~3.\par}
+\end{frame}
+
+\begin{frame}{Monodepth2: Making the Photometric Loss Work}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item \textbf{Photometric error} between the target and a warped source, with $\alpha = 0.85$:
+        \[ pe(I_a, I_b) = \frac{\alpha}{2}\big(1-\text{SSIM}(I_a,I_b)\big) + (1-\alpha)\lVert I_a - I_b\rVert_1 \]
+        \item \textbf{SSIM} (structural similarity) compares patches $x$ and $y$ in a small window:
+        \[ \text{SSIM}(x,y)=\frac{(2\mu_x\mu_y+C_1)(2\sigma_{xy}+C_2)}{(\mu_x^2+\mu_y^2+C_1)(\sigma_x^2+\sigma_y^2+C_2)} \]
+        $\mu$, $\sigma^2$: local means and variances; $\sigma_{xy}$: covariance; $C_1, C_2$: small constants. SSIM is 1 only for identical patches.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{images/3d-vision/monodepth2_fig3c_min_reprojection.png}\\[0.2em]
+      {\scriptsize Godard et al., ``Digging Into Self-Supervised Monocular Depth Estimation,'' ICCV 2019, \href{https://arxiv.org/abs/1806.01260v4}{arXiv:1806.01260v4}, Figure~3(c); losses from Section~3.\par}
+  \end{columns}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item \textbf{Per-pixel minimum:} $L_p = \min_s pe(I_t, \hat{I}_s)$, so a pixel occluded in one source is matched in the other.
+    \item \textbf{Auto-masking:} keep a pixel only if $\min_s pe(I_t,\hat{I}_s) < \min_s pe(I_t, I_s)$, which drops static-camera frames and objects moving with the camera (otherwise holes of infinite depth).
+    \item \textbf{Full-resolution multi-scale:} every decoder scale's depth is upsampled to the input resolution before warping, which reduces holes and texture-copy artifacts (image detail wrongly copied into the depth map).
+  \end{itemize}
+  {\scriptsize SSIM: Wang et al., IEEE TIP 2004, \href{https://doi.org/10.1109/TIP.2003.819861}{doi:10.1109/TIP.2003.819861}, Eq.~13.\par}
+\end{frame}
+
+\begin{frame}{Relative Depth: Scale-and-Shift Invariance}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item \textbf{Mixed labels:} metric (laser, calibrated stereo), up to scale (multi-view reconstruction), or disparity up to scale and shift (uncalibrated stereo, 3D films).
+        \item \textbf{MiDaS} predicts disparity $d_i$ (inverse depth) and fits a scale $s$ and shift $t$ to the ground truth $d_i^*$ by least squares before scoring its $M$ valid pixels:
+        \[ \mathcal{L}_{\text{ssi}}=\min_{s,t}\ \frac{1}{2M}\sum\nolimits_{i=1}^{M}\big(s\,d_i+t-d_i^*\big)^2 \]
+        Training instead centres both maps on their medians, scales each by its mean absolute deviation, and drops the largest 20\% of residuals from an $\lvert x\rvert$ loss.
+      \end{itemize}
+    \column{0.45\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.44\textheight,keepaspectratio]{images/3d-vision/dpt_fig1_architecture.png}\\[0.2em]
+      {\scriptsize Ranftl et al., ``Vision Transformers for Dense Prediction,'' ICCV 2021, \href{https://arxiv.org/abs/2103.13413v1}{arXiv:2103.13413v1}, Figure~1 (left); training data: Section~4.1.\par}
+  \end{columns}
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item \textbf{MiDaS mixes five datasets} Pareto-optimally (no dataset's loss can fall without another's rising); zero-shot tests on six unseen datasets.
+    \item \textbf{DPT} (dense prediction transformer, right): tokens from four ViT stages are reassembled into maps at $1/32$ to $1/4$ resolution and fused by a convolutional decoder; MiDaS loss, about 1.4M images.
+    \item \textbf{Depth Anything} scaled this recipe with pseudo-labels on 62M unlabeled images.
+  \end{itemize}
+  {\scriptsize Ranftl et al., TPAMI 2022, \href{https://arxiv.org/abs/1907.01341v3}{arXiv:1907.01341v3}, Sections~3--6; Yang et al., \href{https://arxiv.org/abs/2401.10891v2}{arXiv:2401.10891v2}, Section~3.\par}
+\end{frame}
+
+\begin{frame}{Metric Depth from a Single Image}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item \textbf{The camera sets the scale:} an object's image height $fh/Z$ is the same with focal length $2f$ at depth $2Z$, so without $f$ the image size cannot separate the two depths.
+    \item \textbf{Metric3D} maps each training image to a canonical camera with focal length $f^c$, scaling the depth label (or resizing the image) by $f^c/f$ and inverting this at test time; 8M images from 11 datasets (v2: surface normals, 16M images).
+    \item \textbf{UniDepth} predicts a dense map of camera ray angles (azimuth, elevation) that conditions the depth module, and outputs a 3D point per pixel.
+    \item \textbf{Depth Pro} predicts a canonical inverse depth $C$ and returns $D_m = f_{px}/(wC)$ ($f_{px}$: focal length in pixels, $w$: image width); a separate head predicts the field of view. A 2.25-megapixel map takes 0.3\,s on a V100.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{3.2cm}}
+    \toprule
+    \textbf{Method} & \textbf{Source of metric scale} & \textbf{Camera at test time} \\
+    \midrule
+    Supervised, one dataset & metric labels from one sensor and camera & same camera as training \\
+    \addlinespace[0.1em]
+    Stereo self-supervision & baseline $B$ and focal length $f$ of the training rig & same camera as training \\
+    \addlinespace[0.1em]
+    Metric3D, Metric3D v2 & canonical camera: labels or images rescaled by $f^c/f$ & focal length required \\
+    \addlinespace[0.1em]
+    UniDepth & predicted per-pixel camera rays & none (optional input) \\
+    \addlinespace[0.1em]
+    Depth Pro & canonical inverse depth and a predicted focal length & none \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  {\scriptsize Yin et al., ICCV 2023, \href{https://arxiv.org/abs/2307.10984v1}{arXiv:2307.10984v1}, Sections~1, 3.1--3.2, 4; Hu et al., TPAMI 2024, \href{https://arxiv.org/abs/2404.15506v4}{arXiv:2404.15506v4}; Piccinelli et al., CVPR 2024, \href{https://arxiv.org/abs/2403.18913v1}{arXiv:2403.18913v1}; Bochkovskii et al., ICLR 2025, \href{https://arxiv.org/abs/2410.02073v2}{arXiv:2410.02073v2}, Sections~1, 3.2--3.3.\par}
+\end{frame}
+
+\begin{frame}{Diffusion Priors for Depth}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Marigold} turns Stable Diffusion v2 into a depth estimator. The frozen VAE encodes the image $\mathbf{x}$ and the depth map $\mathbf{d}$ (copied to three channels).
+        \item The U-Net input is the image latent concatenated with the noisy depth latent; only the U-Net is fine-tuned (usual denoising objective, no text prompt).
+        \item \textbf{Synthetic data only:} about 54K Hypersim (indoor) and 20K Virtual KITTI (street) samples with dense, noise-free depth, each normalised by its 2nd and 98th percentiles: the output is affine-invariant (fixed only up to an unknown scale and shift).
+        \item \textbf{Inference:} 50 DDIM steps from noise, then the VAE decoder. Ten runs from different noise are aligned in scale and shift and merged by the pixelwise median, which cuts the absolute relative error (the mean of $\lvert y_i-y_i^*\rvert/y_i^*$) on NYU Depth v2 by 8\%.
+        \item \textbf{Cost:} about 2.5 days of fine-tuning on one RTX 4090 GPU.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \vspace{1.0em}
+      \includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{images/3d-vision/marigold_fig2_finetuning.png}\\[0.2em]
+      {\scriptsize ``Overview of the Marigold fine-tuning protocol.'' Ke et al., ``Repurposing Diffusion-Based Image Generators for Monocular Depth Estimation,'' CVPR 2024, \href{https://arxiv.org/abs/2312.02145v2}{arXiv:2312.02145v2}, Figure~2; numbers from Sections~3--4.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Evaluating Depth: Metrics and Protocols}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item AbsRel is the absolute relative error; over the $N$ pixels with ground-truth depth $y_i^*$ and predicted depth $y_i$,
+    \[ \textstyle \text{RMSE}=\sqrt{\frac{1}{N}\sum_i (y_i-y_i^*)^2} \]
+    $\delta_1$: fraction of pixels with $\max(y_i/y_i^*,\, y_i^*/y_i) < 1.25$ ($\delta_2$, $\delta_3$: $1.25^2$, $1.25^3$); higher is better.
+    \item \textbf{NYU Depth v2:} 654 indoor test images from a Kinect, evaluated up to 10\,m.
+    \item \textbf{KITTI Eigen split:} 697 test images from 29 scenes, reprojected LiDAR, a fixed crop, depth capped at 80\,m. Marigold uses a 652-image version; 652 of the 697 frames have improved ground truth.
+  \end{itemize}
+  {\footnotesize Alignment uses the ground truth, so compare scores only within one protocol:\par}
+  \vspace{0.15em}
+  {\centering\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{5.6cm} >{\raggedright\arraybackslash}p{4.8cm}}
+    \toprule
+    \textbf{Protocol} & \textbf{Used for} & \textbf{Alignment before scoring} \\
+    \midrule
+    Median scaling & self-supervised monocular models & $y \leftarrow y\cdot\text{median}(y^*)/\text{median}(y)$ per image \\
+    \addlinespace[0.1em]
+    Least-squares scale and shift & affine-invariant models (MiDaS, DPT, Marigold) & fit $s, t$ on valid pixels (in disparity for disparity models) \\
+    \addlinespace[0.1em]
+    No alignment & metric models (Metric3D, UniDepth, Depth Pro) & none: the prediction is scored as it is \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.15em}
+  {\scriptsize Metrics: Eigen et al., \href{https://arxiv.org/abs/1406.2283v1}{arXiv:1406.2283v1}, Section~4.3. Protocols: Zhou et al., \href{https://arxiv.org/abs/1704.07813v2}{arXiv:1704.07813v2}, Section~4.1; Godard et al., \href{https://arxiv.org/abs/1806.01260v4}{arXiv:1806.01260v4}, Section~4.1 and supplementary D.1 (improved ground truth); Ranftl et al., \href{https://arxiv.org/abs/1907.01341v3}{arXiv:1907.01341v3}, Section~6. Splits: Godard et al., \href{https://arxiv.org/abs/1609.03677v3}{arXiv:1609.03677v3}, Section~4; Ke et al., \href{https://arxiv.org/abs/2312.02145v2}{arXiv:2312.02145v2}, Section~4.2.\par}
+\end{frame}
+% ---- sections/3d-vision/camera_pose_sfm ----
+\begin{frame}{Camera Pose: Six Degrees of Freedom}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Camera pose:} the rigid transform $(R,\mathbf{t})\in SE(3)$, $\mathbf{X}_c=R\,\mathbf{X}_w+\mathbf{t}$: six DoF, three for rotation and three for translation.
+        \item \textbf{Relative pose} links two cameras (from $E$, with $\mathbf{t}$ only up to scale). \textbf{Absolute pose} places one camera in a fixed map frame; this section estimates it.
+        \item Human pose estimation (body keypoints) is a different task.
+        \item \textbf{Quaternion:} $q=(q_w,q_x,q_y,q_z)=q_w+q_x\,i+q_y\,j+q_z\,k$ with $i^2=j^2=k^2=ijk=-1$. The rotation by angle $\theta$ about the unit axis $\mathbf{n}$ is the unit quaternion $q=\big(\cos\tfrac{\theta}{2},\ \mathbf{n}\sin\tfrac{\theta}{2}\big)$.
+        \item \textbf{Why networks regress quaternions:} any nonzero 4-vector becomes a valid rotation after division by its norm, which is simpler than projecting a $3\times3$ output onto $SO(3)$.
+      \end{itemize}
+    \column{0.51\textwidth}
+      \centering
+      {\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{>{\raggedright\arraybackslash}p{1.55cm} p{0.75cm} >{\raggedright\arraybackslash}p{4.1cm}}
+        \toprule
+        \textbf{Rotation as} & \textbf{Count} & \textbf{Constraint and catch} \\
+        \midrule
+        Matrix $R$ & 9 & $R^\top R=I$, $\det R=+1$: six constraints, so a raw network output is not a rotation \\
+        \addlinespace[0.2em]
+        Euler angles & 3 & three turns about coordinate axes, e.g.\ yaw, pitch, roll (vertical, sideways, forward axis); gimbal lock: at pitch $\pm90^\circ$ the yaw and roll axes align and one DoF is lost \\
+        \addlinespace[0.2em]
+        Axis--angle $\theta\mathbf{n}$ & 3 & minimal, but $\pi\mathbf{n}$ and $-\pi\mathbf{n}$ are the same rotation \\
+        \addlinespace[0.2em]
+        Unit quaternion $q$ & 4 & one constraint, $\lVert q\rVert=1$; no singularities; $q$ and $-q$ are the same rotation \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.6em}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{The catch:} $\theta\to\theta+2\pi$ flips the sign of $q$, so every rotation has two labels. Either make labels unique, e.g.\ store each with $q_w>0$, plus a sign rule for half-turns ($q_w=0$), or use a loss that treats $q$ and $-q$ as equal, e.g.\ $\min(\lVert q^{*}-q\rVert,\lVert q^{*}+q\rVert)$ for the label $q^{*}$.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Perspective-n-Point (PnP)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Problem:} given $K$ and $n$ matches $\mathbf{x}_i\leftrightarrow\mathbf{X}_i$ from pixels to known 3D map points, find $R,\mathbf{t}$ with $\lambda_i\tilde{\mathbf{x}}_i=K\,[R\mid\mathbf{t}]\,\tilde{\mathbf{X}}_i$. Six unknowns and two equations per match: three matches are the minimum.
+        \item \textbf{P3P} (three matches): the unknowns are the distances $d_i=\lVert\mathbf{X}_i-\mathbf{C}\rVert$. The map gives $D_{ij}=\lVert\mathbf{X}_i-\mathbf{X}_j\rVert$; $K$ gives the angle $\theta_{ij}$ between the rays $\hat{\mathbf{x}}_i,\hat{\mathbf{x}}_j$, where $\hat{\mathbf{x}}=K^{-1}\tilde{\mathbf{x}}$. The law of cosines,
+        \[ D_{ij}^2=d_i^2+d_j^2-2\,d_i d_j\cos\theta_{ij},\qquad i<j\in\{1,2,3\}, \]
+        has at most four solutions with positive $d_i$; a fourth point or the RANSAC inlier count picks one.
+        \item \textbf{EPnP ($n\geq4$):} $\mathbf{X}_i=\sum_{j=1}^{4}\alpha_{ij}\mathbf{c}_j$ with four virtual control points $\mathbf{c}_j$. Their 12 camera-frame coordinates come from the eigenvectors of a $12\times12$ matrix, in $O(n)$ time.
+        \item \textbf{In practice:} a minimal solver inside RANSAC, then reprojection-error refinement on the inliers. At inlier ratio $w=0.5$ and confidence $p=0.99$, RANSAC needs 35 samples of size $s=3$, or 72 of size $s=4$.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          x={(0.47cm,0.27cm)}, y={(0cm,0.8cm)}, z={(0.8cm,0cm)},
+          dot/.style={circle, fill, inner sep=1.1pt}]
+        % Camera frame: centre at the origin, image plane at depth f = 2.2.
+        % Image points are x_i = (f/Z_i) X_i, so each lies exactly on its ray and on the plane.
+        \coordinate (C) at (0,0,0);
+        \coordinate (X1) at (-0.3,1.9,4.6);
+        \coordinate (X2) at (1.5,0.3,5.4);
+        \coordinate (X3) at (-0.9,-1.5,4.2);
+        \fill[blue!8] (-1.25,-1.25,2.2) -- (1.25,-1.25,2.2) -- (1.25,1.25,2.2) -- (-1.25,1.25,2.2) -- cycle;
+        \draw[blue!60!black] (-1.25,-1.25,2.2) -- (1.25,-1.25,2.2) -- (1.25,1.25,2.2) -- (-1.25,1.25,2.2) -- cycle;
+        \fill[orange!14] (X1) -- (X2) -- (X3) -- cycle;
+        \draw[orange!70!black, dashed] (X1) -- (X2) -- (X3) -- cycle;
+        \draw[gray!70!black] (C) -- (X1);
+        \draw[gray!70!black] (C) -- (X2);
+        \draw[gray!70!black] (C) -- (X3);
+        \coordinate (x1) at ($(C)!0.478261!(X1)$);
+        \coordinate (x2) at ($(C)!0.407407!(X2)$);
+        \coordinate (x3) at ($(C)!0.523810!(X3)$);
+        \node[dot, blue!70!black] at (x1) {};
+        \node[dot, blue!70!black] at (x2) {};
+        \node[dot, blue!70!black] at (x3) {};
+        \node[dot] at (C) {};
+        \node[dot, orange!80!black] at (X1) {};
+        \node[dot, orange!80!black] at (X2) {};
+        \node[dot, orange!80!black] at (X3) {};
+        \draw[thick] ($(C)!0.85cm!(X1)$) to[bend left=35] ($(C)!0.85cm!(X3)$);
+        \node at ($(C)+(0.62cm,-0.1cm)$) {$\theta_{13}$};
+        \node[left] at (C) {$\mathbf{C}$};
+        \node[above left] at (X1) {$\mathbf{X}_1$};
+        \node[right] at (X2) {$\mathbf{X}_2$};
+        \node[below right] at (X3) {$\mathbf{X}_3$};
+        \node[blue!70!black, above left, inner sep=1.5pt] at (x1) {$\mathbf{x}_1$};
+        \node[blue!70!black, below right, inner sep=1.5pt] at (x2) {$\mathbf{x}_2$};
+        \node[blue!70!black, below left, inner sep=2pt] at (x3) {$\mathbf{x}_3$};
+        \node[above, sloped] at ($(C)!0.72!(X1)$) {$d_1$};
+        \node[below, sloped] at ($(C)!0.72!(X3)$) {$d_3$};
+        \node[orange!70!black, left] at ($(X1)!0.5!(X3)$) {$D_{13}$};
+        \node[blue!60!black, anchor=north west] at (-1.25,-1.25,2.2) {image plane};
+      \end{tikzpicture}\\[0.3em]
+      {\scriptsize Each ray from the camera centre $\mathbf{C}$ through an image point $\mathbf{x}_i$ meets its map point $\mathbf{X}_i$. The triangle $\mathbf{C}\mathbf{X}_1\mathbf{X}_3$ gives the P3P equation for $(i,j)=(1,3)$.\par}
+      \vspace{0.5em}
+      {\scriptsize Solution count: Gao et al., ``Complete Solution Classification for the Perspective-Three-Point Problem,'' IEEE TPAMI 25(8), 2003, \href{https://doi.org/10.1109/TPAMI.2003.1217599}{doi:10.1109/TPAMI.2003.1217599}. Lepetit, Moreno-Noguer and Fua, ``EPnP: An Accurate O(n) Solution to the PnP Problem,'' IJCV 81(2), 2009, \href{https://doi.org/10.1007/s11263-008-0152-6}{doi:10.1007/s11263-008-0152-6}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Visual Localization: Retrieve, Match, Solve}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.43\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Map, built offline} by structure from motion (SfM, next slides): images with known poses, their local features, 3D points, and one global descriptor per image.
+        \item \textbf{Retrieve:} the query's global descriptor finds the $k$ nearest map images (image retrieval), grouped into places by the 3D points they share.
+        \item \textbf{Match:} query keypoints are matched only to the 3D points of each place.
+        \item \textbf{Solve:} PnP inside RANSAC gives the 6-DoF pose; the search stops at the first place with a valid pose.
+        \item \textbf{Uses:} relocalizing an AR device in a pre-mapped room, or a robot in a prebuilt map.
+      \end{itemize}
+    \column{0.55\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/3d-vision/hloc_fig2_hierarchical_localization.png}\\[0.2em]
+      {\scriptsize Sarlin et al., ``From Coarse to Fine: Robust Hierarchical Localization at Large Scale,'' CVPR 2019, \href{https://arxiv.org/abs/1812.03506v2}{arXiv:1812.03506v2}, Figure~2; numbers from Table~3 and Sections~5.3--5.4.\par}
+      \vspace{0.4em}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Retrieval alone is coarse:} for the 98 night-time queries of Aachen Day-Night (map: 4,328 daytime images of a European old town), the top retrieved image's pose is within 0.5\,m and $2^\circ$ for 0.0\%; retrieve, match and solve reaches 40.8\% (NetVLAD global descriptor, SuperPoint features).
+        \item HF-Net computes the global descriptor and local features in one network; the pipeline runs at 20 frames per second.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Regressing Pose Directly, and Its Limits}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{PoseNet:} a CNN regresses the camera position $\mathbf{C}$ and a quaternion $q$ from one image in 5\,ms, trained on poses from SfM:
+        \[ \mathcal{L}=\lVert\mathbf{C}^{*}-\mathbf{C}\rVert_2+\beta\,\Big\lVert q^{*}-\frac{q}{\lVert q\rVert}\Big\rVert_2 \]
+        $\mathbf{C},q$: outputs; $\mathbf{C}^{*},q^{*}$: ground truth; $\beta$ balances metres against quaternion units (grid search: 120--750 indoors, 250--2000 outdoors).
+        \item \textbf{The limit:} the last layer is linear, so the output $\mathbf{b}+\sum_j\alpha_j(I)\,\mathbf{p}_j$ is a weighted sum of learned base poses $\mathbf{p}_j$; trained on cameras along a line, it predicts poses on that line. Pose regression is ``more closely related to pose approximation via image retrieval than to accurate pose estimation via 3D structure.''
+        \item \textbf{Scene coordinate regression:} predict the 3D scene point seen at each pixel (or patch), then run PnP inside RANSAC. DSAC* trains end to end through a differentiable RANSAC; ACE trains only an MLP head on a fixed backbone: 291\,s of mapping against 15\,h for DSAC* on one V100 GPU, a 4\,MB map, and accuracy on par.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      {\scriptsize King's College (outdoor, $140\times40$\,m, Cambridge Landmarks), median error\par}
+      \vspace{0.2em}
+      {\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l l r}
+        \toprule
+        \textbf{Approach} & \textbf{Method} & \textbf{m / deg} \\
+        \midrule
+        Pose regression & PoseNet & 1.92 / 5.40 \\
+        Image retrieval & DenseVLAD & 2.80 / 5.72 \\
+                        & + interpolation & 1.48 / 4.45 \\
+        2D--3D matching & Active Search & 0.42 / 0.55 \\
+        Scene coordinates & DSAC++ & 0.18 / 0.3 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize + interpolation: poses of the top 20 retrieved images, weighted to best reproduce the query's descriptor.\par}
+      \vspace{0.3em}
+      {\scriptsize Sattler et al., ``Understanding the Limitations of CNN-based Absolute Camera Pose Regression,'' CVPR 2019, \href{https://arxiv.org/abs/1903.07504v1}{arXiv:1903.07504v1}, Table~2, Eq.~3, Section~5.\par}
+      \vspace{0.3em}
+      {\scriptsize Kendall et al., ``PoseNet: A Convolutional Network for Real-Time 6-DOF Camera Relocalization,'' ICCV 2015, \href{https://arxiv.org/abs/1505.07427v4}{arXiv:1505.07427v4}, Eq.~2, Figure~6. Brachmann and Rother, ``Visual Camera Re-Localization from RGB and RGB-D Images Using DSAC,'' TPAMI 2021, \href{https://arxiv.org/abs/2002.12324v4}{arXiv:2002.12324v4}. Brachmann et al., ``Accelerated Coordinate Encoding: Learning to Relocalize in Minutes using RGB and Poses,'' CVPR 2023, \href{https://arxiv.org/abs/2305.14059v1}{arXiv:2305.14059v1}, Table~3.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Structure from Motion: The Incremental Pipeline}
+  \centering
+  \includegraphics[width=\textwidth,height=0.27\textheight,keepaspectratio]{images/3d-vision/colmap_fig2_incremental_sfm_pipeline.png}\\[0.2em]
+  {\scriptsize Sch\"onberger and Frahm, ``Structure-from-Motion Revisited,'' CVPR 2016, \href{https://doi.org/10.1109/CVPR.2016.445}{doi:10.1109/CVPR.2016.445}, Figure~2 (COLMAP).\par}
+  \vspace{0.4em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Input:} unordered photos of a scene. \textbf{Output:} intrinsics $K_i$, poses $(R_i,\mathbf{t}_i)$, and a sparse point cloud of 3D points $\mathbf{X}_j$, each point with the pixels $\mathbf{x}_{ij}$ that observe it.
+        \item \textbf{Correspondence search:} features (SIFT or learned), matching, and geometric verification with RANSAC on $E$, $F$ or $H$. Verified pairs form the scene graph: images are nodes, pairs are edges.
+        \item \textbf{Initialization:} relative pose and triangulation on a carefully chosen pair in a densely connected part of the graph, because ``the reconstruction may never recover from a bad initialization.''
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Registration:} the next image is located by PnP inside RANSAC from its 2D--3D matches to points already in the model.
+        \item \textbf{Triangulation} adds the new points it sees; \textbf{bundle adjustment} (next slide) refines cameras and points jointly; \textbf{outlier filtering} drops observations with large reprojection error.
+        \item ``Without further refinement, SfM usually drifts quickly to a non-recoverable state.'' COLMAP, the open-source system of this paper, adjusts locally after every registration and globally each time the model has grown by a set percentage.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Bundle Adjustment}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Objective:} refine all cameras and points jointly,
+        \[ \min_{\{K_i,R_i,\mathbf{t}_i\},\,\{\mathbf{X}_j\}}\ \sum_{(i,j)\in\mathcal{V}}\rho\Big(\big\lVert\mathbf{x}_{ij}-\pi(K_i,R_i,\mathbf{t}_i,\mathbf{X}_j)\big\rVert^2\Big) \]
+        $\mathcal{V}$: observed (image, point) pairs. $\rho$: a robust loss of the squared residual $e$: Huber, $e$ for $e\leq\delta^2$ and $2\delta\sqrt{e}-\delta^2$ above, or Cauchy, $\delta^2\log(1+e/\delta^2)$ (COLMAP uses it in local adjustment). Both grow slower than $e$, so a wrong match pulls less.
+        \item \textbf{Levenberg--Marquardt (LM):} residuals $\mathbf{r}(\boldsymbol{\theta})$ over all parameters $\boldsymbol{\theta}$, Jacobian $J=\partial\mathbf{r}/\partial\boldsymbol{\theta}$. Each step solves $(J^\top J+\mu I)\,\Delta\boldsymbol{\theta}=-J^\top\mathbf{r}$. If the cost drops, accept and shrink $\mu$ (toward Gauss--Newton, the exact step for linearized $\mathbf{r}$); if not, grow $\mu$ ($\Delta\boldsymbol{\theta}\approx-J^\top\mathbf{r}/\mu$, a short gradient-descent step).
+        \item \textbf{Gauge freedom:} a similarity transform of the whole scene ($3+3+1=7$ DoF) changes no residual, so $J^\top J$ is singular: fix the first camera and the scale.
+      \end{itemize}
+      \vspace{0.1em}
+      {\scriptsize Triggs, McLauchlan, Hartley and Fitzgibbon, ``Bundle Adjustment: A Modern Synthesis,'' Vision Algorithms: Theory and Practice, LNCS 1883, 2000, \href{https://doi.org/10.1007/3-540-44480-7_21}{doi:10.1007/3-540-44480-7\_21}, Sections~6.1 and~9.\par}
+    \column{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          cam/.style={fill=blue!35, draw=blue!60!black},
+          pt/.style={fill=orange!45, draw=orange!70!black}]
+        % Columns: a camera block is 0.78 cm wide (6 pose parameters), a point block 0.39 cm (3 coordinates).
+        % Rows: one block row of height 0.24 cm per observation (i,j).
+        \draw[gray!40] (0,0) rectangle (3.9,-2.16);
+        \foreach \r in {1,...,8} \draw[gray!25] (0,-0.24*\r) -- (3.9,-0.24*\r);
+        \foreach \c in {0.78,1.56,2.73,3.12,3.51} \draw[gray!25] (\c,0) -- (\c,-2.16);
+        \draw[thick] (2.34,0.05) -- (2.34,-2.21);
+        \foreach \r/\i/\j in {0/1/1, 1/1/2, 2/1/3, 3/2/1, 4/2/2, 5/2/4, 6/3/2, 7/3/3, 8/3/4} {
+          \draw[cam] ({0.78*(\i-1)},{-0.24*\r}) rectangle ({0.78*\i},{-0.24*(\r+1)});
+          \draw[pt] ({2.34+0.39*(\j-1)},{-0.24*\r}) rectangle ({2.34+0.39*\j},{-0.24*(\r+1)});
+          \node[anchor=east] at (-0.05,{-0.24*\r-0.12}) {$(\i,\j)$};
+        }
+        \foreach \i in {1,2,3} \node at ({0.78*\i-0.39},0.2) {$\i$};
+        \foreach \j in {1,2,3,4} \node at ({2.34+0.39*\j-0.195},0.2) {$\j$};
+        \node at (1.17,0.5) {cameras $i$};
+        \node at (3.12,0.5) {points $j$};
+        \node[anchor=east] at (-0.05,0.2) {obs.};
+      \end{tikzpicture}\\[0.2em]
+      {\scriptsize Sparsity of $J$: each residual involves one camera and one point.\par}
+      \vspace{0.3em}
+      {\scriptsize\raggedright
+      \textbf{Schur complement:} split $J^\top J+\mu I$ into $U$ (cameras), $V$ (points) and $W$ (coupling), and $-J^\top\mathbf{r}$ into $\mathbf{g}_c$, $\mathbf{g}_p$. $V$ is block diagonal ($3\times3$ per point), so $V^{-1}$ is cheap. Eliminating the points leaves the reduced camera system
+      \[ (U-WV^{-1}W^\top)\,\Delta\boldsymbol{\theta}_c=\mathbf{g}_c-WV^{-1}\mathbf{g}_p, \]
+      small because cameras are far fewer than points; $U-WV^{-1}W^\top$ is the Schur complement of $V$. Then $\Delta\boldsymbol{\theta}_p=V^{-1}(\mathbf{g}_p-W^\top\Delta\boldsymbol{\theta}_c)$.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Global SfM: GLOMAP}
+  \centering
+  \includegraphics[width=\textwidth,height=0.35\textheight,keepaspectratio]{images/3d-vision/glomap_fig2_global_sfm_pipeline.png}\\[0.2em]
+  {\scriptsize Pan et al., ``Global Structure-from-Motion Revisited,'' ECCV 2024, \href{https://arxiv.org/abs/2407.20219v2}{arXiv:2407.20219v2}, Figure~2, Sections~1, 2.2, Eqs.~3--4.\par}
+  \vspace{0.1em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Global SfM} solves all cameras at once. \textbf{Rotation averaging} fits every $R_i$ to the pairwise rotations of the scene graph, $R_{ij}\approx R_jR_i^\top$, with outliers down-weighted. Positions, triangulation and bundle adjustment follow.
+        \item Positions usually come from \textbf{translation averaging} of the pairwise directions $\mathbf{t}_{ij}$, which lack scale and degenerate under nearly collinear motion.
+      \end{itemize}
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{GLOMAP} replaces translation averaging and triangulation with one global positioning of camera centres $\mathbf{C}_i$ and points $\mathbf{X}_k$:
+        \[ \min_{\mathbf{X},\,\mathbf{C},\,s}\ \sum_{i,k}\rho\big(\lVert\mathbf{v}_{ik}-s_{ik}(\mathbf{X}_k-\mathbf{C}_i)\rVert_2\big),\ \ s_{ik}\geq0 \]
+        $\mathbf{v}_{ik}$: unit world-frame ray direction from camera $i$ to point $k$; $s_{ik}$: a free scale. With the best $s_{ik}$ the error is the sine of the angle between the two rays, capped at 1, so outliers stay bounded; random initialization converges.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Incremental Versus Global SfM}
+  \centering
+  {\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.7cm} >{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}p{5.2cm}}
+    \toprule
+    & \textbf{Incremental (COLMAP)} & \textbf{Global (GLOMAP)} \\
+    \midrule
+    Speed & bundle adjustment repeated as the model grows & adjustment rounds only at the end \\
+    \addlinespace[0.15em]
+    Robustness & each new image must pass PnP with RANSAC; a bad seed pair can ruin the run & fails when rotation averaging fails, e.g.\ in symmetric scenes \\
+    \addlinespace[0.15em]
+    Drift & accumulates along the registration order & all pairwise constraints are used at once \\
+    \addlinespace[0.15em]
+    Typical use & the standard general-purpose tool & large collections and long sequences \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.8em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \centering
+      {\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l l r r r}
+        \toprule
+        \textbf{Data} & \textbf{Measure} & \textbf{GLOMAP} & \textbf{COLMAP} & \textbf{Theia} \\
+        \midrule
+        ETH3D SLAM & recall, 0.1\,m (\%) & 66.4 & 57.9 & 62.8 \\
+                   & time (s) & 133.5 & 1115.4 & 91.8 \\
+        LaMAR & recall, 1\,m (\%) & 49.1 & 32.0 & 11.0 \\
+              & time (s) & 12{,}405 & 354{,}660 & 1{,}542 \\
+        \bottomrule
+      \end{tabular}\par}
+    \column{0.42\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Recall:} \% of cameras whose position, after aligning the reconstruction to the ground truth, is within the threshold; averaged over scenes.
+        \item \textbf{Times} exclude feature extraction and matching, which all methods share.
+        \item \textbf{ETH3D SLAM:} video sequences with sparse features, moving objects and strong lighting changes. \textbf{LaMAR:} tens of thousands of AR-device images per scene. \textbf{Theia:} another global system.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.5em}
+  {\scriptsize Pan et al., \href{https://arxiv.org/abs/2407.20219v2}{arXiv:2407.20219v2}, Sections~1, 2.5, 3.3, 4 and~4.4, Tables~1 and~4. Incremental column: Sch\"onberger and Frahm, CVPR 2016, Sections~2.2 and~4.4.\par}
+\end{frame}
+% ---- sections/3d-vision/slam ----
+\begin{frame}{What SLAM Solves}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{SLAM, stated formally} (Cadena et al.): ``SLAM comprises the simultaneous estimation of the state of a robot equipped with on-board sensors, and the construction of a model (the map) of the environment that the sensors are perceiving.'' In visual SLAM the state is the camera pose $T_t\in SE(3)$ at each time $t$.
+    \item \textbf{Chicken and egg:} tracking the pose needs a map to register each frame against, and building the map needs the poses that triangulate it, so both are estimated together.
+    \item \textbf{Online and causal:} the estimate at time $t$ uses only frames up to $t$ and must keep pace with the camera.
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{4.5cm}}
+    \toprule
+     & \textbf{Visual odometry (VO)} & \textbf{Visual SLAM} & \textbf{SfM} \\
+    \midrule
+    Input & ordered video stream & ordered video stream & unordered image set \\
+    \addlinespace[0.1em]
+    Processing & online, causal & online, causal & offline, all images available from the start \\
+    \addlinespace[0.1em]
+    Revisited places & not recognized: the world looks like an ``infinite corridor'' & recognized by loop closure, so the map keeps the true topology & matched like any other overlapping pair \\
+    \addlinespace[0.1em]
+    Error over time & drift grows without bound & reset at each loop closure & no time order; incremental SfM drifts along the registration order, which global bundle adjustment (BA) corrects \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  {\scriptsize Cadena et al., ``Past, Present, and Future of Simultaneous Localization And Mapping: Towards the Robust-Perception Age,'' IEEE T-RO 2016, \href{https://arxiv.org/abs/1606.05830v4}{arXiv:1606.05830v4}, Sec.~I.\par}
+\end{frame}
+
+\begin{frame}{Anatomy of a Visual SLAM System}
+  \begin{itemize}\scriptsize\itemsep0.3em
+    \item ``The front-end abstracts sensor data into models that are amenable for estimation, while the back-end performs inference on the abstracted data produced by the front-end'' (Cadena et al., Sec.~II).
+  \end{itemize}
+  \vspace{0.1em}
+  {\centering
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      blk/.style={draw, rounded corners=2pt, align=center, minimum height=0.72cm, inner sep=2pt},
+      fe/.style={blk, fill=blue!12}, be/.style={blk, fill=orange!16}, mp/.style={blk, fill=green!14}]
+    \node[blk, fill=gray!10] (cam) at (0,1.85) {Camera\\frames};
+    \node[fe] (feat) at (2.3,1.85) {Features,\\short-term matching};
+    \node[fe] (pose) at (5.2,1.85) {Pose tracking\\(PnP, local map)};
+    \node[fe, diamond, aspect=1.7, inner sep=0.5pt] (kf) at (7.7,1.85) {Key-\\frame?};
+    \node[be] (lba) at (10.4,1.85) {Local BA\\(window of keyframes)};
+    \node[fe] (reloc) at (1.6,0.4) {Relocalization\\(retrieve, PnP)};
+    \node[mp] (map) at (5.9,0.4) {Map: keyframes,\\points, covisibility};
+    \node[fe] (loop) at (9.2,0.4) {Loop detection\\(retrieve, RANSAC)};
+    \node[be] (pgo) at (12.15,0.4) {Pose-graph\\optimization};
+    \draw[->] (cam) -- (feat);
+    \draw[->] (feat) -- (pose);
+    \draw[->] (pose) -- (kf);
+    \draw[->] (kf) -- node[above] {yes} (lba);
+    \draw[->] (lba.south) -- node[left=1pt, pos=0.62] {keyframe} (loop.north);
+    \draw[->] (lba.south west) -- node[left=2pt, pos=0.45] {new points} (map.north east);
+    \draw[->] (loop) -- node[above, align=center] {loop\\edge} (pgo);
+    \draw[->] (pgo.south) -- ++(0,-0.35) -| node[pos=0.25, below] {corrected poses and points} (map.south);
+    \draw[->] (map.north -| pose.south) -- node[right] {local map} (pose.south);
+    \draw[<->] (pose.south west) -- node[left=2pt] {if lost} (reloc.north east);
+    \draw[->] (map) -- node[above] {keyframes} (reloc);
+  \end{tikzpicture}\par}
+  \vspace{0.1em}
+  {\centering\scriptsize Blue: front-end (data association); orange: back-end (estimation); green: the map that both read and write.\par}
+  \vspace{0.1em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Front-end:} data association (deciding which measurements show the same 3D point): extract features (ORB), match them to the local map, and estimate the pose from these 2D--3D matches (PnP), refined by motion-only BA (points fixed).
+        \item \textbf{Keyframes:} only frames that add new views enter the back-end. BA cost grows with the number of keyframes, so redundant ones are culled.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Back-end:} local BA over nearby keyframes (covisible, i.e.\ sharing map points, or recent); after a loop closure, a pose graph: all keyframe poses, linked by relative-pose edges.
+        \item \textbf{Relocalization:} when tracking fails, retrieve similar keyframes and solve PnP in RANSAC; loop detection is the same long-term data association.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Drift and Loop Closure}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.65\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.15em
+        \item \textbf{Drift:} each relative pose carries a small error, and chaining them makes the error grow without bound. One camera cannot observe scale, so the map drifts in all 7 gauge DoF: rotation, translation and scale.
+        \item \textbf{Detect the revisit} (place recognition): image retrieval with global descriptors and approximate nearest-neighbour search, or a \textbf{bag of binary words}. DBoW2 quantizes BRIEF descriptors (the descriptor inside ORB) with a vocabulary tree (hierarchical k-medians clustering, 10 branches, 6 levels; its $10^6$ leaves are the words), so an image becomes a histogram of words, weighted by tf-idf (term frequency times inverse document frequency: words rare across images count more). An inverted index (each word's list of images) returns the candidates.
+        \item \textbf{Verify:} RANSAC on a fundamental matrix with at least 12 inliers (DBoW2), or on a 3D-to-3D similarity (ORB-SLAM, next slide).
+        \item \textbf{Correct:} add the loop edge and optimize a pose graph over similarities $S=\left[\begin{smallmatrix} sR & \mathbf{t}\\ \mathbf{0}^\top & 1\end{smallmatrix}\right]\in\mathrm{Sim}(3)$ with scale $s>0$:
+        \[ \min_{\{S_i\}} \sum_{(i,j)\in\mathcal{E}} \mathbf{e}_{ij}^\top \Lambda_{ij}\,\mathbf{e}_{ij},\quad \mathbf{e}_{ij}=\log_{\mathrm{Sim}(3)}\!\big(S_{ij}S_jS_i^{-1}\big)\in\mathbb{R}^7 \]
+        $S_i$: world-to-keyframe similarity; $S_{ij}$: measured relative similarity (odometry or loop edge); $\log$: the 7-vector of rotation, translation and log-scale; $\Lambda_{ij}$: information matrix, the inverse covariance of the edge (identity in ORB-SLAM); one keyframe is held fixed to remove the 7 gauge DoF.
+      \end{itemize}
+    \column{0.33\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, scale=0.62]
+        \draw[gray!45, line width=2.4pt] (0,0) -- (3,0) -- (3,3) -- (0,3) -- cycle;
+        \draw[red!75!black, thick] plot coordinates {(0.00,0.00) (0.30,0.00) (0.60,0.01) (0.91,0.02) (1.22,0.03) (1.52,0.04) (1.84,0.05) (2.14,0.07) (2.46,0.10) (2.78,0.12) (3.09,0.14) (3.07,0.46) (3.05,0.78) (3.02,1.11) (3.00,1.43) (2.97,1.76) (2.95,2.08) (2.92,2.41) (2.89,2.74) (2.85,3.08) (2.81,3.42) (2.48,3.37) (2.14,3.33) (1.80,3.28) (1.46,3.23) (1.11,3.17) (0.77,3.11) (0.42,3.04) (0.07,2.97) (-0.28,2.90) (-0.63,2.82) (-0.55,2.47) (-0.46,2.12) (-0.37,1.77) (-0.27,1.41) (-0.17,1.06) (-0.07,0.71) (0.04,0.35) (0.15,-0.01) (0.27,-0.37) (0.39,-0.74)};
+        \draw[blue!70!black, thick] plot coordinates {(0.00,0.00) (0.30,0.00) (0.60,0.00) (0.90,0.01) (1.20,0.01) (1.50,0.01) (1.80,0.02) (2.10,0.02) (2.40,0.03) (2.70,0.03) (2.99,0.03) (2.99,0.33) (2.99,0.63) (3.00,0.93) (3.00,1.23) (3.00,1.53) (3.01,1.83) (3.02,2.13) (3.03,2.43) (3.03,2.73) (3.04,3.04) (2.73,3.04) (2.43,3.05) (2.13,3.05) (1.82,3.05) (1.51,3.06) (1.21,3.06) (0.90,3.06) (0.59,3.06) (0.28,3.06) (-0.03,3.06) (-0.02,2.75) (-0.02,2.45) (-0.02,2.14) (-0.02,1.83) (-0.02,1.53) (-0.01,1.23) (-0.01,0.92) (-0.01,0.61) (0.00,0.31) (0.00,0.00)};
+        \draw[green!50!black, very thick, dashed] (0.39,-0.74) -- (0,0);
+        \fill (0,0) circle (1.6pt) node[left=2pt] {start};
+        \fill[red!75!black] (0.39,-0.74) circle (1.6pt) node[right=2pt, text=black] {end (estimate)};
+        \draw[gray!45, line width=2.4pt] (-1.2,-1.55) -- (-0.7,-1.55) node[right, text=black] {ground truth};
+        \draw[red!75!black, thick] (1.95,-1.55) -- (2.45,-1.55) node[right, text=black] {estimate};
+        \draw[green!50!black, very thick, dashed] (-1.2,-2.1) -- (-0.7,-2.1) node[right, text=black] {loop edge};
+        \draw[blue!70!black, thick] (1.95,-2.1) -- (2.45,-2.1) node[right, text=black] {after pose graph};
+      \end{tikzpicture}\\[0.3em]
+      {\scriptsize Computed for this slide: a square loop with a heading bias and 0.6\% scale drift per step, corrected by a 2D similarity pose graph with one loop edge.\par}
+      \vspace{0.5em}
+      {\scriptsize Strasdat et al., ``Scale Drift-Aware Large Scale Monocular SLAM,'' RSS 2010, \href{https://doi.org/10.15607/RSS.2010.VI.010}{doi:10.15607/RSS.2010.VI.010}. G\'alvez-L\'opez and Tard\'os, ``Bags of Binary Words for Fast Place Recognition in Image Sequences,'' IEEE T-RO 2012, \href{https://doi.org/10.1109/TRO.2012.2197158}{doi:10.1109/TRO.2012.2197158}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Feature-Based SLAM: The ORB-SLAM Family}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{ORB-SLAM} (Mur-Artal et al., T-RO 2015): monocular and keyframe-based; the same ORB features serve tracking, mapping, relocalization and loop closing.
+        \item \textbf{Three parallel threads.} Tracking: match the previous frame, motion-only BA, match the local map, decide on keyframes. Local mapping: triangulate new points, local BA, cull points and redundant keyframes. Loop closing: DBoW2 candidates, a Sim(3) found by RANSAC, fusion of duplicate points, essential-graph optimization.
+        \item \textbf{Covisibility graph:} a node per keyframe and an edge when two keyframes share at least 15 map points. \textbf{Essential graph:} a spanning tree (the fewest covisibility edges that still connect all keyframes), the covisibility edges with at least 100 shared points, and the loop edges; sparse enough for real-time pose-graph optimization.
+        \item \textbf{ORB-SLAM2} (T-RO 2017) adds stereo and RGB-D (colour plus depth) input, so the map has metric scale.
+        \item \textbf{ORB-SLAM3} (T-RO 2021) adds visual-inertial SLAM with an IMU, maximum a posteriori (MAP) estimation even during IMU initialization, and the multi-map \textbf{Atlas}: after tracking loss a new map starts, and it is merged once a mapped place is seen again.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{images/3d-vision/orbslam3_fig1_system_components.png}\\[0.2em]
+      {\scriptsize Campos et al., ``ORB-SLAM3: An Accurate Open-Source Library for Visual, Visual-Inertial and Multi-Map SLAM,'' IEEE T-RO 2021, \href{https://arxiv.org/abs/2007.11898v2}{arXiv:2007.11898v2}, Figure~1.\par}
+      \vspace{0.4em}
+      {\scriptsize Mur-Artal et al., ``ORB-SLAM: a Versatile and Accurate Monocular SLAM System,'' IEEE T-RO 2015, \href{https://arxiv.org/abs/1502.00956v2}{arXiv:1502.00956v2}, Sec.~III and Appendix, Eqs.~8--9. Mur-Artal and Tard\'os, ``ORB-SLAM2: an Open-Source SLAM System for Monocular, Stereo and RGB-D Cameras,'' IEEE T-RO 2017, \href{https://arxiv.org/abs/1610.06475v2}{arXiv:1610.06475v2}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Direct Methods: Optimizing Pixel Intensities}
+  \begin{itemize}\scriptsize\itemsep0.2em
+    \item \textbf{Idea:} skip descriptors; solve for the poses and depths that make high-gradient pixels agree in intensity across frames:
+  \end{itemize}
+  \vspace{-0.6em}
+  \[ E_{\text{photo}} = \sum_{i}\,\sum_{\mathbf{p}\in\mathcal{P}_i}\,\sum_{j\in\mathrm{obs}(\mathbf{p})} \Big\lVert I_j\big(\pi(T_{ji}\,\pi^{-1}(\mathbf{p},d_{\mathbf{p}}))\big) - I_i(\mathbf{p})\Big\rVert_\gamma \]
+  {\scriptsize $\mathcal{P}_i$: pixels selected in frame $i$; $\mathrm{obs}(\mathbf{p})$: frames that see $\mathbf{p}$; $d_{\mathbf{p}}=1/Z$: inverse depth; $\pi^{-1}(\mathbf{p},d_{\mathbf{p}}) = d_{\mathbf{p}}^{-1}K^{-1}\tilde{\mathbf{p}}$: back-projection; $T_{ji}=T_jT_i^{-1}$: camera $i$ to $j$; $\lVert r\rVert_\gamma$: Huber norm (robust loss), threshold $\gamma$.\par}
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.45\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{LSD-SLAM} (large-scale direct SLAM; Engel et al., ECCV 2014): keyframes hold semi-dense inverse depth maps (only near strong gradients), refined by filtering small-baseline stereo comparisons; frames are tracked by direct alignment; Sim(3) edges in a keyframe pose graph expose scale drift. Real time on a CPU.
+        \item \textbf{DSO} (direct sparse odometry; Engel et al., TPAMI 2018): 2000 active points over all gradient regions, including edges and smooth intensity variations on white walls; poses, intrinsics and inverse depths optimized jointly in a sliding window; calibrated exposure time, vignetting (darkening toward the image corners) and camera response (light reaching the sensor to pixel value).
+      \end{itemize}
+    \column{0.53\textwidth}
+      {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{>{\raggedright\arraybackslash}p{1.45cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{2.85cm}}
+        \toprule
+         & \textbf{Feature-based} & \textbf{Direct} \\
+        \midrule
+        Usable pixels & corners with descriptors & any pixel with gradient, even in low texture \\
+        \addlinespace[0.1em]
+        Exposure changes & descriptors nearly invariant & modelled: calibration, per-frame affine gain and offset \\
+        \addlinespace[0.1em]
+        Rolling shutter & tolerated (geometric error model) & accuracy drops quickly \\
+        \addlinespace[0.1em]
+        Initialization & RANSAC on wide-baseline matches & needs a guess within 1--2 pixels \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.1em}
+      {\scriptsize Rolling shutter: rows exposed in sequence; motion bends the image.\par}
+      \vspace{0.2em}
+      {\scriptsize Engel et al., ECCV 2014, \href{https://doi.org/10.1007/978-3-319-10605-2_54}{doi:10.1007/978-3-319-10605-2\_54}; TPAMI 2018, \href{https://arxiv.org/abs/1607.02565v2}{arXiv:1607.02565v2}. Cadena et al., Sec.~V.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Sensors, Observability, and Evaluation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.47\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{Monocular:} depth, and with it scale, is not observable: trajectory and map are known up to a similarity, and the scale drifts.
+        \item \textbf{Stereo and RGB-D:} the baseline $B$ or the depth sensor fixes metric scale.
+        \item \textbf{Visual-inertial:} the IMU makes scale observable for a single camera; initialization also estimates the gravity direction and the IMU biases (ORB-SLAM3).
+        \item \textbf{Absolute trajectory error} (ATE): align the estimated camera-to-world poses $\hat{Q}_i$ to the ground truth $Q_i$ ($\hat{Q}_i,Q_i\in SE(3)$, $i=1,\dots,n$) with the least-squares rigid transform $A$ (closed form), then
+        \[ \mathrm{ATE} = \Big(\tfrac{1}{n}\textstyle\sum_{i=1}^{n}\lVert\operatorname{trans}(Q_i^{-1}A\hat{Q}_i)\rVert^2\Big)^{1/2}, \]
+        the RMSE of the leftover translations. Monocular results use a 7-DoF similarity alignment, since scale is unknown.
+        \item \textbf{Relative pose error} (RPE): $E_i=(Q_i^{-1}Q_{i+\Delta})^{-1}(\hat{Q}_i^{-1}\hat{Q}_{i+\Delta})$ compares the motion over a fixed interval $\Delta$, so its RMSE measures drift ($\Delta=30$ frames at 30\,Hz gives drift per second).
+      \end{itemize}
+    \column{0.51\textwidth}
+      \vspace{0.2em}
+      {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{2.2cm}}
+        \toprule
+        \textbf{Benchmark} & \textbf{Sensors and platform} & \textbf{Ground truth} \\
+        \midrule
+        TUM RGB-D (Sturm et al., 2012) & Kinect RGB-D, $640\times480$ at 30\,Hz, hand-held or on a robot; 39 indoor sequences & motion capture, 8 cameras at 100\,Hz \\
+        \addlinespace[0.2em]
+        EuRoC MAV (Burri et al., 2016) & stereo and IMU on a micro aerial vehicle; 11 flights, from slow to fast with motion blur & laser tracker (mm position) or motion capture (6-DoF pose) \\
+        \addlinespace[0.2em]
+        KITTI odometry (Geiger et al., 2012) & stereo cameras at 10\,Hz on a car; 22 sequences, 39.2\,km & GPS/IMU with real-time kinematic (RTK) correction \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.5em}
+      {\scriptsize Sturm et al., ``A Benchmark for the Evaluation of RGB-D SLAM Systems,'' IROS 2012, \href{https://doi.org/10.1109/IROS.2012.6385773}{doi:10.1109/IROS.2012.6385773}, Sec.~VII. Burri et al., ``The EuRoC Micro Aerial Vehicle Datasets,'' IJRR 2016, \href{https://doi.org/10.1177/0278364915620033}{doi:10.1177/0278364915620033}. Geiger et al., ``Are We Ready for Autonomous Driving? The KITTI Vision Benchmark Suite,'' CVPR 2012, \href{https://doi.org/10.1109/CVPR.2012.6248074}{doi:10.1109/CVPR.2012.6248074}. Campos et al., \href{https://arxiv.org/abs/2007.11898v2}{arXiv:2007.11898v2}, Sec.~II-B and V-B.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Learned SLAM: DROID-SLAM}
+  \centering
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      op/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=0.62cm},
+      lk/.style={draw, circle, fill=orange!25, inner sep=1.5pt},
+      sm/.style={draw, circle, inner sep=0.5pt}]
+    \node[op, fill=gray!10] (Td) at (0,0) {$T$, $\mathbf{d}$};
+    \node[op] (proj) at (2.55,0) {$\mathbf{p}_{ij}=\pi(T_{ji}\,\pi^{-1}(\mathbf{p}_i,\mathbf{d}_i))$};
+    \node[lk] (L) at (5.15,0) {$L_C$};
+    \node[op, fill=blue!15] (gru) at (6.9,0) {ConvGRU};
+    \node[sm] (plus) at (8.7,0) {$+$};
+    \node[op, fill=green!20] (dba) at (10.1,0) {DBA};
+    \node[op, fill=gray!10] (Tn) at (11.95,0) {new $T$, $\mathbf{d}$};
+    \node (C) at (5.15,0.85) {$C_{ij}$};
+    \node (h) at (6.55,0.85) {$\mathbf{h}_{ij}$};
+    \draw[->] (Td) -- (proj);
+    \draw[->] (proj) -- node[above] {$\mathbf{p}_{ij}$} (L);
+    \draw[->] (C) -- (L);
+    \draw[->] (L) -- (gru);
+    \draw[->] (h) -- (h |- gru.north);
+    \draw[->] (gru) -- node[above] {$\mathbf{r}_{ij}$} (plus);
+    \draw[->] (proj.south) -- ++(0,-0.35) -| node[pos=0.42, above] {$\mathbf{p}_{ij}$} (plus.south);
+    \draw[->] (plus) -- node[above] {$\mathbf{p}^*_{ij}$} (dba);
+    \draw[->] ([xshift=0.3cm]gru.north) -- ++(0,0.34) -| node[pos=0.25, above] {$\mathbf{w}_{ij}$} (dba.north);
+    \draw[->] (dba) -- (Tn);
+    \draw[->] (Tn.south) -- ++(0,-0.64) -| node[pos=0.75, right] {next iteration} (Td.south);
+  \end{tikzpicture}\\[0.1em]
+  {\scriptsize One iteration of the update operator for one edge $(i,j)$; it runs on every edge of the frame graph. After Teed and Deng, ``DROID-SLAM: Deep Visual SLAM for Monocular, Stereo, and RGB-D Cameras,'' NeurIPS 2021, \href{https://arxiv.org/abs/2108.10869v2}{arXiv:2108.10869v2}, Figure~2.\par}
+  \vspace{0.3em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{State:} a pose $T_t\in SE(3)$ and a dense inverse-depth map $\mathbf{d}_t$ per frame. A frame graph links covisible frames; edges to old frames are added when the camera returns, which closes loops.
+        \item \textbf{Update operator} (above): $\mathbf{p}_i$ is the pixel grid of frame $i$ and $T_{ji}=T_jT_i^{-1}$. A lookup $L_C$ in the correlation volume $C_{ij}$ around $\mathbf{p}_{ij}$ and a $3\times3$ convolutional GRU with hidden state $\mathbf{h}_{ij}$ (both as in RAFT) predict a flow revision $\mathbf{r}_{ij}$ and a confidence $\mathbf{w}_{ij}$.
+        \item \textbf{Beyond RAFT:} RAFT revises the flow between two frames; here the updates act on any number of frames, and a dense bundle adjustment (DBA) layer refines all poses and depth maps jointly, which the authors call essential for low drift on long trajectories and for loop closure.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{DBA layer:} Gauss--Newton steps on all poses and depths, solved with the Schur complement, toward the revised targets $\mathbf{p}^*_{ij}=\mathbf{p}_{ij}+\mathbf{r}_{ij}$:
+        \[ E(T',\mathbf{d}')=\sum_{(i,j)\in\mathcal{E}}\mathbf{e}_{ij}^\top\,\mathrm{diag}(\mathbf{w}_{ij})\,\mathbf{e}_{ij} \]
+        with $\mathbf{e}_{ij}=\mathbf{p}^*_{ij}-\pi(T'_{ji}\,\pi^{-1}(\mathbf{p}_i,\mathbf{d}'_i))$. The confidences act as the information matrix ($\Lambda_{ij}$), so confident pixels count more.
+        \item The layer is part of the computation graph, so training backpropagates through it end to end.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{DROID-SLAM: Training and Results}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{Data:} one model, trained only on monocular video from the synthetic TartanAir dataset (photo-realistic simulation), in 7-frame clips whose neighbouring frames move 8 to 96 pixels on average.
+        \item \textbf{Loss:} a pose loss (distance between predicted and true poses) plus a flow loss (flow induced by the predicted against the true poses and depths), applied to all 15 unrolled iterations with weights growing toward the last ($\gamma=0.9$). 250k steps, batch 4, $384\times512$ images: one week on four RTX 3090 GPUs.
+        \item \textbf{Gauge:} in training the first two poses are fixed to ground truth: the first removes the 6-DoF gauge freedom, the second the scale.
+        \item \textbf{Inference:} a front-end thread adds keyframes and runs local BA; a back-end thread runs global BA over all keyframes. Stereo uses both images with the left-right pose fixed; RGB-D adds a term on the measured depth. Real time needs two RTX 3090 GPUs.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      {\scriptsize TUM RGB-D fr1 (the 9 office sequences), RGB input only:\par}
+      \vspace{0.2em}
+      {\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{l c c}
+        \toprule
+        \textbf{Method} & \textbf{Tracked} & \textbf{Mean ATE (m)} \\
+        \midrule
+        ORB-SLAM2 & 3 of 9 & lost on 6 \\
+        ORB-SLAM3 & 4 of 9 & lost on 5 \\
+        DeepFactors & 9 of 9 & 0.233 \\
+        DROID-SLAM & 9 of 9 & \textbf{0.038} \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize DeepFactors is a learned dense monocular SLAM system. Two baselines given extra information reach 0.116\,m (RGB-D input) and 0.206\,m (ground-truth scale).\par}
+      \vspace{0.3em}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{EuRoC, monocular} (11 flights): 0.022\,m mean ATE against 0.126\,m for the best method without failures (82\% lower); 43\% lower than ORB-SLAM3 on the 10 flights it completes.
+        \item \textbf{TartanAir test:} competition error 62\% (mono) and 60\% (stereo) lower than the best prior entry, while running 16 times faster.
+      \end{itemize}
+      \vspace{0.2em}
+      {\scriptsize Teed and Deng, \href{https://arxiv.org/abs/2108.10869v2}{arXiv:2108.10869v2}, Sec.~3.3--4, Tables~2--4. Czarnowski et al., ``DeepFactors: Real-Time Probabilistic Dense Monocular SLAM,'' IEEE RA-L 2020, \href{https://arxiv.org/abs/2001.05049v1}{arXiv:2001.05049v1}. Wang et al., ``TartanAir: A Dataset to Push the Limits of Visual SLAM,'' IROS 2020, \href{https://arxiv.org/abs/2003.14338v2}{arXiv:2003.14338v2}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Dense Maps: TSDF Fusion}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.12em
+        \item \textbf{Truncated signed distance function (TSDF)} (KinectFusion, Newcombe et al., ISMAR 2011): each voxel (3D grid cell) $\mathbf{p}$ stores the signed distance $F(\mathbf{p})$ to the nearest surface, positive in front and negative behind, truncated at $\pm\mu$, and a weight $W(\mathbf{p})$.
+        \item \textbf{Fusion:} depth map $D_k$ gives a TSDF $F_{D_k}$ with weights $W_{D_k}$ (distances measured along each pixel's ray), averaged into the volume:
+        \[ F_k=\frac{W_{k-1}F_{k-1}+W_{D_k}F_{D_k}}{W_{k-1}+W_{D_k}},\qquad W_k=W_{k-1}+W_{D_k} \]
+        Setting $W_{D_k}=1$ gives a plain average, which the authors found works well.
+        \item \textbf{Surface and tracking:} the surface is the zero crossing of $F$. Raycasting (each pixel's ray marched to the zero crossing) predicts the surface seen from the last pose; the new depth frame is aligned to it by ICP (iterative closest point): each new point is paired with the predicted surface point it projects to, the pose that minimizes their distances along the surface normals (point-to-plane) is solved for, and the two steps repeat, coarse to fine, in real time on a GPU. Tracking against the fused model drifts less than frame-to-frame tracking.
+        \item Cadena et al.\ (Sec.~V) note that TSDFs became a popular map for vision-based SLAM after KinectFusion.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{0.6em}
+      \includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{images/3d-vision/kinectfusion_fig4_tsdf_slice.png}\\[0.2em]
+      {\scriptsize Left: a slice through the volume, with truncated free space $F>\mu$ (white), the smooth distance field around the surface $F=0$, and voxels without a valid measurement yet (grey). Right: the scene, with the slice plane in red. Newcombe et al., ``KinectFusion: Real-Time Dense Surface Mapping and Tracking,'' ISMAR 2011, \href{https://doi.org/10.1109/ISMAR.2011.6092378}{doi:10.1109/ISMAR.2011.6092378}, Figure~4.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Dense Maps: Gaussian Splatting SLAM}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{NeRF} (neural radiance field; Mildenhall et al., ECCV 2020): an MLP maps a 3D position and viewing direction to density and colour; volume rendering sums the colours along each camera ray, weighted by density and by the transparency in front.
+        \item \textbf{3D Gaussian splatting} (Kerbl et al., ACM TOG 2023): the scene is a set of anisotropic 3D Gaussians (stretched differently along each axis), each with a mean, covariance $\Sigma=R\,\mathrm{diag}(\mathbf{s})^2R^\top$ ($R$ stored as a quaternion; $\mathbf{s}$ the 3D scale vector), opacity $\alpha$, and view-dependent colour from spherical harmonics (a basis of functions on the sphere). A differentiable tile-based rasterizer projects each Gaussian to a 2D ellipse, sorts them by depth and alpha-blends them front to back, at 30\,fps or more at 1080p.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{Gaussian Splatting SLAM} (Matsuki et al., CVPR 2024): the first monocular SLAM system with Gaussians as its only map.
+        \item \textbf{Tracking:} only the camera pose $T_{CW}$ is optimized, to minimize $\lVert I(\mathcal{G},T_{CW})-\bar{I}\rVert_1$, the L1 difference between the rendered Gaussians $\mathcal{G}$ and the frame $\bar{I}$, using analytic Jacobians of the rendering with respect to the pose.
+        \item \textbf{Mapping:} the Gaussians and the poses of a window of keyframes are optimized together; a regularizer pushes Gaussians toward isotropy, because rendering does not constrain their extent along the viewing ray.
+        \item Runs live at 3\,fps; with a depth sensor it adds a depth residual.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  \centering
+  \includegraphics[width=\textwidth,height=0.24\textheight,keepaspectratio]{images/3d-vision/gsslam_fig1_monocular_gaussian_map.png}\\[0.2em]
+  {\scriptsize Center: rasterised Gaussians with camera poses, then shaded; sides: dotted-box close-ups (top rasterised, bottom shaded).\\ Matsuki et al., ``Gaussian Splatting SLAM,'' CVPR 2024, \href{https://arxiv.org/abs/2312.06741v2}{arXiv:2312.06741v2}, Figure~1.\par}
+\end{frame}
+% ---- sections/3d-vision/feedforward_3d ----
+\begin{frame}{Pointmaps: Geometry as an Image}
+  \centering
+  \includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{images/3d-vision/dust3r_fig2_architecture.png}\\[0.2em]
+  {\scriptsize Wang et al., ``DUSt3R: Geometric 3D Vision Made Easy,'' CVPR 2024, \href{https://arxiv.org/abs/2312.14132v3}{arXiv:2312.14132v3}, Figure~2.\par}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Pointmap:} an $H\times W\times 3$ array holding, for every pixel, the 3D point it sees, in one chosen camera's frame. With $K$ and depth known it is back-projection, $X(\mathbf{p}) = D(\mathbf{p})\,K^{-1}\tilde{\mathbf{p}}$.
+    \item \textbf{Read-outs:} depth is the $Z$ channel; the focal length is the $f$ for which $f\,(X,Y)/Z$ best fits each pixel's offset from the image centre; relative pose comes from Procrustes (a closed-form similarity fit) between image 1's pointmaps from both input orders, or from PnP in RANSAC.
+    \item \textbf{DUSt3R:} two images in, with no intrinsics or poses; out: pointmaps $X^{1,1}, X^{2,1}$, both in camera 1's frame, and confidence maps $C^{1,1}, C^{2,1}$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{DUSt3R: Architecture and Confidence-Aware Loss}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Encoder:} both images pass through one shared (Siamese) ViT-Large, giving token sets $F^1$ and $F^2$.
+        \item \textbf{Decoders:} two ViT-Base decoders, one per view. Every block applies self-attention within its view, then cross-attention to the other view, then an MLP, so the two branches exchange information throughout.
+        \item \textbf{Heads:} a DPT head per view regresses the pointmap and its confidence map.
+        \item \textbf{Confidence without labels:} $C = 1+\exp\tilde{C} > 1$. With $\ell$ the regression error, the per-pixel term is smallest at $C=\alpha/\ell$ when $\ell<\alpha$, and keeps falling toward $C\to1$ when $\ell\geq\alpha$, so confidence tracks inverse error (plot). Since $C>1$, the network must still extrapolate in hard regions, such as areas seen by one view only.
+      \end{itemize}
+      \vspace{0.2em}
+      {\scriptsize Wang et al., CVPR 2024, \href{https://arxiv.org/abs/2312.14132v3}{arXiv:2312.14132v3}, Sections~3.1--3.2 and~4, Eqs.~2--4.\par}
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+        \item \textbf{Confidence-aware regression loss:}
+        \[ \mathcal{L}_{\text{conf}} = \sum_{v\in\{1,2\}} \sum_{i\in\mathcal{D}^v} C_i^{v,1}\Big\lVert \tfrac{1}{z}X_i^{v,1} - \tfrac{1}{\bar{z}}\bar{X}_i^{v,1}\Big\rVert - \alpha\log C_i^{v,1} \]
+        $X^{n,m}$: pointmap of image $n$ in camera $m$'s frame; $\bar{X}$: ground truth; $\mathcal{D}^v$: pixels of view $v$ with ground truth; $z$, $\bar{z}$: mean distance of the valid predicted and ground-truth points to the origin, which removes the unknown scale; $\alpha$: regularizer weight.
+      \end{itemize}
+      \vspace{0.2em}
+      \centering
+      % Curves computed in Python for alpha = 1: C*l - ln C on C = 1..6 in steps of 0.25.
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex, x=0.6cm, y=1.05cm]
+        \draw[->] (1,-0.6) -- (6.5,-0.6) node[right] {$C$};
+        \draw[->] (1,-0.6) -- (1,1.4) node[above] {loss};
+        \foreach \c in {1,2,4,6} \draw (\c,-0.6) -- (\c,-0.66) node[below] {\c};
+        \draw[thick, blue!70!black] plot[smooth] coordinates {(1.00,0.250) (1.25,0.089) (1.50,-0.030) (1.75,-0.122) (2.00,-0.193) (2.25,-0.248) (2.50,-0.291) (2.75,-0.324) (3.00,-0.349) (3.25,-0.366) (3.50,-0.378) (3.75,-0.384) (4.00,-0.386) (4.25,-0.384) (4.50,-0.379) (4.75,-0.371) (5.00,-0.359) (5.25,-0.346) (5.50,-0.330) (5.75,-0.312) (6.00,-0.292)};
+        \draw[thick, orange!85!black] plot[smooth] coordinates {(1.00,0.500) (1.25,0.402) (1.50,0.345) (1.75,0.315) (2.00,0.307) (2.25,0.314) (2.50,0.334) (2.75,0.363) (3.00,0.401) (3.25,0.446) (3.50,0.497) (3.75,0.553) (4.00,0.614) (4.25,0.678) (4.50,0.746) (4.75,0.817) (5.00,0.891) (5.25,0.967) (5.50,1.045) (5.75,1.126) (6.00,1.208)};
+        \draw[dashed, blue!70!black] (4,-0.386) -- (4,-0.6);
+        \draw[dashed, orange!85!black] (2,0.307) -- (2,-0.6);
+        \fill[blue!70!black] (4,-0.386) circle (1.6pt);
+        \fill[orange!85!black] (2,0.307) circle (1.6pt);
+        \node[right, blue!70!black] at (6,-0.29) {$\ell=0.25$};
+        \node[right, orange!85!black] at (6,1.21) {$\ell=0.5$};
+      \end{tikzpicture}\\[0.1em]
+      {\scriptsize Per-pixel term $C\ell-\alpha\log C$ for $\alpha=1$, computed for this slide: both errors are below $\alpha$, so the best $C$ is $\alpha/\ell$, lower for the larger error.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{CroCo: Pretraining by Cross-View Completion}
+  \centering
+  \includegraphics[width=\textwidth,height=0.40\textheight,keepaspectratio]{images/3d-vision/croco_fig1_cross_view_completion.png}\\[0.2em]
+  {\scriptsize Weinzaepfel et al., ``CroCo: Self-Supervised Pre-training for 3D Vision Tasks by Cross-View Completion,'' NeurIPS 2022, \href{https://arxiv.org/abs/2210.10716v2}{arXiv:2210.10716v2}, Figure~1.\par}
+  \vspace{0.1em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Left, auto-completion:} masked image modelling as in MAE. The visible patches alone leave the hidden content ambiguous, so the model leans on high-level semantics.
+    \item \textbf{Right, cross-view completion:} the decoder also attends, through cross-attention, to a second, unmasked view of the same scene. With 90\% of view 1's patches masked, that view resolves the ambiguity, provided the model relates the two viewpoints.
+    \item \textbf{Use in DUSt3R:} its network is inspired by this layout, with one decoder per view so that each view cross-attends to the other, and starts training from CroCo~v2 weights (Weinzaepfel et al., ICCV 2023, \href{https://arxiv.org/abs/2211.10408v3}{arXiv:2211.10408v3}).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Global Alignment: From Pairs to Scenes}
+  \begin{itemize}\footnotesize\itemsep0.35em
+    \setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}
+    \item \textbf{Pair graph:} images are vertices and overlapping pairs are edges $e=(n,m)\in\mathcal{E}$, found by image retrieval, or by running all pairs (about 40\,ms each on an H100) and keeping the confident ones. The network predicts every edge.
+    \item \textbf{Objective:} one world-frame pointmap $\chi^n$ per image, and one rigid transform $T_e\in SE(3)$ and one scale $\sigma_e>0$ per pair, subject to $\prod_e\sigma_e=1$, which rules out the trivial $\sigma_e=0$:
+    \[ \chi^{*} = \operatorname*{arg\,min}_{\chi,T,\sigma} \sum_{e\in\mathcal{E}} \sum_{v\in e} \sum_{i=1}^{HW} C_i^{v,e}\, \big\lVert \chi_i^{v} - \sigma_e T_e X_i^{v,e} \big\rVert \]
+    $X^{v,e}, C^{v,e}$: pair $e$'s pointmap and confidence for image $v$, both in the frame of image $n$, so one transform per pair aligns both of its pointmaps.
+    \item \textbf{Cameras from the same problem:} writing $\chi^n(\mathbf{p}) = T_n^{-1}\big(D^n(\mathbf{p})\,K_n^{-1}\tilde{\mathbf{p}}\big)$ returns poses $T_n$, intrinsics $K_n$ and depth maps $D^n$. The residual is a 3D distance, where bundle adjustment uses 2D reprojection error; gradient descent converges in a few hundred steps, seconds on one GPU.
+    \item \textbf{Limits:} with all pairs the network runs $N(N-1)/2$ times (45 for 10 images), and the alignment is an offline optimization. Later work reports that it assumes a static scene and that DUSt3R runs out of memory beyond 32 frames (CUT3R and VGGT).
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize Wang et al., CVPR 2024, \href{https://arxiv.org/abs/2312.14132v3}{arXiv:2312.14132v3}, Section~3.4, Eq.~5; static scene: \href{https://arxiv.org/abs/2501.12387v1}{arXiv:2501.12387v1}, Section~4.1; 32 frames: \href{https://arxiv.org/abs/2503.11651v1}{arXiv:2503.11651v1}, Figure~3.\par}
+\end{frame}
+
+\begin{frame}{MASt3R: Matching Grounded in 3D}
+  \centering
+  \includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{images/3d-vision/mast3r_fig2_overview.png}\\[0.2em]
+  {\scriptsize New parts in blue. Leroy et al., ``Grounding Image Matching in 3D with MASt3R,'' ECCV 2024, \href{https://arxiv.org/abs/2406.09756v1}{arXiv:2406.09756v1}, Figure~2.\par}
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item \textbf{Descriptor head:} dense descriptors per image ($H\times W\times d$, $d=24$), trained with an InfoNCE loss: each ground-truth match must pick out its partner among the other image's candidate pixels, a classification in which a nearby pixel earns nothing.
+    \item \textbf{Metric pointmaps:} no rescaling on metric ground truth (10 of 14 training sets): scale is learned.
+    \item \textbf{Fast reciprocal matching:} from $k$ grid pixels, hop to the nearest descriptor in the other image and back. Pixels that return to their start form reciprocal pairs; the rest repeat the hops from where they landed, and nearly all converge within 5 rounds. $O(kWH)$ work instead of $O(W^2H^2)$.
+    \item \textbf{Map-free relocalization} (one reference image, no map): VCRE AUC 0.933, against 0.697 for DUSt3R and 0.634 for the best other published method (the authors' ``30\% (absolute improvement)''). VCRE: virtual correspondence reprojection error, accepted below 90 pixels; AUC: area under the curve.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{MASt3R-SLAM: Dense SLAM on Two-View Priors}
+  \centering
+  \includegraphics[width=\textwidth,height=0.47\textheight,keepaspectratio]{images/3d-vision/mast3rslam_fig3_system_diagram.png}\\[0.2em]
+  {\scriptsize Murai et al., ``MASt3R-SLAM: Real-Time Dense SLAM with 3D Reconstruction Priors,'' CVPR 2025, \href{https://arxiv.org/abs/2412.12392v2}{arXiv:2412.12392v2}, Figure~3.\par}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{Idea:} real-time dense monocular SLAM built bottom-up on MASt3R's two-view predictions; about 15 frames per second on one RTX 4090.
+        \item \textbf{Camera model:} only a ``generic central camera'', all rays through one centre. Each pointmap, normalized to unit rays, defines its own camera, so a changing zoom needs no calibration. Strong lens distortion still degrades MASt3R's predictions; the EuRoC images were undistorted first.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{Front-end:} matching by iterative projection onto these rays (2\,ms, against 2\,s for MASt3R's dense matching), tracking against the current keyframe with a ray error, and pointmap fusion per keyframe. Poses live in Sim(3) because scale varies between predictions.
+        \item \textbf{Back-end:} loop-closure candidates from retrieval on MASt3R encoder features, then Gauss--Newton optimization of all keyframe poses in Sim(3).
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{VGGT: One Transformer, Many 3D Outputs}
+  \centering
+  \includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{images/3d-vision/vggt_fig2_architecture.png}\\[0.2em]
+  {\scriptsize Wang et al., ``VGGT: Visual Geometry Grounded Transformer,'' CVPR 2025 (Best Paper Award), \href{https://arxiv.org/abs/2503.11651v1}{arXiv:2503.11651v1}, Figure~2.\par}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Input:} one, a few, or hundreds of images. DINOv2 turns each frame into patch tokens, plus one camera token and four register tokens (extra learned tokens that collect global information and are discarded at the output); frame 1 has its own learned tokens, so every output is in camera 1's frame.
+        \item \textbf{Heads:} camera head: quaternion, translation and field of view (principal point centred); DPT head: depth maps and pointmaps with uncertainty, and features for point tracks (the pixel positions of one scene point across all frames).
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Alternating attention:} $L=24$ blocks, each with a frame-wise and a global self-attention layer; no cross-attention. About 1.2 billion parameters.
+        \item \textbf{Speed:} about 0.2\,s for 10 frames on one H100, against 7--9\,s for DUSt3R and MASt3R with global alignment. With optional BA the total is 1.8\,s, and pose AUC@30 (accuracy integrated up to 30$^\circ$ of error) on RealEstate10K (about 80K YouTube clips with SLAM-derived poses) rises from 85.3 to 93.5.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Feed-Forward 3D Models of 2025--2026}
+  \centering
+  {\scriptsize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{1.3cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{4.7cm}}
+    \toprule
+    \textbf{Model} & \textbf{Venue} & \textbf{Input} & \textbf{Output} & \textbf{Key idea} \\
+    \midrule
+    CUT3R & CVPR 2025 & video or photo collection, static or dynamic & metric pointmap and camera per frame, in one shared frame & a recurrent state is read and updated with each new frame: online, no global alignment \\
+    \addlinespace[0.1em]
+    $\pi^3$ & ICLR 2026 & images in any order & per-view pose and local pointmap, up to one similarity & permutation-equivariant: no reference view, no frame-index embedding \\
+    \addlinespace[0.1em]
+    MapAnything & 3DV 2026 & images, plus intrinsics, poses or depth if known & up-to-scale depth, ray directions and poses, plus one metric scale & factored output; one model for more than 12 tasks: SfM, localization, multi-view stereo (dense depth from posed images) \\
+    \addlinespace[0.1em]
+    Depth Anything 3 & ICLR 2026 & any number of images, posed or not & depth and a per-pixel ray (origin and direction) & a plain DINOv2 transformer with cross-view attention; teacher--student training \\
+    \addlinespace[0.1em]
+    VGGT-$\Omega$ & CVPR 2026 & static and dynamic sequences & cameras and depth maps & register attention (frames interact only via register tokens) in 25\% of global layers; up to 10B parameters \\
+    \bottomrule
+  \end{tabular}\par}
+  \begin{itemize}\scriptsize\itemsep0.1em
+    \item \textbf{Reported gains}, on the authors' own evaluations: $\pi^3$ runs at 57.4 frames per second against 43.2 for VGGT (KITTI, one A800 GPU); Depth Anything 3 beats VGGT by 35.7\% in pose and 23.6\% in geometric accuracy on average; VGGT-$\Omega$ reaches a camera AUC@3 of 40.0 on Sintel (synthetic, with large moving objects), against 22.5 for the previous best.
+  \end{itemize}
+  {\scriptsize CUT3R: Wang et al., \href{https://arxiv.org/abs/2501.12387v1}{arXiv:2501.12387v1}; $\pi^3$: Wang et al., \href{https://arxiv.org/abs/2507.13347v3}{arXiv:2507.13347v3}; MapAnything: Keetha et al., \href{https://arxiv.org/abs/2509.13414v3}{arXiv:2509.13414v3}; Depth Anything 3: Lin et al., \href{https://arxiv.org/abs/2511.10647v1}{arXiv:2511.10647v1}; VGGT-$\Omega$: Wang et al., \href{https://arxiv.org/abs/2605.15195v1}{arXiv:2605.15195v1}.\par}
+\end{frame}
+
+\begin{frame}{Classical Pipeline vs Feed-Forward Models}
+  \centering
+  {\footnotesize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}p{5.6cm}}
+    \toprule
+     & \textbf{Classical (SfM or SLAM, BA)} & \textbf{Feed-forward (DUSt3R to VGGT-$\Omega$)} \\
+    \midrule
+    Inputs & overlapping, textured images; intrinsics known or refined in BA & images only; MapAnything also accepts intrinsics, poses or depth, Depth Anything 3 known poses \\
+    \addlinespace[0.3em]
+    Outputs & poses and sparse points; dense depth needs multi-view stereo & poses, intrinsics, dense depth or pointmaps; one forward pass from VGGT on \\
+    \addlinespace[0.3em]
+    Speed, 10 images & COLMAP with SuperPoint and SuperGlue: about 15\,s & VGGT 0.2\,s; DUSt3R or MASt3R with global alignment 7--9\,s (all on one H100) \\
+    \addlinespace[0.3em]
+    Metric scale & one camera: up to a similarity; scale from an IMU or known sizes & learned: MASt3R, CUT3R, MapAnything metric; DUSt3R, VGGT, $\pi^3$ up to scale \\
+    \addlinespace[0.3em]
+    Accuracy, AUC@10 & on IMC (Image Matching Challenge): COLMAP with SIFT 44.79, up to 72.19 with learned matches; VGGSfMv2 (learned, with differentiable BA) 76.82 & VGGT alone 71.26; streaming models trail optimization on MASt3R outputs \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.5em}
+  {\scriptsize VGGT: \href{https://arxiv.org/abs/2503.11651v1}{arXiv:2503.11651v1}, Tables~1 and~10; MapAnything: \href{https://arxiv.org/abs/2509.13414v3}{arXiv:2509.13414v3}, Section~2; the other models are cited on the previous slides.\par}
+\end{frame}
+
+\begin{frame}{Failure Modes and Combining Both Approaches}
+  \centering
+  {\footnotesize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}p{5.6cm}}
+    \toprule
+     & \textbf{Classical (SfM or SLAM, BA)} & \textbf{Feed-forward (DUSt3R to VGGT-$\Omega$)} \\
+    \midrule
+    Many images & sparse BA and pose graphs keep large maps consistent & VGGT backbone on one H100: 8.75\,s and 40.6\,GB for 200 frames; CUT3R may drift on very long sequences \\
+    \addlinespace[0.3em]
+    Dynamic scenes & assume a static scene; large moving objects are hard & CUT3R, $\pi^3$, VGGT-$\Omega$ train on dynamic data; VGGT fails on substantial non-rigid deformation \\
+    \addlinespace[0.3em]
+    Unusual inputs & few views, little camera motion, non-Lambertian surfaces & outside the training data: fisheye, extreme rotation, motion blur, sudden zoom; transparent objects, since light transport is not modelled ($\pi^3$) \\
+    \bottomrule
+  \end{tabular}\par}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Combine them:} feed-forward output initializes, optimization refines. VGGT's cameras, points and point tracks start BA without triangulation, raising IMC AUC@10 from 71.26 to 84.91.
+    \item MASt3R-SLAM wraps two-view MASt3R predictions in a keyframe SLAM back-end with loop closure and Sim(3) optimization, at about 15 frames per second.
+  \end{itemize}
+  \vspace{0.2em}
+  {\scriptsize VGGT \href{https://arxiv.org/abs/2503.11651v1}{arXiv:2503.11651v1}, Tables~9--10, Section~5; CUT3R \href{https://arxiv.org/abs/2501.12387v1}{arXiv:2501.12387v1}, Sections~4.2 and~5; VGGT-$\Omega$ \href{https://arxiv.org/abs/2605.15195v1}{arXiv:2605.15195v1}, Supplement~C; $\pi^3$ \href{https://arxiv.org/abs/2507.13347v3}{arXiv:2507.13347v3}, Appendix~A.8; DUSt3R \href{https://arxiv.org/abs/2312.14132v3}{arXiv:2312.14132v3}, Section~1; MASt3R-SLAM \href{https://arxiv.org/abs/2412.12392v2}{arXiv:2412.12392v2}.\par}
+\end{frame}
+% ---- sections/3d-vision/limitations ----
+\begin{frame}{Limitations and Open Problems}
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item \textbf{Surfaces that break the assumptions:} glass, mirrors and water break the Lambertian assumption, and large textureless walls lack the distinctive texture that matching, stereo, and photometric losses rely on.
+    \item \textbf{Dynamic scenes:} most pipelines assume a static world. Moving people and vehicles corrupt poses and maps unless they are masked out or modelled explicitly.
+    \item \textbf{Scale and unfamiliar cameras:} one camera recovers metric scale only through learned priors, an object of known size, or extra sensors, and a model that must infer the camera struggles with optics unlike its training data, such as fisheye or panoramic images.
+    \item \textbf{Long-term operation:} lighting, season, and viewpoint changes degrade place recognition (at night, retrieve, match and solve localizes only 40.8\% of Aachen queries within 0.5\,m and $2^\circ$), and maps go stale as the world changes.
+    \item \textbf{Cost of global attention:} multi-view transformers such as VGGT attend across the tokens of all views, so attention cost grows quadratically with the number of images; VGGT's backbone takes 3.12\,s for 100 frames and 8.75\,s for 200 on one H100 (\href{https://arxiv.org/abs/2503.11651v1}{arXiv:2503.11651v1}, Table~9). Recurrent models such as CUT3R avoid this but can drift on long sequences, so large scenes still need chunking, SfM, or a SLAM back-end.
+    \item \textbf{Uncertainty and evaluation:} few learned models report calibrated uncertainty, and protocols that align predictions before scoring (median or scale-and-shift) hide the scale errors that matter to a robot.
+  \end{itemize}
+\end{frame}
+% ---- sections/3d-vision/summary ----
+\begin{frame}{Summary: Geometry, Stereo, and Depth}
+  \begin{itemize}\footnotesize\itemsep0.45em
+    \item \textbf{One projection model underlies every method.} $\lambda\tilde{\mathbf{x}}=K[R\mid\mathbf{t}]\,\tilde{\mathbf{X}}$ has 5 intrinsic and 6 extrinsic DoF. Back-projection $\mathbf{X}_c=Z\,K^{-1}\tilde{\mathbf{x}}$ needs the depth $Z$, and without a baseline, a known size or an IMU the scene is fixed only up to scale. Distortion is removed first; Zhang's method calibrates $K$ from the homographies of a planar pattern.
+    \item \textbf{Two views constrain each other through $E$ and $F$.} $\hat{\mathbf{x}}_2^\top E\,\hat{\mathbf{x}}_1=0$ with $E=[\mathbf{t}]_\times R$ (5 DoF) and $F=K_2^{-\top}E\,K_1^{-1}$ (7 DoF). Minimal solvers run inside RANSAC, whose sample count $\log(1-p)/\log(1-w^s)$ grows exponentially with $s$; decomposing $E$ gives the relative pose up to scale, and triangulation gives the points.
+    \item \textbf{Stereo turns a match into depth: $Z=fB/d$.} Rectification reduces the search to one row, and the depth error per pixel of disparity error grows as $Z^2/(fB)$. A cost volume scores every candidate disparity; semi-global matching regularizes it along image paths, and learned stereo learns both the cost and its refinement.
+    \item \textbf{One image does not fix depth: learned priors recover it up to scale, and the camera or familiar sizes supply the scale.} Scale-invariant losses (Eigen et al.), photometric self-supervision from video or stereo (Monodepth2), affine-invariant training on mixed data (MiDaS, DPT), camera-aware metric models (Metric3D, UniDepth, Depth Pro) and diffusion priors (Marigold) differ in their training signal; compare AbsRel and $\delta_1$ only within one alignment protocol.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Summary: Pose, SLAM, and Feed-Forward Models}
+  \begin{itemize}\footnotesize\itemsep0.45em
+    \item \textbf{Absolute pose comes from 2D--3D matches: PnP inside RANSAC.} Visual localization retrieves, matches and solves. Pose regression behaves like image retrieval, while scene coordinate regression keeps the geometry in the solver. Incremental SfM interleaves registration, triangulation and bundle adjustment (Levenberg--Marquardt with the Schur complement); GLOMAP positions all cameras and points at once.
+    \item \textbf{SLAM adds time and loop closure.} A front-end tracks features or pixels, a back-end optimizes keyframes, and loop closure with a Sim(3) pose graph removes drift. ORB-SLAM matches features, DSO aligns pixel intensities, DROID-SLAM learns its updates under a dense bundle adjustment layer, and Gaussian Splatting SLAM tracks against a rendered map.
+    \item \textbf{Feed-forward models predict the geometry directly.} Pointmap networks (DUSt3R, MASt3R) predict pointmaps for an image pair, from which cameras and depth are read out, and need global alignment for more views; multi-view transformers (VGGT, then $\pi^3$, MapAnything, Depth Anything 3 and VGGT-$\Omega$) output cameras and depth for all views in one pass. The most accurate results still come from refining them with bundle adjustment or a SLAM back-end.
+  \end{itemize}
+\end{frame}
+% ---- sections/3d-vision/references ----
+\begin{frame}[allowframebreaks]{References}
+  \scriptsize\setlength{\parskip}{0pt}
+  \begin{enumerate}\itemsep0.2em
+    \item Fischler and Bolles, ``Random Sample Consensus: A Paradigm for Model Fitting with Applications to Image Analysis and Automated Cartography,'' \emph{Communications of the ACM} 24(6), 1981. \href{https://doi.org/10.1145/358669.358692}{doi:10.1145/358669.358692}
+    \item Hartley, ``In Defense of the Eight-Point Algorithm,'' \emph{IEEE TPAMI} 19(6), 1997. \href{https://doi.org/10.1109/34.601246}{doi:10.1109/34.601246}
+    \item Zhang, ``A Flexible New Technique for Camera Calibration,'' \emph{IEEE TPAMI} 22(11), 2000. \href{https://doi.org/10.1109/34.888718}{doi:10.1109/34.888718}; technical report MSR-TR-98-71, \href{https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr98-71.pdf}{microsoft.com/en-us/research} (source of Figure~4 and the Table~1 values)
+    \item Lowe, ``Distinctive Image Features from Scale-Invariant Keypoints,'' \emph{IJCV} 60(2), 2004. \href{https://doi.org/10.1023/B:VISI.0000029664.99615.94}{doi:10.1023/B:VISI.0000029664.99615.94} (source of Figure~11)
+    \item Hirschm\"uller, ``Stereo Processing by Semiglobal Matching and Mutual Information,'' \emph{IEEE TPAMI} 30(2), 2008. \href{https://doi.org/10.1109/TPAMI.2007.1166}{doi:10.1109/TPAMI.2007.1166}
+    \item Eigen, Puhrsch and Fergus, ``Depth Map Prediction from a Single Image using a Multi-Scale Deep Network,'' NIPS 2014. \href{https://arxiv.org/abs/1406.2283v1}{arXiv:1406.2283v1}
+    \item Mur-Artal, Montiel and Tard\'os, ``ORB-SLAM: A Versatile and Accurate Monocular SLAM System,'' \emph{IEEE Transactions on Robotics} 31(5), 2015. \href{https://arxiv.org/abs/1502.00956v2}{arXiv:1502.00956v2}
+    \item Sch\"onberger and Frahm, ``Structure-from-Motion Revisited,'' CVPR 2016. \href{https://doi.org/10.1109/CVPR.2016.445}{doi:10.1109/CVPR.2016.445} (source of Figure~2)
+    \item Godard et al., ``Digging Into Self-Supervised Monocular Depth Estimation,'' ICCV 2019. \href{https://arxiv.org/abs/1806.01260v4}{arXiv:1806.01260v4} (source of Figure~3(c))
+    \item Teed and Deng, ``DROID-SLAM: Deep Visual SLAM for Monocular, Stereo, and RGB-D Cameras,'' NeurIPS 2021. \href{https://arxiv.org/abs/2108.10869v2}{arXiv:2108.10869v2} (Figure~2 redrawn)
+    \item Wang et al., ``DUSt3R: Geometric 3D Vision Made Easy,'' CVPR 2024. \href{https://arxiv.org/abs/2312.14132v3}{arXiv:2312.14132v3} (source of Figure~2)
+    \item Wang et al., ``VGGT: Visual Geometry Grounded Transformer,'' CVPR 2025. \href{https://arxiv.org/abs/2503.11651v1}{arXiv:2503.11651v1} (source of Figure~2 and Table~9)
+    \item Hartley and Zisserman, \emph{Multiple View Geometry in Computer Vision}, 2nd ed., Cambridge University Press, 2004. \href{https://doi.org/10.1017/CBO9780511811685}{doi:10.1017/CBO9780511811685}
+    \item Brown, ``Close-Range Camera Calibration,'' \emph{Photogrammetric Engineering} 37(8), 1971. \href{https://web.archive.org/web/20250717145041/https://www.asprs.org/wp-content/uploads/pers/1971journal/aug/1971_aug_855-866.pdf}{web.archive.org (ASPRS PDF)}
+    \item OpenCV documentation, ``Camera Calibration and 3D Reconstruction'' (calib3d, 4.x). \href{https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html}{docs.opencv.org/4.x/d9/d0c/group\_\_calib3d.html}
+    \item Rublee, Rabaud, Konolige and Bradski, ``ORB: An Efficient Alternative to SIFT or SURF,'' ICCV 2011. \href{https://doi.org/10.1109/ICCV.2011.6126544}{doi:10.1109/ICCV.2011.6126544}
+    \item DeTone, Malisiewicz and Rabinovich, ``SuperPoint: Self-Supervised Interest Point Detection and Description,'' CVPR Workshops 2018. \href{https://arxiv.org/abs/1712.07629v4}{arXiv:1712.07629v4}
+    \item Sarlin et al., ``SuperGlue: Learning Feature Matching with Graph Neural Networks,'' CVPR 2020. \href{https://arxiv.org/abs/1911.11763v2}{arXiv:1911.11763v2}
+    \item Lindenberger, Sarlin and Pollefeys, ``LightGlue: Local Feature Matching at Light Speed,'' ICCV 2023. \href{https://arxiv.org/abs/2306.13643v1}{arXiv:2306.13643v1} (source of Figure~1)
+    \item Sun et al., ``LoFTR: Detector-Free Local Feature Matching with Transformers,'' CVPR 2021. \href{https://arxiv.org/abs/2104.00680v1}{arXiv:2104.00680v1}
+    \item Edstedt et al., ``RoMa: Robust Dense Feature Matching,'' CVPR 2024. \href{https://arxiv.org/abs/2305.15404v2}{arXiv:2305.15404v2}
+    \item Nist\'er, ``An Efficient Solution to the Five-Point Relative Pose Problem,'' \emph{IEEE TPAMI} 26(6), 2004. \href{https://doi.org/10.1109/TPAMI.2004.17}{doi:10.1109/TPAMI.2004.17}
+    \item Fusiello, Trucco and Verri, ``A Compact Algorithm for Rectification of Stereo Pairs,'' \emph{Machine Vision and Applications} 12(1), 2000. \href{https://doi.org/10.1007/s001380050120}{doi:10.1007/s001380050120}
+    \item Loop and Zhang, ``Computing Rectifying Homographies for Stereo Vision,'' CVPR 1999. \href{https://doi.org/10.1109/CVPR.1999.786928}{doi:10.1109/CVPR.1999.786928}
+    \item Geiger, Lenz, Stiller and Urtasun, ``Vision Meets Robotics: The KITTI Dataset,'' \emph{IJRR} 32(11), 2013. \href{https://doi.org/10.1177/0278364913491297}{doi:10.1177/0278364913491297}; calibration files \href{https://s3.eu-central-1.amazonaws.com/avg-kitti/raw_data/2011_09_26_calib.zip}{2011\_09\_26\_calib.zip}
+    \item Zabih and Woodfill, ``Non-parametric Local Transforms for Computing Visual Correspondence,'' ECCV 1994. \href{https://doi.org/10.1007/BFb0028345}{doi:10.1007/BFb0028345}
+    \item Scharstein and Szeliski, ``A Taxonomy and Evaluation of Dense Two-Frame Stereo Correspondence Algorithms,'' \emph{IJCV} 47(1--3), 2002. \href{https://doi.org/10.1023/A:1014573219977}{doi:10.1023/A:1014573219977}
+    \item Hirschm\"uller, ``Semi-Global Matching: Motivation, Developments and Applications,'' Photogrammetric Week 2011, pp.~173--184. \href{https://phowo.ifp.uni-stuttgart.de/publications/phowo11/180Hirschmueller.pdf}{phowo.ifp.uni-stuttgart.de}
+    \item OpenCV documentation, ``cv::StereoSGBM Class Reference'' (4.x). \href{https://docs.opencv.org/4.x/d2/d85/classcv_1_1StereoSGBM.html}{docs.opencv.org}
+    \item Kendall et al., ``End-to-End Learning of Geometry and Context for Deep Stereo Regression,'' ICCV 2017. \href{https://arxiv.org/abs/1703.04309v1}{arXiv:1703.04309v1} (source of Figure~1)
+    \item Chang and Chen, ``Pyramid Stereo Matching Network,'' CVPR 2018. \href{https://arxiv.org/abs/1803.08669v1}{arXiv:1803.08669v1}
+    \item KITTI 2015 stereo benchmark (D1 metric). \href{https://www.cvlibs.net/datasets/kitti/eval_scene_flow.php?benchmark=stereo}{cvlibs.net/datasets/kitti}
+    \item Teed and Deng, ``RAFT: Recurrent All-Pairs Field Transforms for Optical Flow,'' ECCV 2020. \href{https://arxiv.org/abs/2003.12039v3}{arXiv:2003.12039v3}
+    \item Lipson, Teed and Deng, ``RAFT-Stereo: Multilevel Recurrent Field Transforms for Stereo Matching,'' 3DV 2021. \href{https://arxiv.org/abs/2109.07547v1}{arXiv:2109.07547v1} (source of Figure~1)
+    \item Wen et al., ``FoundationStereo: Zero-Shot Stereo Matching,'' CVPR 2025. \href{https://arxiv.org/abs/2501.09898v4}{arXiv:2501.09898v4} (source of Figure~2)
+    \item Yang et al., ``Depth Anything V2,'' NeurIPS 2024. \href{https://arxiv.org/abs/2406.09414v2}{arXiv:2406.09414v2}
+    \item Sarbolandi, Lefloch and Kolb, ``Kinect Range Sensing: Structured-Light versus Time-of-Flight Kinect,'' \emph{CVIU} 139, 2015. \href{https://arxiv.org/abs/1505.05459v1}{arXiv:1505.05459v1}
+    \item Li and Ibanez-Guzman, ``Lidar for Autonomous Driving: The Principles, Challenges, and Trends for Automotive Lidar and Perception Systems,'' \emph{IEEE Signal Processing Magazine} 37(4), 2020. \href{https://arxiv.org/abs/2004.08467v1}{arXiv:2004.08467v1}
+    \item Silberman, Hoiem, Kohli and Fergus, ``Indoor Segmentation and Support Inference from RGBD Images,'' ECCV 2012. \href{https://doi.org/10.1007/978-3-642-33715-4_54}{doi:10.1007/978-3-642-33715-4\_54}
+    \item Geiger, Lenz and Urtasun, ``Are We Ready for Autonomous Driving? The KITTI Vision Benchmark Suite,'' CVPR 2012. \href{https://doi.org/10.1109/CVPR.2012.6248074}{doi:10.1109/CVPR.2012.6248074}
+    \item Godard, Mac Aodha and Brostow, ``Unsupervised Monocular Depth Estimation with Left-Right Consistency,'' CVPR 2017. \href{https://arxiv.org/abs/1609.03677v3}{arXiv:1609.03677v3}
+    \item Zhou, Brown, Snavely and Lowe, ``Unsupervised Learning of Depth and Ego-Motion from Video,'' CVPR 2017. \href{https://arxiv.org/abs/1704.07813v2}{arXiv:1704.07813v2}
+    \item Wang, Bovik, Sheikh and Simoncelli, ``Image Quality Assessment: From Error Visibility to Structural Similarity,'' \emph{IEEE Transactions on Image Processing} 13(4), 2004. \href{https://doi.org/10.1109/TIP.2003.819861}{doi:10.1109/TIP.2003.819861}
+    \item Ranftl et al., ``Towards Robust Monocular Depth Estimation: Mixing Datasets for Zero-shot Cross-dataset Transfer,'' \emph{IEEE TPAMI} 44(3), 2022. \href{https://arxiv.org/abs/1907.01341v3}{arXiv:1907.01341v3}
+    \item Ranftl, Bochkovskiy and Koltun, ``Vision Transformers for Dense Prediction,'' ICCV 2021. \href{https://arxiv.org/abs/2103.13413v1}{arXiv:2103.13413v1} (source of Figure~1)
+    \item Yang et al., ``Depth Anything: Unleashing the Power of Large-Scale Unlabeled Data,'' CVPR 2024. \href{https://arxiv.org/abs/2401.10891v2}{arXiv:2401.10891v2}
+    \item Yin et al., ``Metric3D: Towards Zero-shot Metric 3D Prediction from A Single Image,'' ICCV 2023. \href{https://arxiv.org/abs/2307.10984v1}{arXiv:2307.10984v1}
+    \item Hu et al., ``Metric3Dv2: A Versatile Monocular Geometric Foundation Model for Zero-shot Metric Depth and Surface Normal Estimation,'' \emph{IEEE TPAMI} 2024. \href{https://arxiv.org/abs/2404.15506v4}{arXiv:2404.15506v4}
+    \item Piccinelli et al., ``UniDepth: Universal Monocular Metric Depth Estimation,'' CVPR 2024. \href{https://arxiv.org/abs/2403.18913v1}{arXiv:2403.18913v1}
+    \item Bochkovskii et al., ``Depth Pro: Sharp Monocular Metric Depth in Less Than a Second,'' ICLR 2025. \href{https://arxiv.org/abs/2410.02073v2}{arXiv:2410.02073v2}
+    \item Ke et al., ``Repurposing Diffusion-Based Image Generators for Monocular Depth Estimation,'' CVPR 2024. \href{https://arxiv.org/abs/2312.02145v2}{arXiv:2312.02145v2} (source of Figure~2)
+    \item Gao, Hou, Tang and Cheng, ``Complete Solution Classification for the Perspective-Three-Point Problem,'' \emph{IEEE TPAMI} 25(8), 2003. \href{https://doi.org/10.1109/TPAMI.2003.1217599}{doi:10.1109/TPAMI.2003.1217599}
+    \item Lepetit, Moreno-Noguer and Fua, ``EPnP: An Accurate O(n) Solution to the PnP Problem,'' \emph{IJCV} 81(2), 2009. \href{https://doi.org/10.1007/s11263-008-0152-6}{doi:10.1007/s11263-008-0152-6}
+    \item Sarlin, Cadena, Siegwart and Dymczyk, ``From Coarse to Fine: Robust Hierarchical Localization at Large Scale,'' CVPR 2019. \href{https://arxiv.org/abs/1812.03506v2}{arXiv:1812.03506v2} (source of Figure~2)
+    \item Arandjelovi\'c, Gronat, Torii, Pajdla and Sivic, ``NetVLAD: CNN Architecture for Weakly Supervised Place Recognition,'' CVPR 2016. \href{https://arxiv.org/abs/1511.07247v3}{arXiv:1511.07247v3}
+    \item Kendall, Grimes and Cipolla, ``PoseNet: A Convolutional Network for Real-Time 6-DOF Camera Relocalization,'' ICCV 2015. \href{https://arxiv.org/abs/1505.07427v4}{arXiv:1505.07427v4}
+    \item Sattler, Zhou, Pollefeys and Leal-Taix\'e, ``Understanding the Limitations of CNN-based Absolute Camera Pose Regression,'' CVPR 2019. \href{https://arxiv.org/abs/1903.07504v1}{arXiv:1903.07504v1}
+    \item Brachmann and Rother, ``Visual Camera Re-Localization from RGB and RGB-D Images Using DSAC,'' \emph{IEEE TPAMI} 2021. \href{https://arxiv.org/abs/2002.12324v4}{arXiv:2002.12324v4}
+    \item Brachmann, Cavallari and Prisacariu, ``Accelerated Coordinate Encoding: Learning to Relocalize in Minutes using RGB and Poses,'' CVPR 2023. \href{https://arxiv.org/abs/2305.14059v1}{arXiv:2305.14059v1}
+    \item Huber, ``Robust Estimation of a Location Parameter,'' \emph{Annals of Mathematical Statistics} 35(1), 1964. \href{https://doi.org/10.1214/aoms/1177703732}{doi:10.1214/aoms/1177703732}
+    \item Levenberg, ``A Method for the Solution of Certain Non-Linear Problems in Least Squares,'' \emph{Quarterly of Applied Mathematics} 2(2), 1944. \href{https://doi.org/10.1090/qam/10666}{doi:10.1090/qam/10666}
+    \item Marquardt, ``An Algorithm for Least-Squares Estimation of Nonlinear Parameters,'' \emph{Journal of the Society for Industrial and Applied Mathematics} 11(2), 1963. \href{https://doi.org/10.1137/0111030}{doi:10.1137/0111030}
+    \item Triggs, McLauchlan, Hartley and Fitzgibbon, ``Bundle Adjustment: A Modern Synthesis,'' \emph{Vision Algorithms: Theory and Practice}, LNCS 1883, 2000. \href{https://doi.org/10.1007/3-540-44480-7_21}{doi:10.1007/3-540-44480-7\_21}
+    \item Pan, Bar\'ath, Pollefeys and Sch\"onberger, ``Global Structure-from-Motion Revisited,'' ECCV 2024. \href{https://arxiv.org/abs/2407.20219v2}{arXiv:2407.20219v2} (source of Figure~2)
+    \item Cadena et al., ``Past, Present, and Future of Simultaneous Localization And Mapping: Towards the Robust-Perception Age,'' \emph{IEEE Transactions on Robotics} 32(6), 2016. \href{https://arxiv.org/abs/1606.05830v4}{arXiv:1606.05830v4}
+    \item Strasdat, Montiel and Davison, ``Scale Drift-Aware Large Scale Monocular SLAM,'' RSS 2010. \href{https://doi.org/10.15607/RSS.2010.VI.010}{doi:10.15607/RSS.2010.VI.010}
+    \item G\'alvez-L\'opez and Tard\'os, ``Bags of Binary Words for Fast Place Recognition in Image Sequences,'' \emph{IEEE Transactions on Robotics} 28(5), 2012. \href{https://doi.org/10.1109/TRO.2012.2197158}{doi:10.1109/TRO.2012.2197158}
+    \item Campos et al., ``ORB-SLAM3: An Accurate Open-Source Library for Visual, Visual-Inertial and Multi-Map SLAM,'' \emph{IEEE Transactions on Robotics} 37(6), 2021. \href{https://arxiv.org/abs/2007.11898v2}{arXiv:2007.11898v2} (source of Figure~1)
+    \item Mur-Artal and Tard\'os, ``ORB-SLAM2: An Open-Source SLAM System for Monocular, Stereo and RGB-D Cameras,'' \emph{IEEE Transactions on Robotics} 33(5), 2017. \href{https://arxiv.org/abs/1610.06475v2}{arXiv:1610.06475v2}
+    \item Engel, Sch\"ops and Cremers, ``LSD-SLAM: Large-Scale Direct Monocular SLAM,'' ECCV 2014. \href{https://doi.org/10.1007/978-3-319-10605-2_54}{doi:10.1007/978-3-319-10605-2\_54}
+    \item Engel, Koltun and Cremers, ``Direct Sparse Odometry,'' \emph{IEEE TPAMI} 40(3), 2018. \href{https://arxiv.org/abs/1607.02565v2}{arXiv:1607.02565v2}
+    \item Sturm et al., ``A Benchmark for the Evaluation of RGB-D SLAM Systems,'' IROS 2012. \href{https://doi.org/10.1109/IROS.2012.6385773}{doi:10.1109/IROS.2012.6385773}
+    \item Burri et al., ``The EuRoC Micro Aerial Vehicle Datasets,'' \emph{IJRR} 35(10), 2016. \href{https://doi.org/10.1177/0278364915620033}{doi:10.1177/0278364915620033}
+    \item Wang et al., ``TartanAir: A Dataset to Push the Limits of Visual SLAM,'' IROS 2020. \href{https://arxiv.org/abs/2003.14338v2}{arXiv:2003.14338v2}
+    \item Czarnowski et al., ``DeepFactors: Real-Time Probabilistic Dense Monocular SLAM,'' \emph{IEEE Robotics and Automation Letters} 5(2), 2020. \href{https://arxiv.org/abs/2001.05049v1}{arXiv:2001.05049v1}
+    \item Newcombe et al., ``KinectFusion: Real-Time Dense Surface Mapping and Tracking,'' ISMAR 2011. \href{https://doi.org/10.1109/ISMAR.2011.6092378}{doi:10.1109/ISMAR.2011.6092378} (source of Figure~4)
+    \item Mildenhall et al., ``NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis,'' ECCV 2020. \href{https://arxiv.org/abs/2003.08934v2}{arXiv:2003.08934v2}
+    \item Kerbl, Kopanas, Leimk\"uhler and Drettakis, ``3D Gaussian Splatting for Real-Time Radiance Field Rendering,'' \emph{ACM Transactions on Graphics} 42(4), 2023. \href{https://arxiv.org/abs/2308.04079v1}{arXiv:2308.04079v1}
+    \item Matsuki, Murai, Kelly and Davison, ``Gaussian Splatting SLAM,'' CVPR 2024. \href{https://arxiv.org/abs/2312.06741v2}{arXiv:2312.06741v2} (source of Figure~1)
+    \item Weinzaepfel et al., ``CroCo: Self-Supervised Pre-training for 3D Vision Tasks by Cross-View Completion,'' NeurIPS 2022. \href{https://arxiv.org/abs/2210.10716v2}{arXiv:2210.10716v2} (source of Figure~1)
+    \item Weinzaepfel et al., ``CroCo v2: Improved Cross-view Completion Pre-training for Stereo Matching and Optical Flow,'' ICCV 2023. \href{https://arxiv.org/abs/2211.10408v3}{arXiv:2211.10408v3}
+    \item Wang et al., ``Continuous 3D Perception Model with Persistent State,'' CVPR 2025. \href{https://arxiv.org/abs/2501.12387v1}{arXiv:2501.12387v1}
+    \item Leroy, Cabon and Revaud, ``Grounding Image Matching in 3D with MASt3R,'' ECCV 2024. \href{https://arxiv.org/abs/2406.09756v1}{arXiv:2406.09756v1} (source of Figure~2)
+    \item Murai, Dexheimer and Davison, ``MASt3R-SLAM: Real-Time Dense SLAM with 3D Reconstruction Priors,'' CVPR 2025. \href{https://arxiv.org/abs/2412.12392v2}{arXiv:2412.12392v2} (source of Figure~3)
+    \item Wang et al., ``$\pi^3$: Permutation-Equivariant Visual Geometry Learning,'' ICLR 2026. \href{https://arxiv.org/abs/2507.13347v3}{arXiv:2507.13347v3}
+    \item Keetha et al., ``MapAnything: Universal Feed-Forward Metric 3D Reconstruction,'' 3DV 2026. \href{https://arxiv.org/abs/2509.13414v3}{arXiv:2509.13414v3}
+    \item Lin et al., ``Depth Anything 3: Recovering the Visual Space from Any Views,'' ICLR 2026. \href{https://arxiv.org/abs/2511.10647v1}{arXiv:2511.10647v1}
+    \item Wang et al., ``VGGT-$\Omega$,'' CVPR 2026. \href{https://arxiv.org/abs/2605.15195v1}{arXiv:2605.15195v1}
+    \item Wang et al., ``Visual Geometry Grounded Deep Structure From Motion,'' CVPR 2024. \href{https://arxiv.org/abs/2312.04563v1}{arXiv:2312.04563v1}
+  \end{enumerate}
+\end{frame}
+
+\end{document}

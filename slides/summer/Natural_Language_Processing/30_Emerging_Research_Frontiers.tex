@@ -1,0 +1,1790 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/30_Emerging_Research_Frontiers.pdf
+% Flattened from LaTeX/Natural_Language_Processing/30_Emerging_Research_Frontiers.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Emerging research frontiers: small models, efficiency, diffusion LMs, parametric memory, hallucination, interpretability, judges
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\title[Emerging Research Frontiers]{Emerging Research Frontiers in NLP}
+\subtitle{Small Models, Diffusion LMs, Hallucination, Interpretability, and LLM Judges}
+
+\begin{document}
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/research-frontiers/motivation ----
+\section{Motivation}
+
+\begin{frame}{The Frontier Is No Longer a Bigger Dense Model}
+    \begin{itemize}\itemsep0.55em
+        \item Architectures, reasoning, post-training and agents all changed in 2025 and 2026. Today asks: \textbf{what is still moving?}
+        \item A 2026 phone-sized model, Gemma 4 E2B, \emph{``roughly matches Gemma 3 27B performance with 10x less parameters''}.
+        \item So the research questions changed. Three of them organise this lecture:
+        \begin{itemize}\itemsep0.25em
+            \item \textbf{Where does computation live?} On the edge, in a drafter, in a parallel denoiser.
+            \item \textbf{Where does memory live?} In dense weights, in addressable tables, in the context.
+            \item \textbf{How is any of it checked?} By uncertainty estimates, by looking inside, by judges.
+        \end{itemize}
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{Ask for the honest number. Speculative decoding with EAGLE-3 gives 4.40x at batch size 1, and 1.38x at batch size 64, on the same model.}
+    \src{Gemma Team, ``Gemma 4 Technical Report'' (2026), \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}. Li et al., ``EAGLE-3,'' \href{https://arxiv.org/abs/2503.01840}{arXiv:2503.01840}, Tables 1 and 3 (LLaMA-3.1-8B).}
+\end{frame}
+
+\begin{frame}{Today's Map: Nine Topics, One Story}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+        part/.style={align=left, text width=3.3cm, font=\footnotesize},
+        blk/.style={draw, rounded corners=2pt, minimum width=3.1cm, minimum height=0.85cm, align=center, font=\footnotesize},
+        arr/.style={-{Stealth}, thick, KAUSTblue}]
+        \node[part, anchor=west] at (-6.1,3.6) {\textbf{Where computation lives}\\small, fast, parallel};
+        \node[blk, fill=KAUSTcyan!20] (a1) at (-0.9,3.6) {1. Small models\\and the edge};
+        \node[blk, fill=KAUSTcyan!20] (a2) at (2.7,3.6) {2. Faster decoding,\\compression};
+        \node[blk, fill=KAUSTcyan!20] (a3) at (6.3,3.6) {3. Diffusion\\language models};
+        \node[part, anchor=west] at (-6.1,2.3) {\textbf{Where memory lives}\\weights, tables, context};
+        \node[blk, fill=darkorange!20] (b1) at (-0.9,2.3) {4. Parametric memory\\and its limits};
+        \node[part, anchor=west] at (-6.1,1.0) {\textbf{How it is checked}\\from outside and inside};
+        \node[blk, fill=KAred!12] (c1) at (-0.9,1.0) {5. Hallucination\\and uncertainty};
+        \node[blk, fill=KAred!12] (c2) at (2.7,1.0) {6. Interpretability\\and steering};
+        \node[blk, fill=KAred!12] (c3) at (6.3,1.0) {7. Judges\\under pressure};
+        \node[part, anchor=west] at (-6.1,-0.3) {\textbf{Where it leaves us}\\models and open problems};
+        \node[blk, fill=gray!15] (d1) at (-0.9,-0.3) {8. Frontier models,\\October 2026};
+        \node[blk, fill=gray!15] (d2) at (2.7,-0.3) {9. Open research\\challenges};
+        \draw[arr] (a1) -- (a2);
+        \draw[arr] (a2) -- (a3);
+        \draw[arr] (c1) -- (c2);
+        \draw[arr] (c2) -- (c3);
+        \draw[arr] (d1) -- (d2);
+        \draw[arr] (a3.south) -- (6.3,2.3) -- (b1.east);
+        \draw[arr] (b1) -- (c1);
+        \draw[arr] (c3.south) -- (6.3,-0.3) -- (d2.east);
+    \end{tikzpicture}\end{adjustbox}
+
+    \vspace{0.4em}
+    {\footnotesize Rows follow the three questions of the previous slide. The last row turns to the models of October 2026 and the problems they leave open.}
+\end{frame}
+% ---- sections/research-frontiers/learning_outcomes ----
+\section{Learning Outcomes}
+
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \begin{itemize}\small\itemsep0.05em
+        \item \textbf{Explain} what makes a small model strong in 2026, and what limits it on a device.
+        \item \textbf{Compare} drafter-free speculation, pruning and low-rank methods by \emph{realised} speedup.
+        \item \textbf{Describe} how diffusion LMs are built and sped up, and where they trail AR models.
+        \item \textbf{Analyse} parametric memory: its capacity, and its freshness and attribution limits.
+        \item \textbf{Explain} why stronger reasoners can hallucinate more, and choose an uncertainty estimator.
+        \item \textbf{Evaluate} what probes, sparse autoencoders and steering vectors can and cannot show.
+        \item \textbf{Assess} judges, reward models and leaderboards, which degrade when optimised.
+        \item \textbf{Formulate} a research question from the October 2026 frontier.
+    \end{itemize}
+    \vspace{0.2em}
+    {\scriptsize \textbf{Prerequisite knowledge:} speculative decoding; KV caching, GQA and sliding-window attention; prompt compression and KV-cache eviction; quantization, pruning and distillation, including on-policy distillation; mixture-of-experts, delta-rule linear attention and Titans; masked diffusion LMs (LLaDA); GRPO; reward models, LLM-as-a-judge and Chatbot Arena; binary grading and guessing, semantic entropy, Chain-of-Verification, fine-tuning on unknown facts; the refusal direction; chain-of-thought monitoring; agent time horizons; scaling laws and synthetic data.\par}
+\end{frame}
+% Part 1: where computation lives
+% ---- sections/research-frontiers/small_models ----
+\section{Small Language Models and the Edge}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Small Models and the Edge}
+
+    \vspace{1em}
+    \normalsize How much model fits in a phone, and what makes it good?
+\end{frame}
+
+\begin{frame}{Ten Times Fewer Parameters, the Same Scores}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.8cm, height=5.6cm, bar width=0.18cm,
+                ymin=0, ymax=100, ylabel={\scriptsize score},
+                symbolic x coords={A,B,C,D,E}, xtick=data,
+                xticklabels={MMLU-Pro, GPQA-D, AIME 2026, LiveCodeBench v6, RULER 128k},
+                x tick label style={font=\tiny, rotate=20, anchor=east},
+                y tick label style={font=\scriptsize},
+                legend style={font=\tiny, at={(0.5,1.03)}, anchor=south, legend columns=3, draw=none},
+                axis lines=left, enlarge x limits=0.13]
+                \addplot[fill=gray!45, draw=gray!70!black] coordinates {(A,67.6) (B,42.4) (C,20.8) (D,29.1) (E,66.0)};
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(A,60.0) (B,43.4) (C,37.5) (D,44.0) (E,70.4)};
+                \addplot[fill=darkorange!65, draw=darkorange!80!black] coordinates {(A,69.4) (B,58.6) (C,42.5) (D,52.0) (E,86.6)};
+                \legend{Gemma 3 27B (2025), Gemma 4 E2B (2.3B), Gemma 4 E4B (4.5B)}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+        \column{0.43\textwidth}
+        \begin{itemize}\itemsep0.5em
+            \item One generation later, a model with 2.3B effective parameters matches a 27B one.
+            \item \textbf{Read it carefully.} The Gemma 4 models run with thinking. The Gemma 3 baseline does not.
+            \item Size did not do this. Four levers did:
+            \begin{itemize}\itemsep0.15em
+                \item data and distillation
+                \item fewer bits, trained in
+                \item architecture shaped by memory
+                \item respect for edge hardware
+            \end{itemize}
+        \end{itemize}
+    \end{columns}
+    \src{Gemma Team, Google DeepMind, ``Gemma 4 Technical Report'' (v2, July 2026), \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}, Tables 5 and 9.}
+\end{frame}
+
+\begin{frame}{What ``Small'' Means, and Who Builds It}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Working definition:} fits on a consumer device and serves one user. Under about 10B parameters.
+    \end{itemize}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.08}
+    \setlength{\tabcolsep}{4pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Model} & \textbf{Parameters} & \textbf{Training tokens} & \textbf{Distinctive idea} \\
+        \midrule
+        SmolLM3 (Jul 2025) & 3B & 11.2T & staged data mix \\
+        MobileLLM-R1 (Sep 2025) & 0.95B & 4.2T & data chosen by influence \\
+        Apple on-device (2025) & about 3B & 14T & 2-bit weights, shared KV cache \\
+        BitNet b1.58 (Apr 2025) & 2B & 4T & ternary weights, trained natively \\
+        LFM2 (Nov 2025) & 0.35 to 2.6B & 10T + 1T & convolutions and a little attention \\
+        Qwen3.5 Small (Mar 2026) & 0.8 to 9B & not disclosed & 3:1 Gated DeltaNet hybrid \\
+        \rowcolor{KAUSTcyan!12} Gemma 4 E2B, E4B (2026) & 2.3B, 4.5B eff. & not disclosed & per-layer embeddings, KV sharing \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Over-training is the norm:} thousands of tokens per parameter, against about 20 for Chinchilla.
+        \item \textbf{A 2026 habit:} labs no longer publish token counts or distillation recipes.
+    \end{itemize}
+    \src{Belcak et al., ``Small Language Models are the Future of Agentic AI,'' \href{https://arxiv.org/abs/2506.02153}{arXiv:2506.02153}. Technical reports and model cards of each model, including \href{https://arxiv.org/abs/2509.24945}{arXiv:2509.24945}, \href{https://arxiv.org/abs/2507.13575}{arXiv:2507.13575}, \href{https://arxiv.org/abs/2511.23404}{arXiv:2511.23404}, \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}.}
+\end{frame}
+
+\begin{frame}{Lever 1: Data and Distillation}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{7.5cm}}
+        \toprule
+        \textbf{Recipe} & \textbf{Where} & \textbf{What the report shows} \\
+        \midrule
+        Curation instead of volume & MobileLLM-R1 & 4.2T tokens, 11.7\% of Qwen3's 36T. Wins AIME24 (15.5 against 11.3), loses MATH500 (26.8 against 29.8) \\
+        Sampled-logit distillation & Gemma 3 & 256 teacher logits sampled per token. A small teacher is better for short runs, a large one for long runs \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{LFM2 refines top-$K$ distillation:} match the teacher's \emph{total mass} on its top-32 tokens, and its \emph{distribution inside} that set, as two terms: $\mathcal{L}_{DTK}=\mathcal{L}_{B}+\mathcal{L}_{T}$.
+        \item Microsoft's 2026 verdict on its Phi small models: \emph{``data quality remains the primary lever''}.
+    \end{itemize}
+    \src{Meta, \href{https://arxiv.org/abs/2509.24945}{arXiv:2509.24945}. Gemma 3, \href{https://arxiv.org/abs/2503.19786}{arXiv:2503.19786}. Qwen3, \href{https://arxiv.org/abs/2505.09388}{arXiv:2505.09388}. Liquid AI, \href{https://arxiv.org/abs/2511.23404}{arXiv:2511.23404}. Aneja et al., \href{https://arxiv.org/abs/2603.03975}{arXiv:2603.03975}.}
+\end{frame}
+
+\begin{frame}{Lever 2: Fewer Bits, Trained In}
+    \begin{itemize}\itemsep0.3em
+        \item The shift beyond post-training quantisation: \textbf{train at the target precision}. BitNet rounds every weight to $\{-1,0,1\}$ during training, with $\gamma$ the mean absolute weight:
+    \end{itemize}
+    \[
+        \tilde W=\mathrm{RoundClip}\!\Big(\frac{W}{\gamma+\epsilon},-1,1\Big)
+    \]
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{Model} & \textbf{Memory} & \textbf{CPU decode} & \textbf{Energy per token} & \textbf{Benchmark average} \\
+        \midrule
+        LLaMA-3.2-1B & 2.0 GB & 48 ms & 0.258 J & 44.90 \\
+        Qwen2.5-1.5B & 2.6 GB & 65 ms & 0.347 J & 55.23 \\
+        \rowcolor{KAUSTcyan!12} BitNet b1.58 2B4T & 0.4 GB & 29 ms & 0.028 J & 54.19 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Apple} ships 2 bits per weight (MMLU 67.8 to 64.4). \textbf{Gemma 4 E2B} goes from 4.6 GB to 0.8 GB.
+        \item Note: BitNet's numbers need its own runtime, and its memory excludes embeddings.
+    \end{itemize}
+    \src{Microsoft Research, ``BitNet b1.58 2B4T Technical Report,'' \href{https://arxiv.org/abs/2504.12285}{arXiv:2504.12285}, Table 1. Ma et al., \href{https://arxiv.org/abs/2402.17764}{arXiv:2402.17764}. Apple, \href{https://arxiv.org/abs/2507.13575}{arXiv:2507.13575}. Gemma 4, \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}, Table 3.}
+\end{frame}
+
+\begin{frame}{Lever 3: Architecture Shaped by the KV Cache}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{5.1cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{5.4cm}}
+        \toprule
+        \textbf{Design choice} & \textbf{Model} & \textbf{Effect} \\
+        \midrule
+        Later block reuses the earlier block's KV & Apple (2025) & KV memory and first-token time down 37.5\% \\
+        Per-layer embeddings off the accelerator & Gemma 4 E2B & 2,340M of about 5B parameters offloaded \\
+        Convolutions plus a few attention blocks & LFM2 & found by search with phones in the loop \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The shared goal:} fit weights, KV cache and buffers into a \textbf{memory budget of a few GB}.
+        \item \textbf{An open disagreement.} LFM2's search found that linear-attention operators hurt on-device latency without improving quality. Qwen3.5 Small ships one anyway.
+    \end{itemize}
+    \src{Apple, \href{https://arxiv.org/abs/2507.13575}{arXiv:2507.13575}. Gemma 4, \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}, Table 1. LFM2, \href{https://arxiv.org/abs/2511.23404}{arXiv:2511.23404}. Qwen3.5-2B model card (2026).}
+\end{frame}
+
+\begin{frame}{Lever 4: Edge Physics}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=5.6cm, height=5.0cm, bar width=0.6cm,
+                ymin=0, ymax=4.6, ylabel={\scriptsize Apple M5 relative to M4},
+                symbolic x coords={A,B,C}, xtick=data,
+                xticklabels={{first\\token}, {token\\generation}, {memory\\bandwidth}},
+                x tick label style={font=\tiny, text width=1.5cm, align=center},
+                y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\scriptsize},
+                axis lines=left, enlarge x limits=0.3]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(A,3.97) (B,1.27) (C,1.28)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Token generation: 1.19x to 1.27x across models.}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Prefill is compute-bound. Decode is bandwidth-bound.} A faster GPU gave 3.97x on the first token and about 1.2x after it, the same as the gain in memory bandwidth.
+            \item \textbf{Memory is mostly not weights.} At maximum context, the KV cache and buffers take 83 to 90\% of memory.
+            \item \textbf{4 bits is the practical floor.} Irregular 3, 5 and 6-bit formats run slower on less optimised kernels.
+            \item \textbf{NPUs are not a free win.} One 2026 abstract reports CPUs up to 1.6x faster at prefill.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Apple, ``Exploring LLMs with MLX and the Neural Accelerators in the M5 GPU'' (Nov 2025). Lu et al., ``Small Language Models: Survey, Measurements, and Insights,'' \href{https://arxiv.org/abs/2409.15790}{arXiv:2409.15790}. Li, Qi, Chen, \href{https://arxiv.org/abs/2605.27435}{arXiv:2605.27435} (abstract only).}
+\end{frame}
+
+\begin{frame}{Where Small Models Still Lose, and Where They May Win}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.46\textwidth}
+        \centering
+        \footnotesize
+        \renewcommand{\arraystretch}{1.15}
+        \setlength{\tabcolsep}{3pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+            \toprule
+            & \textbf{Qwen} & \textbf{Qwen} & \textbf{GPT-OSS} \\
+            \textbf{Benchmark} & \textbf{3.5-4B} & \textbf{3.5-9B} & \textbf{120B} \\
+            \midrule
+            MMLU-Pro & 79.1 & 82.5 & 80.8 \\
+            GPQA Diamond & 76.2 & 81.7 & 80.1 \\
+            IFEval & 89.8 & 91.5 & 88.9 \\
+            HMMT Feb 25 & 74.0 & 83.2 & 90.0 \\
+            \rowcolor{KAred!10} LiveCodeBench v6 & 55.8 & 65.6 & 82.7 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.4em}
+        {\scriptsize Thinking mode, from the Qwen3.5-9B model card (March 2026).}
+        \column{0.52\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Knowledge and instructions:} a 9B model matches one more than ten times its size.
+            \item \textbf{Hard maths and code:} the gap is still 7 to 17 points.
+            \item \textbf{The agent argument (NVIDIA).} A 7B model costs 10 to 30 times less to serve than a 70 to 175B one. In three open agents, 40 to 70\% of LLM calls could go to a small model.
+            \item \textbf{The condition:} \emph{fine-tuned} small models inside a mixed system, not a small model as the orchestrator.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Qwen team, Qwen3.5-9B model card (2026). Belcak et al., NVIDIA, ``Small Language Models are the Future of Agentic AI,'' \href{https://arxiv.org/abs/2506.02153}{arXiv:2506.02153}, Appendix B.}
+\end{frame}
+
+\begin{frame}{Small Models: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item A 2026 model with \textbf{2 to 5B effective parameters} reaches the scores of a 27B model from 2025.
+        \item The gain comes from \textbf{data curation, distillation and heavy over-training}, not from a new block.
+        \item \textbf{Low precision is trained in}: ternary weights, 2-bit QAT, official int4 checkpoints.
+        \item Edge architectures are designed around \textbf{KV memory and memory bandwidth}.
+        \item Small models still trail on hard code and maths. Their strongest case is as \textbf{fine-tuned specialists}.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} If decode speed is set by memory bandwidth, the same holds for large models in the data centre. What is left to gain once the weights are already quantised?}
+\end{frame}
+% ---- sections/research-frontiers/efficiency ----
+\section{Efficiency Beyond Quantisation}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Efficiency Beyond Quantisation}
+
+    \vspace{1em}
+    \normalsize The weights are already 4-bit. Where does the next speedup come from?
+\end{frame}
+
+\subsection{Speculative Decoding Without a Draft Model}
+
+\begin{frame}{Speculative Decoding Pays Off Only at Small Batch}
+    \begin{itemize}\itemsep0.2em
+        \item \textbf{Why it works.} Generating one token per sequence reads all the weights for one small matrix-vector product, so the GPU waits on memory and its compute sits idle. Verifying several drafted tokens in one pass uses that idle compute for free.
+        \item \textbf{Why it stops working.} With many sequences in the batch, the compute is no longer idle. Verifying draft tokens now competes with real work, and the gain shrinks or turns into a loss.
+    \end{itemize}
+    \vspace{0.2em}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+        \toprule
+        \textbf{Speed relative to plain decoding} & \textbf{batch 2} & \textbf{batch 16} & \textbf{batch 64} \\
+        \midrule
+        EAGLE-3 & 1.81x faster & 1.48x faster & 1.38x faster \\
+        EAGLE-2 & 1.40x faster & \multicolumn{2}{c}{slower than plain decoding from batch 24 (0.88x to 0.99x)} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+
+    {\scriptsize LLaMA-3.1-8B served with SGLang on one H100.}
+    \end{center}
+    \takeaway{Speculative decoding is a \textbf{low-batch latency} tool. Under heavy load, vLLM measured 1.4x to 1.8x \emph{slowdowns}.}
+    \src{Liang, Stanford CS336 Lecture 10 (2025). Li et al., ``EAGLE-3,'' \href{https://arxiv.org/abs/2503.01840}{arXiv:2503.01840}, Table 3. vLLM Team, ``How Speculative Decoding Boosts vLLM Performance by up to 2.8x'' (Oct 2024).}
+\end{frame}
+
+\begin{frame}{Medusa: Let the Model Draft for Itself}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Problem:} a separate draft model must be found, aligned and served.
+            \item \textbf{Idea:} add $K$ small heads on the last hidden state. Head $k$ predicts the token $k+1$ steps ahead:
+            \[
+                p_t^{(k)} = \mathrm{softmax}\big(W_2^{(k)}\,(\mathrm{SiLU}(W_1^{(k)} h_t) + h_t)\big)
+            \]
+            \item \textbf{Medusa-1:} heads on a frozen backbone, over 2.2x. \textbf{Medusa-2:} joint training, 2.3 to 3.6x.
+            \item Each step costs 1.18 to 1.27x more, so
+            $\text{speedup} = \text{tokens per step} \,/\, \text{overhead}$.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/research-frontiers/medusa_fig1_architecture.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Cai, Li, Geng, Peng, Lee, Chen, Dao, ``Medusa: Simple LLM Inference Acceleration Framework with Multiple Decoding Heads,'' \href{https://arxiv.org/abs/2401.10774}{arXiv:2401.10774}, Figure 1 and Table 1.}
+\end{frame}
+
+\begin{frame}{Verifying a Whole Tree in One Forward Pass}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{images/research-frontiers/medusa_fig2_tree_attention.png}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item The top guesses of each head combine into a \textbf{tree of candidates}.
+            \item A \textbf{tree attention mask} lets each candidate see only its ancestors. One pass scores every branch.
+            \item Bigger is not better: a sparse 64-node tree beats a dense 256-node one.
+            \item \textbf{Hydra} lets each head see the tokens drafted before it. Up to 1.31x over Medusa.
+            \item \textbf{Lossy or lossless?} Medusa's \emph{typical acceptance} changes the output distribution. Standard verification does not.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Cai et al., \href{https://arxiv.org/abs/2401.10774}{arXiv:2401.10774}, Figures 2 and 4. Ankner et al., ``Hydra: Sequentially-Dependent Draft Heads for Medusa Decoding,'' \href{https://arxiv.org/abs/2402.05109}{arXiv:2402.05109}.}
+\end{frame}
+
+\begin{frame}{EAGLE: Draft in Feature Space, Then Train as You Test}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.6\textwidth}
+        \begin{itemize}\itemsep0.35em
+            \item \textbf{EAGLE (2024).} A one-layer drafter autoregresses over the target's \emph{hidden features}, not its tokens.
+            \item \textbf{EAGLE-2.} The drafter's confidence predicts acceptance, so the tree grows where acceptance is likely.
+            \item \textbf{EAGLE-3 (2025).} Predict tokens directly, and feed the drafter \emph{its own outputs} during training.
+        \end{itemize}
+        \begin{center}
+        \small
+        \footnotesize\setlength{\tabcolsep}{4pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Vicuna-13B, MT-bench} & \textbf{Speedup} & \textbf{Tokens per step} \\
+            \midrule
+            Vanilla speculative sampling & 1.93x & 2.27 \\
+            EAGLE-2 & 4.26x & 4.83 \\
+            \rowcolor{KAUSTcyan!12} EAGLE-3 & 5.58x & 6.65 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \end{center}
+        \column{0.38\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{images/research-frontiers/eagle3_method.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Li, Wei, Zhang, Zhang, ``EAGLE,'' \href{https://arxiv.org/abs/2401.15077}{arXiv:2401.15077}. ``EAGLE-2,'' \href{https://arxiv.org/abs/2406.16858}{arXiv:2406.16858}. ``EAGLE-3,'' \href{https://arxiv.org/abs/2503.01840}{arXiv:2503.01840}, Table 1 and method figure. Batch size 1. All three are lossless.}
+\end{frame}
+
+\begin{frame}{Multi-Token Prediction: the Drafter Ships with the Model}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.6\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Idea:} train the model itself to predict several future tokens from a shared trunk. The extra heads are a free drafter.
+            \item As a training loss it hurts below about 1B parameters and helps from about 3B.
+            \item \textbf{DeepSeek-V3:} second-token acceptance of 85 to 90\%, which gives \textbf{1.8x tokens per second}.
+            \item \textbf{A train and serve mismatch.} Engines run one head recursively, but it was trained on true context. Acceptance by position on Qwen3-Next: 0.897, 0.719, 0.476.
+            \item \textbf{FastMTP} retrains the head recursively: 0.912, 0.776, 0.616.
+        \end{itemize}
+        \column{0.38\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/research-frontiers/mtp_fig1_architecture.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Gloeckle et al., ``Better \& Faster Large Language Models via Multi-token Prediction,'' \href{https://arxiv.org/abs/2404.19737}{arXiv:2404.19737}, Figure 1. DeepSeek-AI, \href{https://arxiv.org/abs/2412.19437}{arXiv:2412.19437}. Red Hat Developer, FastMTP article (Sep 2026).}
+\end{frame}
+
+\begin{frame}{2026: Drafters That Do Not Autoregress}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.64\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{DFlash (ICML 2026).} A small \emph{block-diffusion} drafter writes a whole block in one pass, conditioned on the target's hidden features. Lossless, over 6x, up to 2.5 times EAGLE-3's speedup.
+            \item \textbf{Saguaro.} While the target verifies, a drafter on separate hardware already drafts for the likely outcomes. About 30\% faster than tuned speculative decoding.
+            \item \textbf{Gemma 4} ships a 4-layer drafter that reads the main model's KV cache. Its output layer picks among 4,096 token clusters, not 262,000 tokens.
+        \end{itemize}
+        \column{0.34\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/research-frontiers/gemma4_fig1_mtp_drafter.png}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{NVIDIA reports up to 15x for DFlash on gpt-oss-120b. That is a vendor blog, on its newest hardware.}
+    \src{Chen, Liang, Liu, ``DFlash,'' \href{https://arxiv.org/abs/2602.06036}{arXiv:2602.06036}. Kumar, Dao, May, ``Speculative Speculative Decoding,'' \href{https://arxiv.org/abs/2603.03251}{arXiv:2603.03251}. Gemma 4, \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}, Figure 1. NVIDIA developer blog (June 2026).}
+\end{frame}
+
+\subsection{Compression Beyond Quantisation}
+
+\begin{frame}{Pruning Weights: ``50\% Sparse'' Is Not ``2x Faster''}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Wanda} needs no retraining. It scores each weight by its size \emph{times} the norm of the input it multiplies:
+        $S_{ij} = \lvert W_{ij}\rvert \cdot \lVert X_j\rVert_2$.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{WikiText perplexity at 50\% sparsity} & \textbf{LLaMA-7B} & \textbf{13B} & \textbf{30B} & \textbf{65B} \\
+        \midrule
+        Magnitude pruning & 17.29 & 20.21 & 7.54 & 5.90 \\
+        SparseGPT (minutes of solving) & 7.22 & 6.21 & 5.31 & 4.57 \\
+        \rowcolor{KAUSTcyan!12} Wanda (seconds) & 7.26 & 6.15 & 5.24 & 4.57 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Does it run faster?} Unstructured zeros do not. The hardware-friendly 2:4 pattern gives about 1.6x on the matrix multiply alone.
+        \item \textbf{End to end,} the first one-shot result on recent GPUs is \alert{1.2x} in decoding (SpenseGPT, 2026), and only by leaving some regions dense.
+    \end{itemize}
+    \src{Sun, Liu, Bair, Kolter, ``Wanda,'' \href{https://arxiv.org/abs/2306.11695}{arXiv:2306.11695}, Tables 3 to 5. Frantar, Alistarh, ``SparseGPT,'' \href{https://arxiv.org/abs/2301.00774}{arXiv:2301.00774}. Lee, Hwang, Rajbhandari, ``SpenseGPT,'' \href{https://arxiv.org/abs/2606.10445}{arXiv:2606.10445}.}
+\end{frame}
+
+\begin{frame}{Structured Pruning Ships When Distillation Follows It}
+    \begin{itemize}\itemsep0.35em
+        \item Removing whole neurons or layers gives an ordinary dense model that any runtime can serve.
+        \item \textbf{Read the headline twice.} LLM-Pruner's ``keeps 94.97\% of performance'' is its best row (60.07 of 63.25). Layer removal keeps multiple-choice scores while summarisation nearly collapses.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+        \toprule
+        \textbf{Llama-3.1 8B to 4B (NVIDIA Minitron)} & \textbf{MMLU} & \textbf{Throughput} & \textbf{Training tokens} \\
+        \midrule
+        Original 8B & 0.6528 & 1.0x & 15T \\
+        \rowcolor{KAUSTcyan!12} Width-pruned 4B & 0.6053 & about 1.8x & 94B \\
+        Depth-pruned 4B & 0.5871 & about 2.7x & 94B \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{The recipe:} train the largest model once, prune by activation importance, retrain with distillation only. \textbf{Width keeps accuracy. Depth buys throughput.}
+    \end{itemize}
+    \src{Ma, Fang, Wang, ``LLM-Pruner,'' \href{https://arxiv.org/abs/2305.11627}{arXiv:2305.11627}, Table 1. Men et al., ``ShortGPT,'' \href{https://arxiv.org/abs/2403.03853}{arXiv:2403.03853}. Muralidharan et al., \href{https://arxiv.org/abs/2407.14679}{arXiv:2407.14679}. NVIDIA developer blog, Llama-3.1-Minitron 4B (Aug 2024).}
+\end{frame}
+
+\begin{frame}{Low-Rank Compression in One Equation}
+    \begin{itemize}\itemsep0.3em
+        \item Plain SVD of $W$ fails: a small singular value can still matter for the \emph{inputs the layer sees}.
+        \item \textbf{SVD-LLM} whitens first. With $SS^\top = XX^\top$, decompose $WS = U\Sigma V^\top$ and truncate. Each dropped singular value then costs exactly its own size in output error:
+        \[
+            L = \lVert WX - W'X\rVert_F, \qquad L_i = \sigma_i
+        \]
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{LLaMA-7B, WikiText-2 perplexity} & \textbf{20\%} & \textbf{40\%} & \textbf{60\%} & \textbf{80\%} \\
+        \midrule
+        Plain SVD & 20,061 & 52,489 & 105,474 & 687,291 \\
+        ASVD (activation-scaled) & 11.14 & 1,407 & 57,057 & 80,425 \\
+        \rowcolor{KAUSTcyan!12} SVD-LLM & 7.73 & 9.27 & 15.00 & 31.79 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Reality check (2026):} one benchmark of five SVD methods finds end-to-end speedups \emph{``often limited''}. With custom kernels, FlashSVD reaches 1.44x on average.
+    \end{itemize}
+    \src{Wang, Zheng, Wan, Zhang, ``SVD-LLM,'' ICLR 2025, \href{https://arxiv.org/abs/2403.07378}{arXiv:2403.07378}, Theorem 3.2 and Table 1. Yuan et al., \href{https://arxiv.org/abs/2312.05821}{arXiv:2312.05821}. Shao et al., ``LowRankArena,'' \href{https://arxiv.org/abs/2608.26389}{arXiv:2608.26389}. Wu et al., \href{https://arxiv.org/abs/2605.08314}{arXiv:2605.08314}.}
+\end{frame}
+
+\begin{frame}{Efficiency: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item Speculation moved \textbf{inside the model}: heads (Medusa), feature drafters (EAGLE-3), trained multi-token modules, block-diffusion drafters (DFlash).
+        \item Its gains are real at batch size 1 and \textbf{shrink at high batch}. Always ask for the serving regime.
+        \item For pruning and low-rank methods, measured end-to-end gains are \textbf{1.2x to 1.5x}, far from the FLOP count.
+        \item What ships is \textbf{prune, then distil}: a smaller dense model that needs no special kernel.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} DFlash drafts a whole block in parallel with diffusion, then lets an autoregressive model check it. What if the diffusion model \emph{is} the language model?}
+\end{frame}
+% ---- sections/research-frontiers/diffusion_lms ----
+\section{Diffusion Language Models}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Diffusion Language Models}
+
+    \vspace{1em}
+    \normalsize Must text be generated one token at a time?
+\end{frame}
+
+\begin{frame}{Five Open Problems of 2025, and Who Closed Them}
+    \begin{itemize}\itemsep0.3em
+        \item LLaDA (2025) scaled masked diffusion to 8B parameters and left five problems open. This section follows each one.
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \setlength{\tabcolsep}{4pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Open problem in 2025} & \textbf{Status, Oct 2026} & \textbf{What addressed it} \\
+        \midrule
+        Answer length fixed in advance & largely solved & block diffusion, in all 2026 products \\
+        No KV cache & solved in part & approximate caches, exact for finished blocks \\
+        No RL or preference alignment & \alert{superseded} & d1, LLaDA 1.5, large-scale RL in LLaDA2.1 \\
+        Likelihood is a Monte Carlo bound & still open & now the bottleneck for RL \\
+        Comparison with AR not controlled & partly & controlled studies exist. AR is still ahead \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Problems: Nie et al., ``Large Language Diffusion Models,'' NeurIPS 2025, \href{https://arxiv.org/abs/2502.09992}{arXiv:2502.09992}. Status: \href{https://arxiv.org/abs/2503.09573}{arXiv:2503.09573}, \href{https://arxiv.org/abs/2505.22618}{arXiv:2505.22618}, \href{https://arxiv.org/abs/2504.12216}{arXiv:2504.12216}, \href{https://arxiv.org/abs/2602.08676}{arXiv:2602.08676}, \href{https://arxiv.org/abs/2606.19475}{arXiv:2606.19475}.}
+\end{frame}
+
+\begin{frame}{The Theory: Masked Diffusion Is Weighted Masked LM}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{D3PM (2021)} defined diffusion on discrete tokens. Its \emph{absorbing} variant sends tokens to a mask state.
+        \item \textbf{MDLM and MD4 (2024)} showed that the continuous-time training bound is simply
+        \[
+            \mathcal{L}^{\infty}_{\text{NELBO}} = \mathbb{E}_q \int_{0}^{1} \frac{\alpha'_t}{1-\alpha_t}\,\log\big\langle \mathbf{x}_\theta(\mathbf{z}_t,t),\,\mathbf{x}\big\rangle\,dt
+        \]
+        a \emph{weighted mixture of masked-language-modelling losses}. BERT with a random mask rate.
+        \item \textbf{The likelihood gap is real at small scale.} Perplexity on LM1B after 33B training tokens: autoregressive 22.32, MDLM at most 27.04, the earlier SEDD at most 32.79. After 327B: 20.86 against at most 23.00. A 2026 controlled study still finds GPT-2 at 20.98 against MDLM at 28.45 on OpenWebText.
+        \item \textbf{Noise is a design choice.} Masking trains faster. Uniform noise lets any token be revised later.
+    \end{itemize}
+    \src{Austin et al., \href{https://arxiv.org/abs/2107.03006}{arXiv:2107.03006}. Sahoo et al., ``MDLM,'' \href{https://arxiv.org/abs/2406.07524}{arXiv:2406.07524}, Eq. 12 and Table 1. Shi et al., ``MD4,'' \href{https://arxiv.org/abs/2406.04329}{arXiv:2406.04329}. Bertolani et al., \href{https://arxiv.org/abs/2606.19475}{arXiv:2606.19475}. Kuleshov, ``How to Build a Diffusion Language Model'' (2026).}
+\end{frame}
+
+\begin{frame}{Block Diffusion: Autoregressive Between Blocks, Diffusion Inside}
+    \[
+        \log p_\theta(\mathbf{x}) = \sum_{b=1}^{B}\log p_\theta\big(\mathbf{x}^b\mid\mathbf{x}^{<b}\big), \qquad \text{each block conditional is a masked diffusion}
+    \]
+    \begin{center}
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+        \draw[fill=gray!25] (0,0) rectangle (2.2,0.6);
+        \node at (1.1,0.3) {prompt};
+        \draw[fill=KAUSTcyan!30] (2.4,0) rectangle (4.6,0.6);
+        \node at (3.5,0.3) {block 1, clean};
+        \draw[fill=KAUSTcyan!30] (4.8,0) rectangle (7.0,0.6);
+        \node at (5.9,0.3) {block 2, clean};
+        \draw[fill=darkorange!35, thick] (7.2,0) rectangle (9.4,0.6);
+        \node at (8.3,0.3) {block 3, noised};
+        \draw[dashed] (9.6,0) rectangle (11.8,0.6);
+        \node[gray] at (10.7,0.3) {block 4};
+        \draw[thick, KAUSTblue] (0,-0.15) -- (0,-0.3) -- (7.0,-0.3) -- (7.0,-0.15);
+        \node[KAUSTblue] at (3.5,-0.55) {causal context, exact KV cache};
+        \draw[thick, darkorange!80!black] (7.2,-0.15) -- (7.2,-0.3) -- (9.4,-0.3) -- (9.4,-0.15);
+        \node[darkorange!80!black] at (8.3,-0.55) {bidirectional denoising};
+    \end{tikzpicture}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item A block of 1 token is autoregression. A block of the whole sequence is LLaDA.
+        \item It gives \textbf{any output length} and \textbf{exact KV caching} of finished blocks.
+        \item 2026 systems use blocks of 32 tokens up to a 256-token canvas (DiffusionGemma).
+        \item \textbf{The price:} left-to-right order returns between blocks.
+    \end{itemize}
+    \src{Arriola et al., ``Block Diffusion: Interpolating Between Autoregressive and Diffusion Language Models,'' \href{https://arxiv.org/abs/2503.09573}{arXiv:2503.09573}. Bie et al., \href{https://arxiv.org/abs/2512.15745}{arXiv:2512.15745}. DiffusionGemma model card (June 2026).}
+\end{frame}
+
+\begin{frame}{The 2025 to 2026 Landscape: Converted, Not Trained from Scratch}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.04}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Model (date)} & \textbf{Size} & \textbf{Starting point} & \textbf{Reported speed} \\
+        \midrule
+        Dream 7B (Aug 2025) & 7B & Qwen2.5 7B weights & not the focus \\
+        Gemini Diffusion (experimental) & not disclosed & not disclosed & 1,479 tok/s \\
+        LLaDA2.1 (Feb 2026) & 16B and 100B MoE & AR models & 892 tok/s (HumanEval+) \\
+        Mercury 2 (2026, closed) & not disclosed & not disclosed & about 1,000 tok/s (vendor) \\
+        Nemotron-Labs (May 2026) & 3B, 8B, 14B & AR pre-training & about 865 tok/s (B200) \\
+        \rowcolor{KAUSTcyan!12} DiffusionGemma (Jun 2026) & 25.2B, 3.8B active & Gemma 4 26B-A4B & over 1,100 tok/s (H100) \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Conversion is the default.} LLaDA2.0 grows the block size from 1 token to the full sequence, trains there, then shrinks it back to small blocks.
+        \item \textbf{One network, three modes.} Nemotron-Labs decodes autoregressively, by diffusion, or drafts a block and verifies it causally in the same model.
+        \item \textbf{``Fastest'' claims are not comparable.} Hardware, batch and measurement differ across vendors.
+    \end{itemize}
+    \src{Ye et al., \href{https://arxiv.org/abs/2508.15487}{arXiv:2508.15487}. Google DeepMind, Gemini Diffusion page and DiffusionGemma card. Bie et al., \href{https://arxiv.org/abs/2512.15745}{arXiv:2512.15745}, \href{https://arxiv.org/abs/2602.08676}{arXiv:2602.08676}. Inception Labs, Mercury 2 blog. NVIDIA, Nemotron-Labs Diffusion blog (May 2026).}
+\end{frame}
+
+\begin{frame}{The Honest Comparison: Same Family, Same Data}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.0cm, height=5.3cm, bar width=0.24cm,
+                ymin=0, ymax=100, ylabel={\scriptsize score},
+                symbolic x coords={A,B,C,D,E}, xtick=data,
+                xticklabels={MMLU-Pro, GPQA-D, LiveCodeBench v6, AIME 2026, BBEH},
+                x tick label style={font=\tiny, rotate=20, anchor=east},
+                y tick label style={font=\scriptsize},
+                legend style={font=\tiny, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
+                axis lines=left, enlarge x limits=0.13]
+                \addplot[fill=gray!45, draw=gray!70!black] coordinates {(A,82.6) (B,82.3) (C,77.1) (D,88.3) (E,64.8)};
+                \addplot[fill=darkorange!65, draw=darkorange!80!black] coordinates {(A,77.6) (B,73.2) (C,69.1) (D,69.1) (E,47.6)};
+                \legend{Gemma 4 26B-A4B (autoregressive), DiffusionGemma}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item DiffusionGemma is built \emph{on} Gemma 4 26B-A4B. It loses \alert{5 to 19 points}, most on hard reasoning.
+            \item \textbf{Where diffusion wins:} global constraints. Dream 7B solves Sudoku at 81.0\%, against 21.0\% for the Qwen2.5 it started from.
+            \item A 2026 controlled study: \emph{``No single diffusion paradigm dominates.''}
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \takeaway{Today's trade: roughly 2x to 4x speed for real reasoning points.}
+    \src{Google, DiffusionGemma model card (updated 2026-06-10). Ye et al., ``Dream 7B,'' \href{https://arxiv.org/abs/2508.15487}{arXiv:2508.15487}. Bertolani et al., ``Diffusion Language Models: An Experimental Analysis,'' \href{https://arxiv.org/abs/2606.19475}{arXiv:2606.19475}.}
+\end{frame}
+
+\begin{frame}{Making It Fast: Caches and Confident Parallel Unmasking}
+    \centering
+    \includegraphics[width=0.9\linewidth,height=0.36\textheight,keepaspectratio]{images/research-frontiers/fastdllm_kvcache.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Cache.} Between denoising steps most activations barely change, so reuse KV for the prefix and for the masked suffix.
+        \item \textbf{Unmask in parallel, but only when sure.} Tokens above a confidence threshold (default 0.9) are committed together. The analogue of acceptance in speculative decoding.
+        \item \textbf{Read the baseline.} LLaDA on GSM8K goes from 6.7 to 54.4 tokens/s (8.1x) at nearly the same accuracy. Against an \emph{autoregressive} model the gains are 2.1x (LLaDA2.0) and 2.5x (Fast-dLLM v2).
+    \end{itemize}
+    \src{Wu et al., ``Fast-dLLM,'' \href{https://arxiv.org/abs/2505.22618}{arXiv:2505.22618}, cache figure and Table 1. Wu et al., ``Fast-dLLM v2,'' \href{https://arxiv.org/abs/2509.26328}{arXiv:2509.26328}. Bie et al., ``LLaDA2.0,'' \href{https://arxiv.org/abs/2512.15745}{arXiv:2512.15745}.}
+\end{frame}
+
+\begin{frame}{RL for Diffusion LMs: the Likelihood Problem}
+    \begin{itemize}\itemsep0.35em
+        \item Policy-gradient methods such as GRPO need $\log \pi_\theta(\text{output})$. A diffusion LM has no cheap exact token likelihood.
+        \item \textbf{d1 (2025)} estimates it in \emph{one unmasking step} with a mean-field sum $\sum_k \log\pi_\theta(o^k\mid q)$, and runs a GRPO-style update (diffu-GRPO).
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{LLaDA-8B-Instruct, length 256} & \textbf{GSM8K} & \textbf{MATH500} & \textbf{Countdown} & \textbf{Sudoku} \\
+        \midrule
+        Base model & 76.7 & 32.4 & 19.5 & 6.7 \\
+        + diffu-GRPO & 79.8 & 37.2 & 31.3 & 12.9 \\
+        \rowcolor{KAUSTcyan!12} d1 (SFT, then diffu-GRPO) & 81.1 & 38.6 & 32.0 & 16.7 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item Later estimators lower the variance (LLaDA 1.5) or score the whole sequence (ESPO).
+    \end{itemize}
+    \takeaway{RL for diffusion now runs at scale in LLaDA2.1. Every method still leans on a biased or high-variance likelihood surrogate.}
+    \src{Zhao, Gupta, Zheng, Grover, ``d1: Scaling Reasoning in Diffusion LLMs via RL,'' \href{https://arxiv.org/abs/2504.12216}{arXiv:2504.12216}, Table 1. Zhu et al., \href{https://arxiv.org/abs/2505.19223}{arXiv:2505.19223}. Ou et al., ``ESPO,'' \href{https://arxiv.org/abs/2512.03759}{arXiv:2512.03759}. Bie et al., \href{https://arxiv.org/abs/2602.08676}{arXiv:2602.08676}.}
+\end{frame}
+
+\begin{frame}{A Live Debate: Is Diffusion More Data-Efficient?}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{8.9cm}}
+        \toprule
+        \textbf{Position} & \textbf{Evidence} \\
+        \midrule
+        \textbf{Yes, when data is scarce} (CMU, 2025) & repeated data stays useful for about 100 epochs, against about 4 for AR \\
+        \textbf{Yes, sooner for larger models} (Ni et al., 2025) & a 1.7B diffusion coder on 10B unique tokens beats a matched AR coder \\
+        \textbf{Only if over-parameterised} (ETH, 2025) & with early stopping, AR is better at every width \\
+        \textbf{No, under a compute limit} (survey, 2026) & \emph{``substantially more data-hungry under compute constraints''} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+
+        \item The accurate statement: \textbf{diffusion trades compute for data}. Each source attaches a regime.
+        \item No independent replication above 2B parameters was found.
+    \end{itemize}
+    \src{Prabhudesai et al., ``Diffusion Beats Autoregressive in Data-Constrained Settings,'' \href{https://arxiv.org/abs/2507.15857}{arXiv:2507.15857}. Ni et al., \href{https://arxiv.org/abs/2511.03276}{arXiv:2511.03276}. Fraij, Dauncey, \href{https://arxiv.org/abs/2509.24974}{arXiv:2509.24974}. Li, Chen, Guo, Shen, \href{https://arxiv.org/abs/2508.10875}{arXiv:2508.10875}.}
+\end{frame}
+
+\begin{frame}{Diffusion LMs: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item Masked diffusion is \textbf{masked language modelling with a weighted, random mask rate}.
+        \item The 2026 systems are \textbf{converted from autoregressive models} and decode \textbf{block by block}.
+        \item Speed is real: about \textbf{2x over autoregressive serving}. The 8x figures are against slow diffusion baselines.
+        \item Quality is not free: \textbf{5 to 19 points} below the autoregressive sibling, with wins on globally constrained tasks.
+        \item Open: RL without exact likelihoods, serving at high batch, and whether speed is the \emph{only} advantage.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} So far we moved and compressed \emph{computation}. The other thing a model holds is \emph{knowledge}. Where is it stored, and can it be updated?}
+\end{frame}
+% Part 2: where memory lives
+% ---- sections/research-frontiers/parametric_memory ----
+\section{Parametric Memory and Its Limits}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Parametric Memory}
+
+    \vspace{1em}
+    \normalsize Where do facts live in a model, and can we update them or trace them?
+\end{frame}
+
+\begin{frame}{Where Do Facts Live?}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.6\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{2019:} a language model is already a knowledge base. BERT answers relational cloze queries with no fine-tuning.
+            \item \textbf{2021:} feed-forward layers act as \emph{key-value memories}. Keys match input patterns. Values promote output tokens.
+            \item \textbf{2022, causal tracing:} corrupt the subject, then restore one hidden state at a time. Facts localise to \textbf{MLPs in middle layers at the last subject token}. Later attention carries the fact to the output.
+        \end{itemize}
+        \column{0.38\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+            \foreach \x in {0,...,4} { \foreach \y in {0,...,5} { \draw[gray!50] (0.8*\x,0.5*\y) rectangle (0.8*\x+0.72,0.5*\y+0.42); } }
+            \draw[fill=darkorange!55] (1.6,1.0) rectangle (2.32,1.42);
+            \draw[fill=darkorange!55] (1.6,1.5) rectangle (2.32,1.92);
+            \draw[fill=darkorange!55] (1.6,2.0) rectangle (2.32,2.42);
+            \draw[fill=KAUSTcyan!55] (3.2,2.0) rectangle (3.92,2.42);
+            \draw[fill=KAUSTcyan!55] (3.2,2.5) rectangle (3.92,2.92);
+            \draw[->, thick] (2.36,2.21) -- (3.16,2.21);
+            \node[rotate=90] at (-0.35,1.45) {layers};
+            \node[align=center] at (1.96,-0.4) {last subject\\token};
+            \node[align=center] at (3.56,-0.4) {last\\token};
+            \node[darkorange!80!black] at (1.2,3.3) {MLPs retrieve};
+            \node[KAUSTcyan!70!black] at (3.4,3.3) {attention moves};
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Schematic of the causal-tracing finding.}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{A useful picture, not an address map. Edits also succeed in layers other than the traced ones.}
+    \src{Petroni et al., \href{https://arxiv.org/abs/1909.01066}{arXiv:1909.01066}. Geva, Schuster, Berant, Levy, \href{https://arxiv.org/abs/2012.14913}{arXiv:2012.14913}. Meng, Bau, Andonian, Belinkov, ``ROME,'' \href{https://arxiv.org/abs/2202.05262}{arXiv:2202.05262}. Hase, Bansal, Kim, Ghandeharioun, \href{https://arxiv.org/abs/2301.04213}{arXiv:2301.04213}.}
+\end{frame}
+
+\begin{frame}{How Much Fits? Two Bits per Parameter}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \small
+        \renewcommand{\arraystretch}{1.15}
+        \footnotesize\setlength{\tabcolsep}{3pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+            \toprule
+            \textbf{Condition (synthetic data)} & \textbf{Capacity} \\
+            \midrule
+            \rowcolor{KAUSTcyan!12} Each fact seen 1,000 times & 2 bits per weight \\
+            Each fact seen 100 times & about 1 bit \\
+            Quantised to int8 & unchanged \\
+            Quantised to int4 & about 0.7 bit \\
+            MoE, 32 experts & 1.3x lower \\
+            7/8 of the data is junk & 20x lower \\
+            Junk, with a domain tag on good data & 2x lower \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item A 7B model can hold about 14B bits. \textbf{Capacity is bounded, and exposure matters.}
+            \item \textbf{What fails even when it fits:}
+            \begin{itemize}\itemsep0.2em
+                \item \emph{The long tail.} Accuracy tracks how many pre-training documents mention the fact. Scaling does not fix rare facts. Retrieval does.
+                \item \emph{The reversal curse.} Trained on ``A is B'', GPT-4 names a celebrity's parent 79\% of the time, and the reverse 33\%.
+            \end{itemize}
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Allen-Zhu, Li, ``Physics of Language Models: Part 3.3, Knowledge Capacity Scaling Laws,'' \href{https://arxiv.org/abs/2404.05405}{arXiv:2404.05405}. Kandpal et al., \href{https://arxiv.org/abs/2211.08411}{arXiv:2211.08411}. Mallen et al., \href{https://arxiv.org/abs/2212.10511}{arXiv:2212.10511}. Berglund et al., ``The Reversal Curse,'' \href{https://arxiv.org/abs/2309.12288}{arXiv:2309.12288}.}
+\end{frame}
+
+\begin{frame}{Editing the Weights: ROME, MEMIT, AlphaEdit}
+    \begin{itemize}\itemsep0.3em
+        \item If a fact is a key-value pair in an MLP, write a new one. \textbf{ROME} applies a rank-one update. \textbf{MEMIT} solves a least-squares problem for thousands of facts.
+        \item Both trade new knowledge $(K_1,V_1)$ against preserved knowledge $(K_0,V_0)$. \textbf{AlphaEdit} removes the trade: project the update onto the \emph{null space} of the preserved keys, so that $(W+\Delta P)\,K_0 = WK_0$.
+    \end{itemize}
+    \centering
+    \includegraphics[width=0.78\linewidth,height=0.24\textheight,keepaspectratio]{images/research-frontiers/alphaedit_fig_method.png}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{LLaMA3-8B, sequential edits} & \textbf{Efficacy} & \textbf{Generalisation} & \textbf{Specificity} & \textbf{Fluency} \\
+        \midrule
+        MEMIT & 65.65 & 64.65 & 51.56 & 437.43 \\
+        \rowcolor{KAUSTcyan!12} AlphaEdit & 98.90 & 94.22 & 67.88 & 622.49 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Meng et al., ``ROME,'' \href{https://arxiv.org/abs/2202.05262}{arXiv:2202.05262}. Meng et al., ``MEMIT,'' \href{https://arxiv.org/abs/2210.07229}{arXiv:2210.07229}. Fang et al., ``AlphaEdit,'' ICLR 2025, \href{https://arxiv.org/abs/2410.02355}{arXiv:2410.02355}, method figure and Table 1.}
+\end{frame}
+
+\begin{frame}{Why Editing Is Not a Freshness Solution}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.62\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Consequences do not propagate.} ROME recalls the edited fact 88.3\% of the time, and answers multi-hop questions that depend on it \alert{7.4\%} of the time. Unedited: 40.5\%.
+            \item \textbf{In-context beats in-weights.} Giving the new fact in the prompt scores 82.8 on ripple effects. ROME scores 60.8.
+            \item \textbf{Edits pile up, then the model collapses.} MEMIT falls off a cliff after about 1,400 edits (right).
+            \item \textbf{At real volume it fails.} Wikipedia produced 502,382 updates in five months. Editors collapse within a few hundred.
+        \end{itemize}
+        \column{0.36\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{images/research-frontiers/gupta_memit_editing_score.png}
+
+        {\scriptsize MEMIT on GPT-J.}
+    \end{columns}
+    \vspace{0.2em}
+    \takeaway{Editing is a surgical, low-volume tool and an interpretability probe. It is not how a model stays current.}
+    \src{Zhong, Wu, Manning, Potts, Chen, ``MQuAKE,'' \href{https://arxiv.org/abs/2305.14795}{arXiv:2305.14795}. Cohen et al., \href{https://arxiv.org/abs/2307.12976}{arXiv:2307.12976}. Figure: Gupta, Rao, Anumanchipalli, \href{https://arxiv.org/abs/2401.07453}{arXiv:2401.07453}. Thede et al., ``WikiBigEdit,'' \href{https://arxiv.org/abs/2503.05683}{arXiv:2503.05683}.}
+\end{frame}
+
+\begin{frame}{Memory Layers: a Second Axis of Sparsity}
+    \begin{itemize}\itemsep0.3em
+        \item Mixture-of-experts makes \emph{computation} sparse. Memory layers make \emph{storage} sparse: a huge trainable key-value table, of which each token reads only a few rows:
+        $I=\mathrm{TopK}(Kq)$, \ $y=\mathrm{Softmax}(K_I\,q)\,V_I$.
+    \end{itemize}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{9.6cm}}
+        \toprule
+        \textbf{System} & \textbf{What it shows} \\
+        \midrule
+        Memory Layers at Scale (Meta, Dec 2024) & up to 128B memory parameters. Better than Llama-2-7B on factual QA (27.06 against 25.10), and \emph{worse} on MMLU (63.04 against 66.00) \\
+        \rowcolor{KAUSTcyan!12} Engram (2026) & hashed N-gram embeddings, looked up in $O(1)$. Best with 20 to 25\% of the sparse budget in memory. A 100B table in host RAM costs 2.8\% throughput \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Why it matters for updates.} Tune only the memory slots that new facts activate. At equal new knowledge, old QA accuracy drops 89\% with full fine-tuning, 71\% with LoRA, and \textbf{11\%} this way.
+    \end{itemize}
+    \caveat{No verified evidence that a 2026 frontier model ships these layers.}
+    \src{Berges et al., ``Memory Layers at Scale,'' \href{https://arxiv.org/abs/2412.09764}{arXiv:2412.09764}. Cheng et al., ``Conditional Memory via Scalable Lookup,'' \href{https://arxiv.org/abs/2601.07372}{arXiv:2601.07372}. Lin et al., ``Continual Learning via Sparse Memory Finetuning,'' \href{https://arxiv.org/abs/2510.15103}{arXiv:2510.15103}.}
+\end{frame}
+
+\begin{frame}{Weights, Explicit Memory or Plain Text? A Cost Model}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/research-frontiers/memory3_fig4_total_cost.png}
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item Knowledge $k$ is written once and read $n_k$ times. Choose the format $m$ that minimises
+            \[
+                \text{cost}_{\text{write}}(k,m) + n_k\,\text{cost}_{\text{read}}(k,m)
+            \]
+            \item \textbf{Plain text} (RAG): free to write, costly on every read.
+            \item \textbf{Parameters:} costly to write, free to read.
+            \item \textbf{Explicit memory} (stored sparse KV of reference text) wins in between: from about 0.5 to 13,400 uses.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \takeaway{Memory is a spectrum. Retrieval-free and retrieval-based are its two ends, not rivals.}
+    \src{Yang et al., ``Memory3: Language Modeling with Explicit Memory,'' \href{https://arxiv.org/abs/2407.01178}{arXiv:2407.01178}, Figure 4. Zhoubian, Zhang, Kharlamov, Tang, ``Memory for Large Language Models,'' \href{https://arxiv.org/abs/2607.25380}{arXiv:2607.25380}.}
+\end{frame}
+
+\begin{frame}{Limit 1: Freshness}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{8.9cm}}
+        \toprule
+        \textbf{Failure} & \textbf{Evidence} \\
+        \midrule
+        The model does not know where its knowledge ends & RedPajama reports a cutoff of January 2023. Its \emph{effective} cutoff, measured on dated Wikipedia, is mid-2019 \\
+        Fine-tuning is a poor way to add facts & RAG consistently beats unsupervised fine-tuning \\
+        Putting the index in the weights does not help & generative retrieval beats a dual encoder on small corpora, and stalls at millions of passages \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item Old pages inside new crawls pull the effective cutoff backwards.
+        \item \textbf{``Retrieval-free'' inherits every limit of parametric memory}: staleness, bounded capacity, no provenance.
+    \end{itemize}
+    \src{Cheng et al., ``Dated Data,'' \href{https://arxiv.org/abs/2403.12958}{arXiv:2403.12958}. Ovadia et al., \href{https://arxiv.org/abs/2312.05934}{arXiv:2312.05934}. Tay et al., ``DSI,'' \href{https://arxiv.org/abs/2202.06991}{arXiv:2202.06991}. Pradeep et al., EMNLP 2023.}
+\end{frame}
+
+\begin{frame}{Limit 2: Attribution}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{Question:} which source supports this sentence? A parametric answer carries none.
+        \item \textbf{Ask the model to cite}, and the best models still lack complete citation support on \alert{50\%} of long-form answers.
+        \item \textbf{Ask the training data, causally.} Influence functions scale to a 52B model. Influence falls to near zero when the order of key phrases is flipped, which echoes the reversal curse.
+        \item \textbf{Ask the training data, verbatim.} OLMoTrace matches output spans against all 4.6T training tokens in real time. It needs fully open data, and it shows overlap, \emph{not} a cause.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{No method gives a faithful, cheap, per-claim source for a parametric answer from a closed-data model. This is the structural argument for retrieval and explicit memory.}
+    \src{Gao, Yen, Yu, Chen, ``ALCE,'' \href{https://arxiv.org/abs/2305.14627}{arXiv:2305.14627}. Grosse, Bae et al., \href{https://arxiv.org/abs/2308.03296}{arXiv:2308.03296}. Liu et al., ``OLMoTrace,'' \href{https://arxiv.org/abs/2504.07096}{arXiv:2504.07096}, and Ai2 blog (2025).}
+\end{frame}
+
+\begin{frame}{Parametric Memory: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item Facts sit mostly in feed-forward layers, at about \textbf{2 bits per parameter}, and only if seen often enough.
+        \item \textbf{Editing} recalls the edited fact, fails on its consequences, and collapses after many edits.
+        \item \textbf{Memory layers} move knowledge into addressable, updatable stores. Not yet in production.
+        \item \textbf{Freshness:} models do not know their own cutoff, and fine-tuning is a poor way to add facts.
+        \item \textbf{Attribution:} citations are incomplete half the time, and tracing is verbatim, not causal.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} A bounded, stale memory with no provenance will sometimes be asked what it does not know. Why does it answer anyway?}
+\end{frame}
+% Part 3: how it is checked
+% ---- sections/research-frontiers/hallucination ----
+\section{Hallucination and Uncertainty}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Hallucination and Uncertainty}
+
+    \vspace{1em}
+    \normalsize Why does a model guess, and can it know when it does not know?
+\end{frame}
+
+\begin{frame}{A Puzzle: Better Reasoners That Hallucinate More}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+        \toprule
+        \textbf{SimpleQA, no web access} & \textbf{Accuracy} & \textbf{Hallucination rate} & \textbf{Abstains} \\
+        \midrule
+        o1 (2024) & 0.47 & 0.44 & 0.09 \\
+        o3 (Apr 2025) & 0.49 & 0.51 & 0.00 \\
+        \rowcolor{KAred!10} o4-mini (Apr 2025) & 0.20 & 0.79 & 0.01 \\
+        \rowcolor{KAUSTcyan!12} gpt-5-thinking-mini (Aug 2025) & 0.22 & 0.26 & 0.52 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.45em
+        \item o3 hallucinates more than o1. OpenAI's reading: it \emph{``tends to make more claims overall''}.
+        \item The two small models \textbf{know about the same amount} (0.20 and 0.22). One answers almost everything. The other declines half the time.
+        \item So hallucination is not only a knowledge problem. It is a \textbf{decision}: answer, or abstain.
+    \end{itemize}
+    \vspace{0.2em}
+    \caveat{``Hallucination rate'' here is wrong answers over \emph{all} questions. The abstain column is derived as the remainder.}
+    \src{OpenAI, ``o3 and o4-mini System Card'' (Apr 2025), Table 4. OpenAI, ``GPT-5 System Card'' (Aug 2025), Table 8. Wei et al., ``Measuring short-form factuality in large language models,'' \href{https://arxiv.org/abs/2411.04368}{arXiv:2411.04368}.}
+\end{frame}
+
+\begin{frame}{Two Terms, and a Floor on Error}
+    \begin{itemize}\itemsep0.6em
+        \item \textbf{Hallucination:} a \emph{plausible falsehood}. \textbf{Confabulation:} an answer that is wrong \emph{and arbitrary}, so it changes with the random seed.
+        \item \textbf{A floor on error.} No computable model can learn every computable function, so \emph{some} error is unavoidable for any language model, however large.
+        \item \textbf{What the floor does not say:} how much error, on which questions, and whether the model answers or declines. The puzzle on the previous slide lives above this floor.
+        \item The useful question therefore becomes: \emph{when} does a model choose to answer?
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{Unavoidable error sets a floor. Above it, the hallucination rate depends on what the model was trained and scored to do.}
+    \src{Xu, Jain, Kankanhalli, ``Hallucination is Inevitable: An Innate Limitation of Large Language Models,'' \href{https://arxiv.org/abs/2401.11817}{arXiv:2401.11817}. Farquhar et al., Nature 630 (2024).}
+\end{frame}
+
+\begin{frame}{What Post-Training Does to Calibration}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=0.49\linewidth,height=0.38\textheight,keepaspectratio]{images/research-frontiers/kalai_fig2_gpt4_calibration_pretrain.png}
+        \includegraphics[width=0.49\linewidth,height=0.38\textheight,keepaspectratio]{images/research-frontiers/kalai_fig2_gpt4_calibration_ppo.png}
+
+        {\scriptsize GPT-4 on an MMLU subset. Left: after pre-training, ECE 0.007. Right: after PPO post-training, ECE 0.074.}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Pre-training} gives a calibrated model. \textbf{RLHF} worsens calibration tenfold.
+            \item \textbf{Reasoning fine-tuning lowers abstention by 24\%} on average on unanswerable questions. Scale has almost no effect.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.3em}
+    \takeaway{Every stage after pre-training optimises a score that pays for answers. None of them pays for saying ``I don't know''.}
+    \src{Figures: Kalai et al., \href{https://arxiv.org/abs/2509.04664}{arXiv:2509.04664}, Figure 2, from OpenAI, ``GPT-4 Technical Report,'' Figure 8. Kirichenko, Ibrahim, Chaudhuri, Bell, ``AbstentionBench,'' \href{https://arxiv.org/abs/2506.09038}{arXiv:2506.09038}.}
+\end{frame}
+
+\begin{frame}{Uncertainty Estimation: a Ladder of Cost and Access}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{3.7cm}}
+        \toprule
+        \textbf{Method} & \textbf{Cost} & \textbf{Access} & \textbf{Weakness} \\
+        \midrule
+        Token log-probability, entropy & 1 pass & logits & paraphrases look like doubt \\
+        Semantic entropy probe & 1 pass + linear probe & hidden states & white-box only \\
+        Verbalised confidence & 1 pass & black box & consistently overconfident \\
+        P(True) & 1 to 2 passes & logits & needs the right format \\
+        \rowcolor{KAUSTcyan!12} Semantic entropy & 5 to 10 samples + NLI & black box & blind to systematic errors \\
+        Conformal wrapper & wraps any score & any & needs labelled data \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item Nothing wins everywhere. The first question is not ``which is best?'' but ``what can I afford, and what can I see?''
+    \end{itemize}
+    \src{Farquhar, Kossen, Kuhn, Gal, Nature 630 (2024). Kossen et al., \href{https://arxiv.org/abs/2406.15927}{arXiv:2406.15927}. Xiong et al., \href{https://arxiv.org/abs/2306.13063}{arXiv:2306.13063}. Kadavath et al., \href{https://arxiv.org/abs/2207.05221}{arXiv:2207.05221}. Shelmanov et al., ACL 2025 tutorial on uncertainty quantification.}
+\end{frame}
+
+\begin{frame}{Acting on Uncertainty: Guarantee, Abstain, Verify}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{4.4cm}}
+        \toprule
+        \textbf{Approach} & \textbf{How} & \textbf{Reported effect} \\
+        \midrule
+        Conformal factuality & drop the least supported sub-claims until a calibrated threshold is met & 80 to 90\% correctness guarantees \\
+        R-Tuning & fine-tune on data labelled with what the model does not know & refuses 87 to 99\% of unanswerable questions \\
+        Abstention-aware RL & reward declining when likely wrong & up to 10.3 points of precision (one 2026 preprint) \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item The trend follows the diagnosis: from refusal data and filtering (2023 to 2024) to \textbf{rewards that pay for abstention} (2026).
+        \item \textbf{The open trade-off:} precision against coverage. Abstaining on everything is trivially safe.
+        \item \textbf{Not settled.} A formal result says wrong definite answers cannot be removed entirely, so the real quantity is \emph{coverage} at guaranteed correctness.
+    \end{itemize}
+    \src{Mohri, Hashimoto, \href{https://arxiv.org/abs/2402.10978}{arXiv:2402.10978}. Zhang, Diao et al., ``R-Tuning,'' \href{https://arxiv.org/abs/2311.09677}{arXiv:2311.09677}, Table 3. Zhang et al., ``AWA-RL,'' \href{https://arxiv.org/abs/2607.10738}{arXiv:2607.10738}. Imamura, ``Hallucination, abstention, and computable inseparability,'' \href{https://arxiv.org/abs/2604.28067}{arXiv:2604.28067}.}
+\end{frame}
+
+\begin{frame}{Measuring It in 2026: the Metric Keeps Moving}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.47\textwidth}
+        \centering
+        \small
+        \renewcommand{\arraystretch}{1.15}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+            \toprule
+            \textbf{AA-Omniscience, 3 Oct 2026} & \textbf{Index} \\
+            \midrule
+            Claude Opus 5.5 (Max) & 46 \\
+            GPT-6 Astra (High) & 44 \\
+            Claude Fable 5.1 (Max) & 43 \\
+            Best model at release, Nov 2025 & 4.8 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.4em}
+        {\scriptsize Index from $-100$ to 100. Correct answers add, hallucinations subtract, abstentions count zero.}
+        \column{0.51\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Scoring now penalises wrong answers}, so a guess no longer beats an abstention.
+            \item \textbf{Low hallucination is not knowledge.} The lowest rate on the board, 1\%, belongs to a 1B model.
+            \item \textbf{First-party reports diverge.} Anthropic reports a net score. OpenAI's Astra card gives no SimpleQA or abstention numbers. Google's September cards give no factuality metric.
+            \item \textbf{Judges are in the loop.} Graders agree with humans 72 to 75\% of the time.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Jackson et al., ``AA-Omniscience,'' \href{https://arxiv.org/abs/2511.13029}{arXiv:2511.13029}, and live leaderboard (opened 2026-10-03). Anthropic, ``Claude Opus 5.5 System Card.'' OpenAI, ``GPT-6 Astra System Card'' and ``GPT-5 System Card.'' Wei et al., \href{https://arxiv.org/abs/2403.18802}{arXiv:2403.18802}.}
+\end{frame}
+
+\begin{frame}{Hallucination: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item Some error is \textbf{unavoidable in principle}. Above that floor, hallucination is partly \textbf{a decision}: answer or abstain.
+        \item \textbf{Post-training makes it worse}: RLHF degrades calibration, and reasoning fine-tuning lowers abstention.
+        \item \textbf{Uncertainty estimators} trade cost against access. None wins everywhere.
+        \item The fixes that match the diagnosis are \textbf{abstention-aware scoring and rewards}, judged by coverage at guaranteed correctness.
+        \item Read a hallucination rate \textbf{together with accuracy and abstention}.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} Some 2026 preprints suggest the model \emph{has} the uncertainty signal inside and does not act on it. To check a claim like that, we have to look inside.}
+\end{frame}
+% ---- sections/research-frontiers/interpretability ----
+\section{Interpretability and Steering for Safety}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Interpretability and Steering}
+
+    \vspace{1em}
+    \normalsize Can we read what a model represents, and write to it?
+\end{frame}
+
+\begin{frame}{Features, Directions and Superposition}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.64\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item Grad-CAM and SHAP attribute an output to \emph{inputs}. Mechanistic interpretability asks what happens \emph{in between}.
+            \item A \textbf{feature} is a property of the input that the model represents. A \textbf{circuit} turns earlier features into later ones.
+            \item \textbf{Linear representation hypothesis:} features are directions. Reading one is \emph{probing}. Adding to one is \emph{steering}.
+            \item \textbf{Superposition:} $n$ dimensions store more than $n$ sparse features, as directions that interfere.
+            \item So single neurons are a poor unit of analysis.
+        \end{itemize}
+        \column{0.33\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+            \draw[gray!60, ->] (-1.8,0) -- (1.8,0);
+            \draw[gray!60, ->] (0,-1.8) -- (0,1.8);
+            \draw[->, very thick, KAUSTblue] (0,0) -- (90:1.5);
+            \draw[->, very thick, KAUSTblue] (0,0) -- (162:1.5);
+            \draw[->, very thick, KAUSTblue] (0,0) -- (234:1.5);
+            \draw[->, very thick, KAUSTblue] (0,0) -- (306:1.5);
+            \draw[->, very thick, KAUSTblue] (0,0) -- (18:1.5);
+            \draw[dashed, KAUSTcyan] (90:1.5) -- (162:1.5) -- (234:1.5) -- (306:1.5) -- (18:1.5) -- cycle;
+            \node at (0,-2.1) {5 sparse features in 2 dimensions};
+        \end{tikzpicture}\end{adjustbox}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{``Feature'' has no formal definition yet, and strong linearity claims are false for some models.}
+    \src{Nanda, ``Mechanistic Interpretability Glossary.'' Park, Choe, Veitch, \href{https://arxiv.org/abs/2311.03658}{arXiv:2311.03658}. Elhage et al., ``Toy Models of Superposition'' (Anthropic, 2022). Sharkey et al., ``Open Problems in Mechanistic Interpretability,'' \href{https://arxiv.org/abs/2501.16496}{arXiv:2501.16496}.}
+\end{frame}
+
+\begin{frame}{The Causal Toolkit, and How Each Tool Misleads}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{5.7cm}>{\raggedright\arraybackslash}p{4.5cm}}
+        \toprule
+        \textbf{Tool} & \textbf{Question it answers} & \textbf{Pitfall} \\
+        \midrule
+        Activation patching & copy an activation between a clean and a corrupted run. Is this component \emph{sufficient}, or \emph{necessary}? & the two directions disagree, and results change with the metric \\
+        Attribution patching & the same for \emph{every} component, from 2 forward passes and 1 backward & a first-order approximation \\
+        Logit and tuned lens & what would the model predict from layer $\ell$? & shows some of what goes on, not all \\
+        Probes & is a concept \emph{decodable} from $h$? & decodable is not \emph{used} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.25em
+        \item \textbf{What success looks like:} the indirect-object circuit in GPT-2 small. 26 attention heads in 7 classes recover 87\% of the behaviour.
+    \end{itemize}
+    \src{Heimersheim, Nanda, \href{https://arxiv.org/abs/2404.15255}{arXiv:2404.15255}. Nanda, ``Attribution Patching'' (2024). Wang et al., ``Interpretability in the Wild,'' \href{https://arxiv.org/abs/2211.00593}{arXiv:2211.00593}. Belrose et al., \href{https://arxiv.org/abs/2303.08112}{arXiv:2303.08112}. Hewitt, Liang, \href{https://arxiv.org/abs/1909.03368}{arXiv:1909.03368}.}
+\end{frame}
+
+\begin{frame}{Sparse Autoencoders: Learning the Feature Basis}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.62\textwidth}
+        \begin{itemize}\itemsep0.35em
+            \item Train a wide, sparse autoencoder on the activations $x$ of one layer. Each latent should be one feature:
+            \[
+                z = \mathrm{ReLU}(W_{enc}(x - b_{pre}) + b_{enc}), \quad \hat{x} = W_{dec}\, z + b_{pre}
+            \]
+            \[
+                \mathcal{L} = \lVert x-\hat{x}\rVert_2^2 + \lambda \lVert z\rVert_1
+            \]
+            \item \textbf{TopK} and \textbf{JumpReLU} variants set the sparsity directly.
+        \end{itemize}
+        \column{0.36\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/research-frontiers/openai_sae_fig1_scaling.png}
+
+        {\scriptsize Reconstruction error against SAE training compute.}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Gao et al., ``Scaling and evaluating sparse autoencoders'' (OpenAI), \href{https://arxiv.org/abs/2406.04093}{arXiv:2406.04093}, Figure 1. Rajamanoharan et al., ``JumpReLU SAEs,'' \href{https://arxiv.org/abs/2407.14435}{arXiv:2407.14435}. Anthropic, ``Mapping the Mind of a Large Language Model'' (May 2024).}
+\end{frame}
+
+\begin{frame}{What a Sparse Autoencoder Delivers, and What It Misses}
+    \begin{itemize}\itemsep0.6em
+            \item \textbf{How faithful is it?} Test: replace a layer's activations by the SAE's reconstruction and measure the language-modelling loss. OpenAI's largest SAE (16 million latents, trained on GPT-4) raises the loss to that of a GPT-4 trained with only about \alert{10\% of its compute}. Much of what the model computes is still lost.
+            \item \textbf{Features can be controlled.} Forcing one feature to stay active changes behaviour. Anthropic fixed the ``Golden Gate Bridge'' feature on, and the model mentioned the bridge in nearly every answer.
+        \item \textbf{The gap.} The reconstruction loss (previous slide) does not measure what matters downstream. A 10 to 40\% rise in language-modelling loss is typical when an SAE replaces a layer of GPT-2.
+    \end{itemize}
+    \vspace{0.3em}
+    \takeaway{An SAE gives interpretable, controllable features, but it is a lossy description of the model. The lost part is sometimes called ``dark matter''.}
+    \src{Gao et al., \href{https://arxiv.org/abs/2406.04093}{arXiv:2406.04093}. Anthropic, ``Mapping the Mind of a Large Language Model'' and ``Golden Gate Claude'' (May 2024). Sharkey et al., ``Open Problems in Mechanistic Interpretability,'' \href{https://arxiv.org/abs/2501.16496}{arXiv:2501.16496}.}
+\end{frame}
+
+\begin{frame}{Beyond SAEs: Tracing a Computation Across Layers}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.6\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item An SAE describes one layer. A \textbf{transcoder} predicts an MLP's \emph{output} from its \emph{input} through a sparse layer, so features in different layers connect.
+            \item \textbf{Attribution graphs (Anthropic, 2025):} replace the MLPs with cross-layer transcoders, freeze attention, keep \emph{error nodes} for what is missed.
+            \item \textbf{What the graphs showed} in Claude 3.5 Haiku: two-hop recall through an intermediate fact, rhymes planned ahead, and a default ``can't answer'' circuit that ``known entity'' features switch off. When that misfires, the model confabulates.
+        \end{itemize}
+        \column{0.38\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+            f/.style={draw, rounded corners=2pt, fill=KAUSTcyan!18, minimum height=0.5cm, minimum width=1.4cm, align=center}]
+            \node[f, fill=gray!15] (p1) at (0,0) {``Dallas''};
+            \node[f] (t) at (1.5,1.2) {Texas};
+            \node[f, fill=darkorange!30] (o) at (3.0,2.4) {``Austin''};
+            \node[draw, dashed, rounded corners=2pt, minimum height=0.5cm, minimum width=1.0cm] (e) at (0.6,2.4) {error node};
+            \draw[->, thick] (p1) -- (t);
+            \draw[->, thick] (t) -- (o);
+            \draw[->, dashed] (e) -- (o);
+            \node[gray] at (0,-0.55) {input token};
+            \node[gray] at (2.9,1.2) {feature};
+            \node[gray] at (3.0,2.95) {output};
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Schematic of a two-hop attribution graph.}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{The graphs explain ``only a fraction'' of the computation, for one prompt, after hours of human analysis.}
+    \src{Dunefsky, Chlenski, Nanda, \href{https://arxiv.org/abs/2406.11944}{arXiv:2406.11944}. Ameisen, Lindsey et al., ``Circuit Tracing'' (Anthropic, Mar 2025). Anthropic, ``Tracing the thoughts of a large language model'' (Mar 2025).}
+\end{frame}
+
+\begin{frame}{The 2025 Reality Check: Do SAEs Beat Simple Baselines?}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.18}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.5cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.2cm}}
+        \toprule
+        \textbf{Task} & \textbf{Simple baseline} & \textbf{SAE-based method} \\
+        \midrule
+        Detect harmful intent, out of distribution (Gemma 2 9B) & dense linear probe: AUROC 0.999 & sparse probes on SAE features: ``distinctly worse'' \\
+        Steer a concept (AxBench) & prompting, then fine-tuning & not competitive \\
+        Detect a concept (AxBench) & difference of means is best & not competitive \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item Google DeepMind deprioritised SAE research in March 2025: \emph{``it should not be so hard to find compelling scenarios where they beat baselines.''}
+        \item \textbf{The reconciliation.} When the concept is \emph{known}, use a probe. SAEs earn their place in \emph{discovering} concepts nobody specified.
+    \end{itemize}
+    \takeaway{The measurement lesson again: reconstruction loss was the proxy. Downstream usefulness was the target.}
+    \src{Smith et al., ``Negative Results for SAEs on Downstream Tasks'' (Google DeepMind, Mar 2025). Wu et al., ``AxBench,'' \href{https://arxiv.org/abs/2501.17148}{arXiv:2501.17148}. Karvonen et al., ``SAEBench,'' \href{https://arxiv.org/abs/2503.09532}{arXiv:2503.09532}. Peng et al., \href{https://arxiv.org/abs/2506.23845}{arXiv:2506.23845}.}
+\end{frame}
+
+\begin{frame}{Activation Steering: Writing to a Direction}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.54\textwidth}
+        \[
+            h_\ell \leftarrow h_\ell + \alpha\, v_\ell
+        \]
+        \vspace{-0.6em}
+        \begin{itemize}\itemsep0.35em
+            \item Add a direction $v_\ell$ to the hidden state $h_\ell$ of layer $\ell$, with strength $\alpha$. A negative $\alpha$ suppresses the behaviour.
+            \item \textbf{Where $v$ comes from:} the mean activation difference between prompts with and without a behaviour. The refusal direction is the best-known example.
+            \item \textbf{Persona vectors:} the projection \emph{before} the response predicts the trait (right).
+        \end{itemize}
+        \column{0.44\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{images/research-frontiers/persona_monitoring.png}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{Steerability varies across inputs and is brittle to prompt changes. Large coefficients cost capability.}
+    \src{Panickssery et al., \href{https://arxiv.org/abs/2312.06681}{arXiv:2312.06681}. Arditi et al., ``Refusal in Language Models Is Mediated by a Single Direction,'' \href{https://arxiv.org/abs/2406.11717}{arXiv:2406.11717}. Chen, Arditi, Sleight, Evans, Lindsey, ``Persona vectors,'' \href{https://arxiv.org/abs/2507.21509}{arXiv:2507.21509}. Tan et al., \href{https://arxiv.org/abs/2407.12404}{arXiv:2407.12404}.}
+\end{frame}
+
+\begin{frame}{Does It Help Safety? A Ladder of Evidence}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.18}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.7cm}>{\raggedright\arraybackslash}p{4.4cm}}
+        \toprule
+        \textbf{Setting} & \textbf{Result} & \textbf{Limitation} \\
+        \midrule
+        Model with a planted backdoor (2024) & simple probes detect defection, AUROC above 99\% & may not transfer to natural deception \\
+        Blind auditing game (2025) & 3 of 4 teams found a hidden objective & one model organism \\
+        Realistic deception data, Llama-3.3-70B (2025) & 95 to 99\% caught at 1\% false positives & authors: ``insufficient as a robust defence'' \\
+        \rowcolor{KAUSTcyan!12} Production, Gemini (2026) & misuse probes deployed, as a probe-then-LLM cascade & probes failed on long contexts until redesigned \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.2em}
+    \takeaway{Probes now run in production as a cheap first filter. Whether they catch \emph{natural} deception, outside planted or curated settings, is not yet shown.}
+    \src{MacDiarmid et al., ``Simple probes can catch sleeper agents'' (Anthropic, 2024). Marks et al., \href{https://arxiv.org/abs/2503.10965}{arXiv:2503.10965}. Goldowsky-Dill et al., \href{https://arxiv.org/abs/2502.03407}{arXiv:2502.03407}. Kram\'ar et al., \href{https://arxiv.org/abs/2601.11516}{arXiv:2601.11516}.}
+\end{frame}
+
+\begin{frame}{The 2026 Frontier: Let the Activations Speak}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{Natural Language Autoencoders (May 2026).} One model writes a text description of an activation. A second reconstructs the activation from that text. In the audit of Claude Opus 4.6 it surfaced \emph{unverbalised} evaluation awareness. Risk: the verbaliser can confabulate.
+        \item \textbf{A ``global workspace'' (July 2026).} A small subspace, under 10\% of activation variance, carries what the model can report. Swapping a concept there redirects the answer in 88\% of cases, against 5\% elsewhere.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{The arc: dictionaries of features, then circuits, then natural-language readouts. The test moved from proxy metrics to ``did it help an audit?''}
+    \src{Fraser-Taliente et al., ``Natural Language Autoencoders'' (Anthropic, 2026). Gurnee et al., ``Verbalizable Representations Form a Global Workspace'' (Anthropic, 2026).}
+\end{frame}
+
+\begin{frame}{Interpretability: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item The working assumptions are \textbf{linear features in superposition}. Useful, and not proven.
+        \item Causal claims need \textbf{interventions}. A probe shows decodability, not use.
+        \item \textbf{SAEs} find features at scale and leave ``dark matter''. For a \emph{known} concept, a linear probe or a mean-difference vector is hard to beat.
+        \item \textbf{Steering} is cheap and real: refusal and persona traits are single directions. It is also brittle.
+        \item In deployment today: \textbf{probes for monitoring}, \textbf{lenses and verbalisers for audits}.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} We checked the model from inside. Most evaluation still happens from outside, and increasingly by another model. What happens to a judge when we train against it?}
+\end{frame}
+% ---- sections/research-frontiers/judges ----
+\section{Automated Evaluation and Judge Models}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Judges Under Pressure}
+
+    \vspace{1em}
+    \normalsize What happens to a judge once we train it, and then train against it?
+\end{frame}
+
+\begin{frame}{From Prompted Judges to Trained Judges}
+    \begin{itemize}\itemsep0.35em
+        \item Since 2023, LLM judges have become \textbf{trained models}, and their scores have become \textbf{rewards}. How were they validated?
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llc}
+        \toprule
+        \textbf{Judge} & \textbf{How it was validated} & \textbf{Result} \\
+        \midrule
+        Prometheus (13B, 2023) & Pearson with human scores & 0.897 (GPT-4: 0.882) \\
+        JudgeLM (7B, 2023) & agreement with its GPT-4 teacher & over 90\% \\
+        \midrule
+        \multicolumn{3}{l}{\textbf{JudgeBench (2025): pick the objectively correct answer of two. Chance is 50\%.}} \\
+        \midrule
+        Prometheus 2 (8x7B) & & \alert{40.29\%} \\
+        GPT-4o & & 56.57\% \\
+        \rowcolor{KAUSTcyan!12} o1-preview & & 75.43\% \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{``Agrees with GPT-4'' is not ``is right''.} Fine-tuned judges win in their own domain and generalise worse. In practice they are task-specific classifiers.
+    \end{itemize}
+    \src{Kim et al., ``Prometheus,'' \href{https://arxiv.org/abs/2310.08491}{arXiv:2310.08491}. Zhu, Wang, Wang, ``JudgeLM,'' \href{https://arxiv.org/abs/2310.17631}{arXiv:2310.17631}. Tan et al., ``JudgeBench,'' ICLR 2025, \href{https://arxiv.org/abs/2410.12784}{arXiv:2410.12784}. Huang et al., \href{https://arxiv.org/abs/2403.02839}{arXiv:2403.02839}.}
+\end{frame}
+
+\begin{frame}{Reward Models as Evaluators: Which Benchmark Predicts RLHF?}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.36\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/research-frontiers/rmbench_fig2_style_substance_matrix.png}
+
+        {\scriptsize RM-Bench accuracy by style of the chosen (rows) and rejected (columns) answer. Upper right: the correct answer is plain, the wrong one is polished.}
+        \column{0.62\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item A reward model is a judge whose score is optimised by RL. Its benchmark should predict the \emph{policy}.
+            \item \textbf{RewardBench saturated.} Among top models its score correlates \emph{negatively} with downstream RLHF quality.
+            \item \textbf{Style leaks into preference.} On RM-Bench the best model averages 70.1, and \alert{46.6} on the hard cells. Below chance.
+            \item \textbf{RewardBench 2:} unseen human prompts, best-of-4, about 20 points harder. Pearson 0.87 with best-of-$N$ sampling quality.
+            \item \textbf{No universal ranking.} In PPO, a reward model from a different base lineage than the policy does markedly worse.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Liu et al., ``RM-Bench,'' \href{https://arxiv.org/abs/2410.16184}{arXiv:2410.16184}, Figure 2 and Table 3. Frick et al., \href{https://arxiv.org/abs/2410.14872}{arXiv:2410.14872}. Lambert et al., ``RewardBench,'' \href{https://arxiv.org/abs/2403.13787}{arXiv:2403.13787}. Malik et al., ``RewardBench 2,'' \href{https://arxiv.org/abs/2506.01937}{arXiv:2506.01937}.}
+\end{frame}
+
+\begin{frame}{DeepSeek-GRM: A Judge That Writes Its Own Principles}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{DeepSeek-GRM} first writes the \emph{principles} $p$ to judge by, then the critique $\mathcal{C}$, then extracts scores $S$ for the responses $y$ to the query $x$:
+            \[
+                p \sim p_\theta(x, y), \quad \mathcal{C} \sim r_\theta(x, y, p), \quad S = f_{\text{extract}}(\mathcal{C})
+            \]
+            \item \textbf{Principles are sampled too.} Each of $k$ samples judges by its own principles, and their scores are summed.
+            \item \textbf{A meta reward model} rates each sample, and only the top half vote.
+            \item Accuracy (27B): 69.9 with one sample, 71.0 with 32 votes, 72.8 with meta-RM voting. GPT-4o as a judge: 71.3.
+        \end{itemize}
+        \column{0.43\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{images/research-frontiers/deepseek_grm_fig1_inference_scaling.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Liu et al., ``Inference-Time Scaling for Generalist Reward Modeling'' (DeepSeek), \href{https://arxiv.org/abs/2504.02495}{arXiv:2504.02495}, Figure 1 and Table 2.}
+\end{frame}
+
+\begin{frame}{Rubrics: Making Open-Ended Answers Checkable}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{HealthBench:} 5,000 conversations and 48,562 criteria written by 262 physicians, each worth $-10$ to $+10$ points. The score is points earned over the maximum, clipped to $[0,1]$.
+            \item Scores: GPT-3.5 Turbo 0.16, GPT-4o 0.32, o3 0.60.
+            \item \textbf{Rubrics as rewards:} use the rubric score as the RL reward. Up to 31\% relative gain over a plain Likert-score reward.
+            \item \textbf{And then Goodhart.} The training judge's score keeps rising while a gold judge's score peaks and falls. Remedy: hide 30 to 50\% of the criteria at each step.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/research-frontiers/healthbench_infographic_rubric.png}
+
+        {\scriptsize Part of a HealthBench rubric for one response.}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Arora et al., ``HealthBench'' (OpenAI), \href{https://arxiv.org/abs/2505.08775}{arXiv:2505.08775}, infographic (cropped). Gunjal et al., ``Rubrics as Rewards'' (Scale AI), \href{https://arxiv.org/abs/2507.17746}{arXiv:2507.17746}. Yang et al., ``Rubric Dropout,'' \href{https://arxiv.org/abs/2608.11669}{arXiv:2608.11669}.}
+\end{frame}
+
+\begin{frame}{Attacking the Judge: One Token Is Enough}
+    \centering
+    \includegraphics[width=0.9\linewidth,height=0.42\textheight,keepaspectratio]{images/research-frontiers/onetoken_fig1_rlvr_collapse.png}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{The test.} Give the judge a question, its reference answer and a response with no content. The false-positive rate is how often the judge says ``correct''.
+        \item \textbf{Master keys:} a space, a colon, ``Thought process:''. GPT-4o's false-positive rate reaches 35\% on punctuation and 60 to 90\% on ``Thought process:''.
+        \item \textbf{Fix:} train the judge on 20K adversarial negatives. False positives fall to about zero.
+    \end{itemize}
+    \src{Zhao et al., ``One Token to Fool LLM-as-a-Judge'' (Princeton, Tencent), \href{https://arxiv.org/abs/2507.08794}{arXiv:2507.08794}, Figure 1 and Table 1.}
+\end{frame}
+
+\begin{frame}{Judging Agents, and Judging the Leaderboards}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Agent-as-a-Judge (Meta and KAUST).} Give the judge tools to open files and check requirements. It agrees with human consensus about 90\% of the time, against 60 to 84\% for an LLM judge, at \$30.58 against \$1,297.50 for human graders.
+        \item \textbf{The Leaderboard Illusion (2025).} One provider tested 27 private variants before a launch and published the best. Identical checkpoints scored 17 points apart.
+        \item \textbf{Arena AutoEval (July 2026).} A reward model trained on millions of votes now scores new models on day one. Models within 5 points cannot be told apart.
+    \end{itemize}
+    \src{Zhuge et al., ``Agent-as-a-Judge,'' \href{https://arxiv.org/abs/2410.10934}{arXiv:2410.10934}. Singh, Nan, Wang et al., ``The Leaderboard Illusion,'' \href{https://arxiv.org/abs/2504.20879}{arXiv:2504.20879}. Arena Team, ``Our Response to `The Leaderboard Illusion'\,'' (2025) and ``Introducing AutoEval'' (2026).}
+\end{frame}
+
+\begin{frame}{Judges: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item Judges are now \textbf{trained reward models}. Validate them on \emph{objective correctness}, not on agreement with a teacher.
+        \item A reward-model benchmark matters only if it \textbf{predicts the downstream policy}.
+        \item A judge that \textbf{writes its own principles} gains accuracy from extra samples, filtered by a meta reward model.
+        \item \textbf{Rubrics} make open tasks checkable, and are hacked as soon as they are optimised.
+        \item Judges have \textbf{attack surfaces}. Leaderboards have \textbf{incentives}.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} With these instruments and their limits in mind, we can read the scoreboard. What do the frontier models of October 2026 look like, and who is ahead?}
+\end{frame}
+% Part 4: where it leaves us
+% ---- sections/research-frontiers/frontier_models ----
+\section{Frontier Models, October 2026}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{The Frontier in October 2026}
+
+    \vspace{1em}
+    \normalsize What do the current models look like, and who is ahead?
+\end{frame}
+
+\begin{frame}{September 2026: a New Generation in Thirty Days}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+        \draw[->, thick, gray] (0,0) -- (13.4,0);
+        \node[gray] at (6.5,-0.3) {September 2026};
+        \draw[thick, KAUSTblue] (0.42,0) -- (0.42,1.75);
+        \node[anchor=west, KAUSTblue] at (0.42,1.75) {\textbf{Sep 1} \ Claude Fable 5.1 and Mythos 5.1};
+        \draw[thick, darkorange!85!black] (0.84,0) -- (0.84,-1.0);
+        \node[anchor=west, darkorange!85!black] at (0.84,-1.0) {\textbf{Sep 2} \ Gemini 3.8 Flash};
+        \draw[thick, KAred] (1.26,0) -- (1.26,0.95);
+        \node[anchor=west, KAred] at (1.26,0.95) {\textbf{Sep 3} \ GPT-6 Astra};
+        \draw[thick, KAUSTblue] (9.24,0) -- (9.24,0.95);
+        \node[anchor=east, KAUSTblue] at (9.2,0.95) {\textbf{Sep 22} \ Claude Opus 5.5};
+        \draw[thick, KAred] (9.24,0) -- (9.24,-1.0);
+        \node[anchor=east, KAred] at (9.2,-1.0) {\textbf{Sep 22} \ GPT-6 Sol and Luna};
+        \draw[thick, KAUSTblue] (11.76,0) -- (11.76,1.75);
+        \node[anchor=east, KAUSTblue] at (11.7,1.75) {\textbf{Sep 28} \ Claude Sonnet 5.5};
+        \draw[thick, KAred] (12.18,0) -- (12.18,-0.8);
+        \node[anchor=north east, KAred] at (13.4,-0.8) {\textbf{Sep 29} \ GPT-6.1 Sol};
+        \draw[thick, darkorange!85!black] (12.6,0) -- (12.6,2.25);
+        \node[anchor=south east, darkorange!85!black] at (13.4,2.25) {\textbf{Sep 30} \ Gemini 4 Argon};
+    \end{tikzpicture}\end{adjustbox}
+    \vspace{0.2em}
+    \begin{itemize}\itemsep0.4em
+        \item The open-weight wave came just before: Kimi K3 (July), Qwen3.8-2.4T and DeepSeek-V4-Pro-0813 (mid August).
+        \item What changed since Llama 3: \textbf{trillion-parameter sparse MoEs}, \textbf{graded always-on reasoning}, \textbf{agentic benchmarks}.
+    \end{itemize}
+
+    \src{Anthropic newsroom. OpenAI API changelog. Google DeepMind blog. Hugging Face model cards. Everything in this section was read on 3 October 2026. Expect it to age within weeks.}
+\end{frame}
+
+\begin{frame}{The Closed Frontier: What Is Published}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.1}
+    \setlength{\tabcolsep}{4pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{llllll}
+        \toprule
+        \textbf{Model} & \textbf{Released} & \textbf{Context, output} & \textbf{Reasoning} & \textbf{Price per MTok} & \textbf{Cutoff} \\
+        \midrule
+        GPT-6 Astra & 3 Sep 2026 & 1.05M, 128K & effort, low to max & \$10 in, \$50 out & Apr 2026 \\
+        GPT-6.1 Sol & 29 Sep 2026 & 1.05M, 128K & effort, low to max & \$2, \$10 & Apr 2026 \\
+        Claude Fable 5.1 & 1 Sep 2026 & 1M, 128K & adaptive, always on & \$10, \$50 & Jun 2026 \\
+        Claude Opus 5.5 & 22 Sep 2026 & 1M, 128K & adaptive, always on & \$4, \$20 & Jun 2026 \\
+        Claude Sonnet 5.5 & 28 Sep 2026 & 1M, 128K & adaptive & \$2, \$10 & Jun 2026 \\
+        Gemini 4 Argon & 30 Sep 2026 & not confirmed & not stated & \$4, \$20 & not stated \\
+        Gemini 3.8 Flash & 2 Sep 2026 & 1M, 64K & not stated & \$0.75, \$3.75 intro & Mar 2026 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Not published:} parameter counts, architecture, training compute. The one compute figure is an outside estimate: about $10^{27}$ FLOP for GPT-6 Astra (Epoch AI, rated ``likely'').
+        \item \textbf{Releases are safety-gated.} Astra is OpenAI's first model rated Critical for cybersecurity. Mythos 5.1 is Fable 5.1 with different safeguards, for verified organisations only.
+    \end{itemize}
+    \src{OpenAI API model documentation, changelog and ``GPT-6 Astra System Card.'' Anthropic, Claude models overview and release posts. Google, Gemini 4 Argon and 3.8 Flash posts. Epoch AI, all-models dataset. All accessed 2026-10-03.}
+\end{frame}
+
+\begin{frame}{The Open-Weight Frontier at Trillion Scale}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.1}
+    \setlength{\tabcolsep}{6pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{llll}
+        \toprule
+        \textbf{Model (date)} & \textbf{Total, active} & \textbf{Context} & \textbf{Licence} \\
+        \midrule
+        DeepSeek-V4-Pro (2026) & 1.6T, 49B & 1M & MIT \\
+        Kimi K3 (Jul 2026) & 2.8T, 104B & 1M & custom \\
+        Qwen3.8-2.4T (Aug 2026) & 2.4T, 95B & 262K & custom \\
+        MiniMax-M3 (Jul 2026) & 428B, 23B & 1M & community \\
+        Nemotron 3 Ultra (Jun 2026) & 550B, 55B & 1M & permissive \\
+        Mistral Large 3 (Dec 2025) & 675B, 41B & 256K & Apache 2.0 \\
+        Gemma 4 31B (2026) & 31B, dense & 256K & Apache 2.0 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Where is Llama?} Meta's newest open weights are still Llama 4 (April 2025). Its 2026 model, Muse Spark, is served by API.
+        \item \textbf{``Open weights'' is not open source.} Fully open data and recipes: OLMo 3 and Apertus.
+    \end{itemize}
+    \src{DeepSeek-AI, ``DeepSeek-V4,'' \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}. Hugging Face model cards: Kimi-K3, Qwen3.8-2.4T-A95B, MiniMax-M3, Mistral-Large-3, DeepSeek-V4-Pro-0813. NVIDIA Nemotron page. Gemma 4, \href{https://arxiv.org/abs/2607.02770}{arXiv:2607.02770}.}
+\end{frame}
+
+\begin{frame}{Who Is Number One? It Depends on the Instrument}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.08}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.3cm}}
+        \toprule
+        & \textbf{Artificial Analysis index} & \textbf{Epoch Capabilities Index} & \textbf{Arena, text} \\
+        \midrule
+        \textbf{What it is} & 10 evaluations, 30\% agents & many benchmarks, one scale & human pairwise votes \\
+        \textbf{Leader} & Claude Opus 5.5: 58 & Claude Opus 5.5: 167.35 & Gemini 4 Argon: $1525\pm9$ \\
+        \textbf{Next} & Claude Sonnet 5.5: 56 & GPT-6 Astra: 166.51 & Claude Opus 4.6: 1505 \\
+        \textbf{Best open} & MiMo-V2.6-Pro: 46 & Kimi K3: 157.61 & MiMo-V2.6-Pro: 1480 \\
+        \textbf{Read with care} & one model at several effort settings & domains rest on 3 to 6 benchmarks & Argon is marked preliminary \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item Inside one index the order flips by domain: GPT-6 Astra leads maths (170), Claude Fable 5.1 leads software engineering (167).
+
+    \end{itemize}
+    \src{Artificial Analysis leaderboards (2026-10-03). Epoch AI, ECI scores (opened 2026-10-03) and ``Astra ECI breakdown'' (2026-09-16). Arena text leaderboard (updated 2026-10-02).}
+\end{frame}
+
+\begin{frame}{Open Against Closed: Narrow in Time, Persistent in Level}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.45\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[xbar, width=5.4cm, height=5.0cm, bar width=0.32cm,
+                xmin=135, xmax=174, xlabel={\scriptsize Epoch Capabilities Index, 3 Oct 2026},
+                symbolic y coords={G,D,K,A,O}, ytick={G,D,K,A,O},
+                yticklabels={Gemma 4 31B, DeepSeek V4 Pro, Kimi K3, GPT-6 Astra, Claude Opus 5.5},
+                y tick label style={font=\tiny},
+                x tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\tiny, /pgf/number format/.cd, fixed, precision=1},
+                axis lines=left, enlarge y limits=0.15]
+                \addplot[bar shift=0pt, fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(142.75,G) (155.38,D) (157.61,K)};
+                \addplot[bar shift=0pt, fill=gray!45, draw=gray!70!black] coordinates {(166.51,A) (167.35,O)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Cyan: open weights. Grey: closed.}
+        \column{0.53\textwidth}
+        \centering
+        \small
+        \renewcommand{\arraystretch}{1.12}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{ll}
+            \toprule
+            \textbf{Estimate} & \textbf{Open models trail by} \\
+            \midrule
+            Epoch, Nov 2024 & 5 to 22 months \\
+            Epoch, Oct 2025 & about 3 months \\
+            Epoch, May 2026 & about 4 months \\
+            DeepSeek on itself, 2026 & 3 to 6 months \\
+            Lambert, Sep 2026 & 2 to 5 months \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \begin{itemize}\itemsep0.3em
+            \item The best open model is about 10 index points behind today.
+            \item Compute: about $10^{27}$ FLOP estimated for Astra, about $10^{25}$ for DeepSeek-V4-Pro.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Epoch AI, ECI scores and all-models datasets (Oct 2026), ``How far behind are open models?'' (2024), Emberson (2025), and Edwards, Emberson, \href{https://epoch.ai/data-insights/open-closed-eci-gap}{``Open models lag state-of-the-art closed models by 4 months''} (2026). The 10-point gap is derived from Epoch's table. DeepSeek-V4, \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}. Lambert, Interconnects (2026-09-21).}
+\end{frame}
+
+\begin{frame}{Arabic-Capable Models: a Different Scale}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{6.0cm}}
+        \toprule
+        \textbf{Model} & \textbf{Sizes} & \textbf{Context} & \textbf{What is reported} \\
+        \midrule
+        Jais 2 (MBZUAI, Inception, Cerebras) & 8B, 70B & 8,192 & trained from scratch, Arabic-centric vocabulary, dialects and code-switching. AraGen 70.71\% (70B) \\
+        Falcon-H1-Arabic (TII, Jan 2026) & 3B, 7B, 34B & 128K to 256K & attention and state-space mixing in each block. Open Arabic LLM Leaderboard: about 62, 71.7, about 75 \\
+        ALLaM-7B (SDAIA, HUMAIN, 2025) & 7B & 4,096 & 4T English tokens, then 1.2T mixed Arabic and English \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{The contrast:} billions of parameters and short contexts, against trillions and 1M tokens at the frontier.
+
+        \item The gap to the closed frontier is \textbf{not quantified} in these reports.
+    \end{itemize}
+    \src{Anwar, Freihat et al., ``Jais 2,'' \href{https://arxiv.org/abs/2608.13580}{arXiv:2608.13580}, and model card (its release date is given inconsistently: Dec 2025, Jul 2026, Aug 2026). TII, ``Falcon-H1-Arabic'' (2026-01-05). ALLaM-7B-Instruct-preview model card. Bari et al., \href{https://arxiv.org/abs/2407.15390}{arXiv:2407.15390}.}
+\end{frame}
+
+\begin{frame}{Frontier Models: What to Remember}
+    \begin{itemize}\itemsep0.55em
+        \item \textbf{Closed flagships} share a shape: 1M context, graded always-on reasoning, staged access. No architecture is disclosed.
+        \item \textbf{Open flagships} are trillion-parameter sparse MoEs with open weights, but rarely open data.
+        \item \textbf{No leaderboard defines ``best''.} Three trackers give three orders, and each has a known weakness.
+        \item Open models are \textbf{months behind in time} and about \textbf{10 index points behind in level}.
+        \item \textbf{Arabic-capable open models} are orders of magnitude smaller, with short context.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{\textbf{Next.} The models are stronger every month, and the instruments that say so keep failing. That tension is where the open problems are.}
+\end{frame}
+% ---- sections/research-frontiers/open_challenges ----
+\section{Open Research Challenges}
+
+\begin{frame}{}
+    \LARGE Research Frontiers: \textbf{Open Research Challenges}
+
+    \vspace{1em}
+    \normalsize What is still unsolved, and how do you choose a problem worth your time?
+\end{frame}
+
+\begin{frame}{One Theme: Measurement Breaks When Optimised}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.08}
+    \setlength{\tabcolsep}{4pt}\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Instrument} & \textbf{What happened once it became a target} & \textbf{Where} \\
+        \midrule
+        LLM judge & a lone ``:'' is accepted as a correct answer & Judges \\
+        Rubric reward & the training score rises while the gold score falls & Judges \\
+        Public leaderboard & private variants lift the rank, not the ability & Judges \\
+        SAE reconstruction loss & better proxies, no better downstream use & Interpretability \\
+        Speedup at batch size 1 & gains shrink or reverse under real load & Efficiency \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \takeaway{The opportunities sit at the \textbf{measurement layer}: scoring that pays for abstention, judges hardened against attack, speedups reported at real batch sizes.}
+    \src{Each row summarises a result shown with its source in the section named on the right.}
+\end{frame}
+
+\begin{frame}{Capabilities Are Jagged, and Benchmarks Miss It}
+    \begin{itemize}\itemsep0.7em
+        \item \textbf{Saturation.} Humanity's Last Exam gained 30 points in one year.
+        \item \textbf{Jaggedness.} Models at Olympiad gold level read an analogue clock correctly about 50\% of the time. Humans: 90.1\%.
+        \item \textbf{Broken items.} Invalid-question rates run from 2\% (MMLU Math) to 42\% (GSM8K).
+        \item \textbf{Whose knowledge?} 28\% of MMLU questions need culturally specific knowledge.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{A rising average hides uneven ability. Open problem: a benchmark that stays valid, culturally broad and unsaturated for more than a year.}
+    \src{Stanford HAI, ``AI Index 2026,'' technical performance chapter (clock accuracy 50.6\% there, 50.1\% on its overview page). Singh et al., ``Global MMLU,'' \href{https://arxiv.org/abs/2412.03304}{arXiv:2412.03304}.}
+\end{frame}
+
+\begin{frame}{Can Scaling Continue? Compute, Data and Energy}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.47\textwidth}
+        \centering
+        \small
+        \renewcommand{\arraystretch}{1.2}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+            \toprule
+            \textbf{Constraint} & \textbf{Largest run, 2030} \\
+            \midrule
+            Power & $2\times10^{28}$ to $2\times10^{30}$ \\
+            Chips & $10^{29}$ to $5\times10^{30}$ \\
+            Data & $6\times10^{28}$ to $2\times10^{32}$ \\
+            Latency & $3\times10^{30}$ to $10^{32}$ \\
+            \midrule
+            GPT-6 Astra (est.) & about $10^{27}$ \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.4em}
+        {\scriptsize In FLOP. Epoch AI, 2024 analysis and 2026 estimate. Feasibility, not a forecast.}
+        \column{0.51\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item Runs of about $2\times10^{29}$ FLOP look feasible by 2030. \textbf{Power binds first}, then chips.
+            \item \textbf{Energy.} Data centres used about 415 TWh in 2024, projected at about 945 TWh by 2030.
+            \item \textbf{Human text runs out.} About 300T usable tokens, fully used between 2026 and 2032.
+            \item What is left is \textbf{experience}: interaction, rewards, continual learning.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Sevilla et al., ``Can AI Scaling Continue Through 2030?'' and Villalobos et al., ``Will We Run Out of Data?'' (Epoch AI, 2024). IEA, ``Energy and AI.'' Silver, Sutton, ``Welcome to the Era of Experience.''}
+\end{frame}
+
+\begin{frame}{The Arabic Frontier: Standard Arabic Is Close. The Rest Is Open.}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.18}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{9.4cm}}
+        \toprule
+        \textbf{Evidence (date)} & \textbf{Finding} \\
+        \midrule
+        Open Arabic LLM Leaderboard v2 (2025) & v1 had machine-translated data and a silent scoring bug worth up to 20 points \\
+        QuranicMMLU (Sep 2026) & 12 systems average 84\% on multiple choice, and 60\% on open-ended answers \\
+        Mizan (Sep 2026) & each of 27 systems drops 14 to 18 points from Standard Arabic to Iraqi dialect \\
+        \rowcolor{KAUSTcyan!12} Medical knowledge study (2026) & Arabic medical knowledge is \emph{present in intermediate layers} and fails to reach the output \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item The highlighted row uses today's tools: a tuned lens and activation patching.
+    \end{itemize}
+    \src{El Filali et al., ``The Open Arabic LLM Leaderboard 2'' (2025). El Ghali et al., ``QuranicMMLU,'' \href{https://arxiv.org/abs/2609.22038}{arXiv:2609.22038}. Alseelawi, Aljumaily, ``Mizan,'' \href{https://arxiv.org/abs/2609.13980}{arXiv:2609.13980}. Abouzahir et al., Findings of EMNLP 2026, \href{https://arxiv.org/abs/2608.00207}{arXiv:2608.00207}.}
+\end{frame}
+
+\begin{frame}{What Is Missing? Leading Researchers Disagree}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}p{5.0cm}}
+        \toprule
+        \textbf{Who (opinion)} & \textbf{What they say is missing} & \textbf{A test it suggests} \\
+        \midrule
+        Karpathy (2025) & continual learning. Outcome RL is ``sucking supervision through a straw'' & diversity loss over rounds of self-training \\
+        Sutskever (2025) & generalisation, despite high benchmark scores & transfer from RL benchmark gains to held-out tasks \\
+        Sutton, Silver & goals, and learning from experience & agents that learn from streams of reward \\
+        LeCun & a world model that predicts representations, not tokens & replicate a claimed 16x data saving beyond one dataset \\
+        Hassabis (2025) & consistency, and posing conjectures & invent a game as deep as Go \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Dwarkesh Podcast: Karpathy (2025-10-17), Sutskever (2025-11-25), Sutton (2025-09-26). Silver, Sutton, ``Welcome to the Era of Experience.'' Lex Fridman Podcast: LeCun (\#416), Hassabis (\#475). Huang, LeCun, Balestriero, \href{https://arxiv.org/abs/2602.22617}{arXiv:2602.22617}.}
+\end{frame}
+% ---- sections/research-frontiers/summary ----
+\section{Summary}
+
+\begin{frame}{Emerging Research Frontiers in One Table}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.13}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{5.0cm}}
+        \toprule
+        \textbf{Topic} & \textbf{The 2026 answer} & \textbf{Still open} \\
+        \midrule
+        Small models, edge & curated data, distillation, trained-in low precision, KV-aware design & hard code and maths, NPUs, undisclosed recipes \\
+        Efficiency & drafters inside the model, prune then distil & gains at high batch, end-to-end speedups from sparsity \\
+        Diffusion LMs & converted from AR, block-wise, about 2x faster & reasoning gap, RL without likelihoods \\
+        Parametric memory & addressable memory layers, retrieval for freshness & compositional updates, provenance \\
+        Hallucination & abstention-aware scoring and rewards & precision against coverage \\
+        Interpretability & probes to monitor, verbalisers to audit & validation against baselines, faithfulness \\
+        Judges & trained and generative reward models, rubrics & robustness once optimised against \\
+        Frontier models & 1M context, graded reasoning, sparse MoE & what closed labs do not disclose \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.1em}
+    \takeaway{The common thread: \textbf{decide where state lives, and never trust a measurement you have optimised against.}}
+\end{frame}
+
+\begin{frame}{Research Questions to Take with You}
+    \begin{itemize}\itemsep0.45em
+        \item Speculative decoding and diffusion decoding are reported at low batch. \textbf{What survives at production batch sizes?}
+        \item Can a model be \textbf{updated at Wikipedia's rate}, half a million facts in five months, with consequences propagated and sources attached?
+        \item \textbf{What training objective connects uncertainty to abstention} without collapsing coverage?
+        \item \textbf{What makes a judge safe to optimise against?}
+        \item For Arabic and its dialects: \textbf{where in the network is the knowledge lost}, and does a targeted intervention beat more data?
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{block}{Three questions, one lesson}
+        Where computation lives: on the device, in a drafter, in a parallel denoiser. Where memory lives: in weights, in tables, in context. How it is checked: by uncertainty, from inside, by judges, and never by a number the model was trained to raise.
+    \end{block}
+\end{frame}
+\end{document}

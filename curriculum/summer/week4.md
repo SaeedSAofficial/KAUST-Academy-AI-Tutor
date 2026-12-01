@@ -6,11 +6,11 @@ Markov decision processes, value-based and policy-based methods.
 
 | Day | Topic | Decks |
 |---|---|---|
-| 1 | RL foundations: MDPs and Bellman equations | [01 RL Foundations](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/01_RL_Foundations.pdf) |
-| 2 | Value-based: Q-learning, SARSA, DQN | [02 Value-Based Methods](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/02_Value-Based_Methods.pdf) |
-| 3 | Policy gradient: REINFORCE, actor-critic | [03 Vanilla Policy Gradient](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/03_Vanilla_Policy_Gradient.pdf) |
-| 4 | Policy optimization: A2C → TRPO → PPO | [04 Policy Optimization](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/04_Policy_Optimization.pdf) |
-| 5 | Continuous control I: DPG, DDPG | [05 Continuous Control 1](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/05_Continuous_Control_1.pdf) |
+| 1 | RL foundations: MDPs and Bellman equations | [01 RL Foundations](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/01_RL_Foundations.pdf) ([slide text](../../slides/summer/Reinforcement_Learning/01_RL_Foundations.tex)) |
+| 2 | Value-based: Q-learning, SARSA, DQN | [02 Value-Based Methods](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/02_Value-Based_Methods.pdf) ([slide text](../../slides/summer/Reinforcement_Learning/02_Value-Based_Methods.tex)) |
+| 3 | Policy gradient: REINFORCE, actor-critic | [03 Vanilla Policy Gradient](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/03_Vanilla_Policy_Gradient.pdf) ([slide text](../../slides/summer/Reinforcement_Learning/03_Vanilla_Policy_Gradient.tex)) |
+| 4 | Policy optimization: A2C → TRPO → PPO | [04 Policy Optimization](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/04_Policy_Optimization.pdf) ([slide text](../../slides/summer/Reinforcement_Learning/04_Policy_Optimization.tex)) |
+| 5 | Continuous control I: DPG, DDPG | [05 Continuous Control 1](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Lectures/Reinforcement_Learning/05_Continuous_Control_1.pdf) ([slide text](../../slides/summer/Reinforcement_Learning/05_Continuous_Control_1.tex)) |
 
 ## Key ideas
 
@@ -27,23 +27,23 @@ Markov decision processes, value-based and policy-based methods.
 
 | Lab | Open |
 |---|---|
-| Introduction to Reinforcement Learning | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Introduction_to_Reinforcement_Learning.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Introduction_to_Reinforcement_Learning.ipynb) |
-| Demo RL with policies | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Demo_RL_with_policies.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Demo_RL_with_policies.ipynb) |
-| Q Table Learning | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Q_Table_Learning.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Q_Table_Learning.ipynb) |
-| Q-Learning Exercise | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Q-Learning_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Q-Learning_Exercise.ipynb) |
-| SARSA | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/SARSA.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/SARSA.ipynb) |
-| DQN Exercise | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/DQN_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/DQN_Exercise.ipynb) |
-| Reinforce Exercise | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Reinforce_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Reinforce_Exercise.ipynb) |
-| ActorCritic Exercise | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/ActorCritic_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/ActorCritic_Exercise.ipynb) |
-| PPO Exercise | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/PPO_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/PPO_Exercise.ipynb) |
-| DDPG (BipedalWalker) | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/DDPG_Custom_Pytorch_Walker_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/DDPG_Custom_Pytorch_Walker_Exercise.ipynb) |
+| Introduction to Reinforcement Learning | [view](../../labs/summer/Reinforcement_Learning/Introduction_to_Reinforcement_Learning.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Introduction_to_Reinforcement_Learning.ipynb) |
+| Demo RL with policies | [view](../../labs/summer/Reinforcement_Learning/Demo_RL_with_policies.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Demo_RL_with_policies.ipynb) |
+| Q Table Learning | [view](../../labs/summer/Reinforcement_Learning/Q_Table_Learning.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Q_Table_Learning.ipynb) |
+| Q-Learning Exercise | [view](../../labs/summer/Reinforcement_Learning/Q-Learning_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Q-Learning_Exercise.ipynb) |
+| SARSA | [view](../../labs/summer/Reinforcement_Learning/SARSA.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/SARSA.ipynb) |
+| DQN Exercise | [view](../../labs/summer/Reinforcement_Learning/DQN_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/DQN_Exercise.ipynb) |
+| Reinforce Exercise | [view](../../labs/summer/Reinforcement_Learning/Reinforce_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/Reinforce_Exercise.ipynb) |
+| ActorCritic Exercise | [view](../../labs/summer/Reinforcement_Learning/ActorCritic_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/ActorCritic_Exercise.ipynb) |
+| PPO Exercise | [view](../../labs/summer/Reinforcement_Learning/PPO_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/PPO_Exercise.ipynb) |
+| DDPG (BipedalWalker) | [view](../../labs/summer/Reinforcement_Learning/DDPG_Custom_Pytorch_Walker_Exercise.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Reinforcement_Learning/DDPG_Custom_Pytorch_Walker_Exercise.ipynb) |
 
-## Homeworks (solutions next to each one in the official repo)
+## Homeworks (solutions sit beside each one in `labs/summer/Homeworks/`)
 
 | Homework | Open |
 |---|---|
-| Double DQN homework | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/RL_Homeworks/Double_DQN_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/RL_Homeworks/Double_DQN_Homework_Assignment.ipynb) |
-| REINFORCE homework | [view](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/RL_Homeworks/Reinforce_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/RL_Homeworks/Reinforce_Homework_Assignment.ipynb) |
+| Double DQN homework | [view](../../labs/summer/Homeworks/RL_Homeworks/Double_DQN_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/RL_Homeworks/Double_DQN_Homework_Assignment.ipynb) |
+| REINFORCE homework | [view](../../labs/summer/Homeworks/RL_Homeworks/Reinforce_Homework_Assignment.ipynb) · [Colab](https://colab.research.google.com/github/KAUST-Academy/Artificial-Intelligence-Courses/blob/main/Labs/Homeworks/RL_Homeworks/Reinforce_Homework_Assignment.ipynb) |
 
 ## Self-check
 

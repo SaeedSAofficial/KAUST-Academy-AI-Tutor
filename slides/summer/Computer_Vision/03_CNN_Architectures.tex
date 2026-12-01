@@ -1,0 +1,696 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/03_CNN_Architectures.pdf
+% Flattened from LaTeX/Computer_Vision/03_CNN_Architectures.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Classic Deep CNN Architectures]{Classic Deep CNN Architectures}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/cnn/complete/cover2 ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=1\textwidth,height=0.9\textheight,keepaspectratio]{images/cnn/cnn-arch.png}
+        \caption*{\scriptsize VGG-16 macroarchitecture; after D. Frossard, ``VGG in TensorFlow'' (redrawn).}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/cnn/complete/learning_outcomes2 ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+        \begin{itemize}
+            \item See how deep CNNs have evolved over time.
+            \item Get to know influential architectures: LeNet, AlexNet, VGG, InceptionNet, ResNet, EfficientNet, and MobileNet.
+            \item Understand the key innovation behind each model (e.g., ReLU + dropout, small stacked filters, inception modules, skip connections, compound scaling, depthwise separable convolutions).
+            \item Connect these architectures to the ImageNet benchmark that drove their development.
+            \item Recall the common loss functions and optimizers used to train CNNs.
+            \item Spot the limitations of CNNs and think about what’s next.
+        \end{itemize}
+\end{frame}% ---- sections/cnn/complete/cnn_architectures ----
+\section{CNN Architectures}
+\begin{frame}{}
+    \LARGE CNN Architectures
+\end{frame}
+
+\begin{frame}{Most Notable CNN-based Architectures}
+    Over time, researchers built advanced CNN architectures to improve performance and efficiency. These architectures introduced key innovations:
+    {\small
+    \begin{itemize}
+        \item \textbf{LeNet \emph{[LeCun et al., 1998]}}: The first CNN trained end-to-end with backpropagation, designed for handwritten digit recognition.
+        \item \textbf{AlexNet \emph{[Krizhevsky et al., 2012]}}:  The first CNN to achieve breakthrough performance on image classification.
+        \item \textbf{VGGNet \emph{[Simonyan and Zisserman, 2014]}}: Used very deep networks (up to 19 layers).
+        \item \textbf{InceptionNet (GoogLeNet) \emph{[Szegedy et al., 2014]}}: Used multiple filter sizes per layer (Inception modules).
+        \item \textbf{ResNet \emph{[He et al., 2015]}}: Introduced skip connections for training very deep networks.
+        \item \textbf{EfficientNet \emph{[Tan and Le, 2019]}}: Found a scaling method that  simultaneously scales a CNN’s depth, width, and resolution optimally using a single scaling coefficient.
+        \item \textbf{MobileNet \emph{[Howard et al., 2017]}}: Designed for mobile and embedded vision applications, using depthwise separable convolutions.
+    \end{itemize}
+    }
+\end{frame}
+
+% ---- sections/cnn/complete/architecture/lenet ----
+\subsection{LeNet-5}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{LeNet-5}
+\end{frame}
+
+\begin{frame}{LeNet-5}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\textwidth,height=0.38\textheight,keepaspectratio]{images/cnn/lenet5.png}
+        \caption*{\scriptsize LeNet-5 architecture. Adapted from LeCun et al., 1998.}
+    \end{figure}
+    {\small
+        \begin{itemize}
+            \item LeNet-5 is a pioneering convolutional neural network (CNN) architecture developed by Yann LeCun and his collaborators; the LeNet series began in 1989 and culminated in LeNet-5 (LeCun et al., 1998).
+            \item It was built to recognize handwritten digits, like those in the MNIST dataset.
+            \item The network uses layers that look for patterns (convolution), shrink images (pooling), and finally make decisions (fully connected layers).
+            \item LeNet-5 introduced ideas like using filters to find features and pooling to reduce size, which are now common in modern CNNs.
+        \end{itemize}
+    }
+\end{frame}% ---- sections/cnn/complete/architecture/alexnet ----
+\subsection{AlexNet}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{AlexNet}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{AlexNet}
+    \begin{itemize}
+        \item First big improvement in image classification: won ILSVRC 2012 with 16.4\% top-5 error, down from 25.8\% the year before.
+        \item Made use of convolutional layers, pooling, dropout, ReLU and training on GPUs.
+        \item 5 convolutional layers, some followed by max-pooling layers, with three fully connected layers at the end.
+
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.4\textheight,keepaspectratio]{images/cnn/alexnet.png}
+        \caption*{\scriptsize Source: Krizhevsky et al., 2012.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.75\textheight,keepaspectratio]{images/cnn/alexnet-2.png}
+        \caption*{\scriptsize Source: Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}% ---- sections/cnn/complete/architecture/vgg ----
+\subsection{VGGNet}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{VGGNet}
+\end{frame}
+
+\begin{frame}{VGGNet}
+    \begin{itemize}
+        \item \textbf{Improvement over AlexNet:} Uses a deeper network with small filters instead of a shallow network with larger filters.
+        \item A stack of 3x3 conv layers (vs. 11x11 conv) has the same receptive field, more non-linearities, fewer parameters and deeper network representation.
+        \item Two variants: VGG16 (13 conv + 3 FC layers) and VGG19 (16 conv + 3 FC layers).
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.47\textheight,keepaspectratio]{images/cnn/VGG_16_19.png}
+        \caption*{\scriptsize Figure: Stanford CS231n, Lecture~9; configurations D and E of Simonyan \& Zisserman, 2014 (Table~1).}
+    \end{figure}
+\end{frame}% ---- sections/cnn/complete/architecture/inception ----
+\subsection{InceptionNet}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{InceptionNet}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{InceptionNet}
+    \begin{itemize}
+        \item InceptionNet goes \textbf{deeper} with 22 layers.
+        \item It is much more \textbf{efficient}: about 6.8 million parameters, far fewer than AlexNet's 60M.
+        \item Uses a special building block called the \textbf{Inception module}.
+        \item Adds \textbf{1x1 convolutions} (bottleneck layers) to make the network faster and smarter.
+        \item Won the ILSVRC 2014 classification task with 6.7\% top-5 error.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.4\textheight,keepaspectratio]{images/cnn/inceptionnet_1.png}
+        \caption*{\scriptsize GoogLeNet architecture. Figure: Stanford CS231n, Lecture~9, after Szegedy et al., 2014, Fig.~3.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/inception-prob-1.png}
+        \caption*{\scriptsize Source: Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/inception-sol-1.png}
+        \caption*{\scriptsize Source: Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+
+\framebreak
+
+    \begin{itemize}
+        \item \textbf{Inception module:} Runs $1\times1$, $3\times3$ and $5\times5$ convolutions and a $3\times3$ max-pooling branch in parallel, then concatenates their outputs along the channel axis.
+        \item The naive version (a) is expensive, so GoogLeNet uses (b): a $1\times1$ convolution shrinks the channel count before each $3\times3$ and $5\times5$ convolution, and after the pooling branch.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.55\textheight,keepaspectratio]{images/cnn/inception_module_naive_vs_reduced.png}
+        \caption*{\scriptsize Source: Szegedy et al., ``Going Deeper with Convolutions'', CVPR 2015, Fig.~2.}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.8\textheight,keepaspectratio]{images/cnn/inception-block.png}
+        \caption*{\scriptsize Source: Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}% ---- sections/cnn/complete/architecture/resnet ----
+\subsection{ResNet}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{ResNet}
+\end{frame}
+
+\begin{frame}{ResNet: Motivation}
+    \begin{itemize}
+        \item \textbf{Problem:} Making networks deeper does not always improve accuracy.
+        \item \textbf{Why?} Deeper plain networks are harder to optimize, even though batch normalization keeps gradients from vanishing. He et al.\ call this the \textbf{degradation problem}.
+        \item \textbf{Solution:} Residual Network (ResNet) introduces \textbf{skip connections (residuals)}, allowing information to flow more easily.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{ResNet}
+    \begin{itemize}
+        \item Very deep networks using residual connections
+        \item 152-layer model for ImageNet
+        \item Stacked Residual Blocks
+        \item \textbf{Residual:} A shortcut connection that helps the network pass information through layers more easily.
+        \item Won ILSVRC 2015 with 3.57\% top-5 error (ensemble).
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.38\textheight,keepaspectratio]{images/cnn/resnet_1.png}
+        \caption*{\scriptsize ResNet-34. Figure: Stanford CS231n, Lecture~9, after He et al., 2015, Fig.~3.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{ResNet}
+    \begin{itemize}
+        \item What happens when we continue stacking deeper layers on a ``plain'' convolutional neural network?
+    \end{itemize}
+\pause
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.5\textheight,keepaspectratio]{images/cnn/resnet_2.png}
+        \caption*{\scriptsize Test error (left) and training error (right) on CIFAR-10. Figure: Stanford CS231n, Lecture~9, after He et al., 2015, Fig.~1.}
+    \end{figure}
+
+\pause
+    \begin{itemize}
+        \item 56-layer model shows higher error on both training and test sets
+        \pause
+        \item The deeper model performs worse, but it’s not caused by overfitting!
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}{ResNet}
+    \begin{itemize}
+        \item \textbf{Fact:} Deep models have more representation power (more parameters) than shallower models.
+        \pause
+        \item \textbf{Hypothesis:} The problem is an optimization problem: deeper models are harder to optimize.
+        \pause
+        \item \textbf{Solution:} Use network layers to fit a residual mapping instead of directly trying to fit a desired underlying mapping
+    \end{itemize}
+\pause
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.4\textheight,keepaspectratio]{images/cnn/resnet_3.png}
+        \caption*{\scriptsize Plain layers vs.\ a residual block. Figure: Stanford CS231n, Lecture~9, after He et al., 2015, Fig.~2.}
+    \end{figure}
+\end{frame}% ---- sections/cnn/complete/architecture/efficientnet ----
+\subsection{EfficientNet}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{EfficientNet}
+\end{frame}
+
+\begin{frame}{EfficientNet: Motivation}
+    \begin{itemize}
+        \item \textbf{Problem:} To improve accuracy, we can:
+        \begin{itemize}
+            \item Increase the number of layers (\textbf{depth})
+            \item Increase the number of neurons in each layer (\textbf{width})
+            \item Use higher-resolution images (\textbf{resolution})
+        \end{itemize}
+        But finding the right balance of these three was largely based on trial and error.
+        
+        \item \textbf{Solution:} EfficientNet introduced \textbf{compound scaling}, a formula that systematically balances \textbf{depth}, \textbf{width}, and \textbf{resolution}.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{EfficientNet}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/cnn/ENet_1.png}
+        \caption*{\scriptsize EfficientNet Scaling. Source: Tan \& Le, 2019 (EfficientNet, ICML).}
+    \end{figure}
+
+\framebreak
+
+    \begin{itemize}
+        \item \textbf{Compound Scaling:} Uses a single \textbf{scaling coefficient} (\(\phi\)) to control:
+        \begin{itemize}
+        \item \textbf{Network Depth} (\(\alpha^\phi\)) → More layers
+        \item \textbf{Network Width} (\(\beta^\phi\)) → More channels per layer
+        \item \textbf{Input Resolution} (\(\gamma^\phi\)) → Larger input images
+    \end{itemize}
+        \item The goal: find \(\alpha, \beta, \gamma\) that balance accuracy \& efficiency, then scale up optimally by increasing the global coefficient \(\phi\).
+    \end{itemize}
+
+\framebreak
+
+    \begin{itemize}
+        \item EfficientNet optimizes depth, width, and resolution using this constraint:
+        \[
+        \alpha \cdot \beta^2 \cdot \gamma^2 \approx 2
+        \]
+        \item \textbf{Why this equation?}
+        \begin{itemize}
+            \item Increasing \textbf{depth} (\(\alpha\)) increases FLOPs \textbf{linearly}.
+            \item Increasing \textbf{width} (\(\beta\)) increases FLOPs \textbf{quadratically} (\(\beta^2\)).
+            \item Increasing \textbf{resolution} (\(\gamma\)) increases FLOPs \textbf{quadratically} (\(\gamma^2\)).
+        \end{itemize}
+        \item To double total FLOPs, the three factors must be balanced together.
+    \end{itemize}
+
+\framebreak
+
+    \begin{itemize}
+        \item The authors of EfficientNet searched for the best scaling factors on a small baseline model.
+        \item They found:
+        \[
+        \alpha = 1.2, \quad \beta = 1.1, \quad \gamma = 1.15
+        \]
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{EfficientNet Scaling: B0 to B7}
+    \begin{itemize}
+        \item The EfficientNet family (B0 to B7) is generated using:
+        \[
+        \text{Depth} = 1.2^\phi, \quad
+        \text{Width} = 1.1^\phi, \quad
+        \text{Resolution} = 1.15^\phi
+        \]
+    \end{itemize}
+
+    \begin{table}[]
+        \centering
+        \small
+        \begin{tabular}{|c|c|c|c|c|}
+            \hline
+            \textbf{Model} & \(\phi\) & \textbf{Depth} (\(\alpha^\phi\)) & \textbf{Width} (\(\beta^\phi\)) & \textbf{Resolution} (\(\gamma^\phi\)) \\
+            \hline
+            B0 & 0 & \(1.2^0 = 1.0\) & \(1.1^0 = 1.0\) & \(1.15^0 = 1.0\) \\
+            B1 & 1 & \(1.2^1 = 1.2\) & \(1.1^1 = 1.1\) & \(1.15^1 = 1.15\) \\
+            B2 & 2 & \(1.2^2 = 1.44\) & \(1.1^2 = 1.21\) & \(1.15^2 = 1.32\) \\
+            B3 & 3 & \(1.2^3 = 1.73\) & \(1.1^3 = 1.33\) & \(1.15^3 = 1.52\) \\
+            B4 & 4 & \(1.2^4 = 2.07\) & \(1.1^4 = 1.46\) & \(1.15^4 = 1.75\) \\
+            B5 & 5 & \(1.2^5 = 2.49\) & \(1.1^5 = 1.61\) & \(1.15^5 = 2.01\) \\
+            B6 & 6 & \(1.2^6 = 2.99\) & \(1.1^6 = 1.77\) & \(1.15^6 = 2.31\) \\
+            B7 & 7 & \(1.2^7 = 3.58\) & \(1.1^7 = 1.95\) & \(1.15^7 = 2.66\) \\
+            \hline
+        \end{tabular}
+        \caption*{Scaling EfficientNet from B0 to B7}
+    \end{table}
+
+    \begin{itemize}
+        \item We multiply these scaling factors by the baseline EfficientNet-B0 values and round to get the depth, width, and input resolution of each model: B0 is trained at $224\times224$, B7 at $600\times600$.
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}{EfficientNet}
+    \begin{itemize}
+        \item EfficientNet models achieve state-of-the-art accuracy with significantly fewer parameters and FLOPs.        
+        \pause
+        \item EfficientNet-B7 reaches 84.3\% Top-1 and 97.0\% Top-5 accuracy on ImageNet.
+        \pause
+        \item At that accuracy it is 8.4x smaller and 6.1x faster on inference than GPipe, the best ConvNet available at the time.
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}{EfficientNet Performance}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=.7\textheight,keepaspectratio]{images/cnn/ENet_2.png}
+        \caption*{\scriptsize EfficientNet Performance on ImageNet. Source: Tan \& Le, 2019 (EfficientNet, ICML).}
+    \end{figure}
+\end{frame}
+% ---- sections/cnn/complete/architecture/mobilenet ----
+\subsection{MobileNet}
+\begin{frame}{}
+    \LARGE CNN Architectures: \textbf{MobileNet}
+\end{frame}
+
+\begin{frame}{Motivation for MobileNets}
+    \begin{itemize}
+        \item \textbf{Why MobileNets?}
+        \begin{itemize}
+            \item Small-sized models are crucial for mobile and embedded devices.
+            \item MobileNets reduce computational cost and memory usage while maintaining good accuracy.
+        \end{itemize}
+        \item \textbf{Key Idea:}
+        \begin{itemize}
+            \item Use \textbf{depthwise-separable convolutions} to significantly reduce computation compared to standard convolutions.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Computational Cost of Convolutions}
+    \begin{itemize}
+        \item \textbf{Computational cost of standard convolution:}
+        \[
+        \text{Cost} = \text{\# filter params} \times \text{\# filter positions} \times \text{\# filters}
+        \]
+        \item Filters operate on all input channels, increasing computation significantly.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\linewidth]{images/cnn/NormalConv_MobileNet.png}
+        \caption*{\scriptsize Figure adapted from Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Depthwise-Separable Convolutions}
+    \begin{itemize}
+        \item Split standard convolution into two steps:
+        \begin{itemize}
+            \item \textbf{Depthwise Convolution:} Applies a single filter per input channel.
+            \item \textbf{Pointwise Convolution:} Combines outputs from depthwise convolution.
+        \end{itemize}
+        \item \textbf{Key Benefit:} Reduces computational cost significantly compared to standard convolution.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\linewidth]{images/cnn/Depth_vs_Normal_Conv.png}
+        \caption*{\scriptsize Figure adapted from Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Depthwise Convolution}
+    \begin{itemize}
+        \item Operates on each input channel separately.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\linewidth]{images/cnn/Depthwise_conv.png}
+        \caption*{\scriptsize Figure adapted from Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}
+
+
+\begin{frame}{Pointwise Convolution}
+    \begin{itemize}
+        \item Combines outputs from depthwise convolution using \(1 \times 1\) convolutions (mixes channels).
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\linewidth]{images/cnn/PointWise_conv.png}
+        \caption*{\scriptsize Figure adapted from Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Cost of a Depthwise-Separable Convolution}
+    \begin{itemize}
+        \item Write \(D_K\) for the kernel size, \(D_F\) for the output feature-map size, \(M\) for the number of input channels and \(N\) for the number of output channels.
+    \end{itemize}
+    \begin{align*}
+        \text{Standard convolution:} \quad & D_K \cdot D_K \cdot M \cdot N \cdot D_F \cdot D_F \\
+        \text{Depthwise + pointwise:} \quad & D_K \cdot D_K \cdot M \cdot D_F \cdot D_F \;+\; M \cdot N \cdot D_F \cdot D_F
+    \end{align*}
+    \begin{itemize}
+        \item Dividing the second by the first gives the cost ratio
+        \(\;\dfrac{1}{N} + \dfrac{1}{D_K^{2}}\,\), so the saving grows with the number of output channels.
+        \item With \(3\times3\) kernels MobileNet needs 8 to 9 times less computation than a standard convolution, at a small cost in accuracy \emph{[Howard et al., 2017]}.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{MobileNet Architectures}
+    \begin{itemize}
+        \item \textbf{MobileNet v1} \emph{[Howard et al., 2017. MobileNets: Efficient Convolutional Neural Networks for Mobile Vision Applications]}\textbf{:}
+        \begin{itemize}
+            \item Replaces the standard convolutions of a plain CNN with depthwise-separable blocks.
+            \item 4.2M parameters and 70.6\% top-1 accuracy on ImageNet.
+        \end{itemize}
+        \item \textbf{MobileNet v2} \emph{[Sandler et al., 2018. MobileNetV2: Inverted Residuals and Linear Bottlenecks]}\textbf{:}
+        \begin{itemize}
+            \item Adds \textbf{residual connections}.
+            \item Introduces:
+            \begin{itemize}
+                \item \textbf{Expansion step:} Expands input dimensions before depthwise convolution.
+                \item \textbf{Projection step:} Reduces dimensions after processing.
+            \end{itemize}
+        \end{itemize}
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\textwidth,height=.7\textheight,keepaspectratio]{images/cnn/MobileNet_1_and_2.png}
+        \caption*{\scriptsize Figure adapted from Andrew Ng, Deep Learning Specialization (deeplearning.ai).}
+    \end{figure}
+\end{frame}
+\begin{frame}{Summary of CNN Architectures}
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{|l|c|l|c|l|}
+        \hline
+        \textbf{Model} & \textbf{Year} & \textbf{Key Idea} & \textbf{\#Params} & \textbf{Strength} \\
+        \hline
+        LeNet-5 & 1998 & Early CNN for digit recognition & $\sim$60K & Pioneered CNNs \\
+        AlexNet & 2012 & Deeper + ReLU + Dropout & $\sim$60M & Started Deep Learning \\
+        VGG & 2014 & 3$\times$3 filters, uniform design & $\sim$138M & Simplicity \\
+        Inception & 2014 & Multi-scale filters & $\sim$6.8M & Efficient \\
+        ResNet & 2015 & Skip connections & $\sim$25M (50) & Very deep models \\
+        EfficientNet & 2019 & Compound scaling & $\sim$5M (B0) & Accuracy/efficiency trade-off \\
+        MobileNet & 2017 & Lightweight architecture & $\sim$4M & Mobile-ready \\
+        \hline
+    \end{tabular}
+\end{frame}% ---- sections/cnn/complete/image_net ----
+\section{ImageNet Dataset}
+\begin{frame}{}
+    \LARGE CNN Datasets: \textbf{ImageNet}
+\end{frame}
+
+\begin{frame}{ImageNet}
+    \begin{itemize}
+        \item The most extensive dataset for image classification
+        \item 3 RGB channels from 0 to 255
+        \item Full ImageNet: 14,197,122 images across 21,841 categories
+        \item ILSVRC benchmark subset (used by the architectures in this lecture): 1000 classes, about 1.28M training images
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=1.0\textwidth,height=0.45\textheight,keepaspectratio]{images/cnn/imagenet.png}
+        \caption*{\scriptsize Mosaic of ImageNet sample images; original source unidentified.}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{ILSVRC Winners}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.95\textwidth,height=1.0\textheight,keepaspectratio]{images/cnn/imagenet_2.png}
+        \caption*{\scriptsize Winning top-5 classification error by year. Figure: Stanford CS231n; data from the official ILSVRC results (image-net.org).}
+    \end{figure}
+\end{frame}% ---- sections/cnn/complete/loss_functions_optimizers ----
+\section{Loss Functions \& Optimizers}
+\begin{frame}{}
+    \LARGE CNN: \textbf{Loss Functions \& Optimizers}
+\end{frame}
+
+\begin{frame}[fragile, allowframebreaks]{Loss Functions \& Optimizers}
+    \begin{block}{Loss:}
+        \begin{itemize}
+            \item Loss functions measure how well the model's predictions match the true labels.
+            \item Common loss functions include:
+                \begin{itemize}
+                    \item Cross-Entropy Loss (for classification)
+                    \item Mean Squared Error (for regression)
+                \end{itemize}
+            \item The choice of loss function depends on the task at hand.
+        \end{itemize}
+    \end{block}
+
+    \begin{block}{Optimizers:}
+        \begin{itemize}
+            \item Optimizers update the model's parameters based on the gradients computed during backpropagation.
+            \item Common optimizers include:
+                \begin{itemize}
+                    \item Stochastic Gradient Descent (SGD)
+                    \item Adam
+                    \item RMSprop
+                \end{itemize}
+            \item The choice of optimizer can significantly affect the training speed and convergence.
+        \end{itemize}
+    \end{block}
+
+    \begin{lstlisting}[language=Python, title={Code snippet (PyTorch)}, basicstyle=\ttfamily\footnotesize]
+    import torch.nn as nn
+    import torch
+
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    loss = criterion(preds, labels)
+    loss.backward()
+    optimizer.step()
+    \end{lstlisting}
+\end{frame}  % ---- sections/cnn/complete/limitations_future_directions ----
+\section{Limitations and Future Directions}
+\begin{frame}{}
+    \LARGE CNN: \textbf{Limitations and Future Directions}
+\end{frame}
+
+\begin{frame}{Limitations of CNNs}
+    \begin{itemize}
+        \item \textbf{Understanding global context:} CNNs are inherently local due to convolutional filters, making it hard to capture long-range dependencies.
+        \item \textbf{Variations outside training data:} Performance drops significantly when faced with data distributions not seen during training.
+        \item \textbf{Transfer learning limitations:} Pre-trained CNNs do not always generalize well to new tasks or domains.
+        \item \textbf{BatchNorm sensitivity:} Batch Normalization effectiveness depends on batch size, which can be problematic for small-batch or online learning.
+        \item \textbf{Compute constraints:} Deploying CNNs on mobile or edge devices remains challenging due to high computational and memory requirements.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \begin{itemize}
+        \item \textbf{Vision Transformers (ViTs):} Using self-attention to capture global context and long-range dependencies.
+        \item \textbf{Self-supervised learning:} Reducing reliance on labeled data by learning useful representations from unlabeled data.
+        \item \textbf{More efficient models:} Architectures like EfficientNet optimize accuracy and efficiency for deployment on resource-constrained devices.
+        \item \textbf{Better augmentation:} Automated data augmentation techniques (e.g., AutoAugment, RandAugment) improve generalization.
+        \item \textbf{Low-power inference:} Techniques such as quantization and pruning enable CNNs to run efficiently on edge and mobile devices.
+    \end{itemize}
+\end{frame}% ---- sections/cnn/complete/references2 ----
+\section{References \& Resources}
+\begin{frame}{}
+    \LARGE CNN: \textbf{References \& Resources}
+\end{frame}
+
+\begin{frame}[fragile, allowframebreaks]{Further Reading}
+\begin{block}{Books:}
+    \begin{itemize}
+    \item \textbf{Deep Learning} by Ian Goodfellow, Yoshua Bengio, and Aaron Courville \vspace{0.5em}
+    \item \textbf{Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow} by Aurélien Géron \vspace{0.5em}
+    \item \textbf{Pattern Recognition and Machine Learning} by Christopher Bishop \vspace{0.5em}
+    \item \textbf{Deep Learning for Computer Vision with Python} by Adrian Rosebrock
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Online Courses:}
+    \begin{itemize}
+        \item \textbf{Deep Learning Specialization} by Andrew Ng (Coursera) \vspace{0.5em}
+        \item \textbf{Convolutional Neural Networks for Visual Recognition} by Fei-Fei Li (Stanford University) \vspace{0.5em}
+        \item \textbf{Practical Deep Learning for Coders} by Jeremy Howard (fast.ai) \vspace{0.5em}
+        \item \textbf{Deep Learning with PyTorch} by Facebook AI Research \vspace{0.5em}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Research Papers:}
+    \begin{itemize}
+        \item \textbf{Gradient-Based Learning Applied to Document Recognition} by Yann LeCun, L\'eon Bottou, Yoshua Bengio, and Patrick Haffner (Proceedings of the IEEE, 1998) \vspace{0.5em}
+        \item \textbf{ImageNet Classification with Deep Convolutional Neural Networks} by Alex Krizhevsky, Ilya Sutskever, and Geoffrey Hinton (NIPS 2012) \vspace{0.5em}
+        \item \textbf{Very Deep Convolutional Networks for Large-Scale Image Recognition} by K. Simonyan and A. Zisserman (ICLR 2015) \vspace{0.5em}
+        \item \textbf{Going Deeper with Convolutions} by Christian Szegedy et al. (CVPR 2015) \vspace{0.5em}
+        \item \textbf{Deep Residual Learning for Image Recognition} by Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun (CVPR 2016) \vspace{0.5em}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Research Papers (cont.):}
+    \begin{itemize}
+        \item \textbf{MobileNets: Efficient Convolutional Neural Networks for Mobile Vision Applications} by Andrew G. Howard et al. (arXiv:1704.04861, 2017) \vspace{0.5em}
+        \item \textbf{MobileNetV2: Inverted Residuals and Linear Bottlenecks} by Mark Sandler et al. (CVPR 2018) \vspace{0.5em}
+        \item \textbf{EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks} by Mingxing Tan and Quoc V. Le (ICML 2019) \vspace{0.5em}
+        \item \textbf{ImageNet Large Scale Visual Recognition Challenge} by Olga Russakovsky et al. (IJCV, 2015) \vspace{0.5em}
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Websites and Blogs:}
+    \begin{itemize}
+        \item \textbf{Towards Data Science} (Medium)
+        \item \textbf{Distill.pub} (Research and visualization)
+        \item \textbf{Kaggle} (Datasets and competitions)
+        \item \textbf{arXiv} (cs.CV preprints, including every paper listed above)
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{YouTube Channels:}
+    \begin{itemize}
+        \item \textbf{3Blue1Brown} (Mathematics and deep learning)
+        \item \textbf{Two Minute Papers} (Research summaries)
+        \item \textbf{Sentdex} (Python programming and machine learning)
+        \item \textbf{StatQuest with Josh Starmer} (Statistics and machine learning)
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{GitHub Repositories:}
+    \begin{itemize}
+        \item \textbf{TensorFlow Models} (TensorFlow implementations)
+        \item \textbf{PyTorch Examples} (PyTorch implementations)
+        \item \textbf{fastai} (High-level library for deep learning)
+        \item \textbf{Keras} (High-level neural networks API)
+    \end{itemize}
+\end{block}
+\framebreak
+\begin{block}{Conferences:}
+    \begin{itemize}
+        \item \textbf{NeurIPS} (Neural Information Processing Systems)
+        \item \textbf{CVPR} (Computer Vision and Pattern Recognition)
+        \item \textbf{ICML} (International Conference on Machine Learning)
+        \item \textbf{ICLR} (International Conference on Learning Representations)
+    \end{itemize}
+\end{block}
+\end{frame}
+
+
+\end{document} 

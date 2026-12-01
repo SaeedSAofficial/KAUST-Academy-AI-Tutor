@@ -1,0 +1,549 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/05_Attention_Mechanism.pdf
+% Flattened from LaTeX/Natural_Language_Processing/05_Attention_Mechanism.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Attention Mechanism Deep Dive]{Attention Mechanism Deep Dive}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/attention-deep-dive/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}
+    \item {\color{red} Motivation for Attention Mechanisms}
+    \item {\color{red} Learning Outcomes}
+    \item {\color{red} Recap: Attention in Seq2Seq}
+    \item {\color{red} Alignment Function}
+    \item {\color{red} Query, Key, Value (QKV)}
+    \item {\color{red} Attention-based Decoding Sequences}
+    \item {\color{red} Limitations}
+    \item {\color{red} Future Directions}
+    \item {\color{red} Summary}
+    \item {\color{red} References}
+  \end{enumerate}
+\end{frame}% ---- sections/attention-deep-dive/motivation ----
+\section{Motivation}
+\begin{frame}{Attention Mechanism}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.62\paperheight,keepaspectratio]{images/attention-deep-dive/attention_multihead_qkv_overview.png}
+
+  {\scriptsize Source: after Sebastian Raschka, \textit{Build a Large Language Model (From Scratch)}, Manning, 2024, Ch.~3 (multi-head attention).}
+
+  {\footnotesize A query is scored against every key, the scores are normalized into weights, and the output is the weighted sum of the values. Running several such heads in parallel gives multi-head attention, covered later.}
+\end{frame}
+
+
+\begin{frame}{Motivation}
+  \begin{itemize}
+    \item Sequence-to-sequence models struggle with \textbf{long-range dependencies}, making it difficult to capture context over lengthy inputs.
+    \item Attention mechanisms address this by allowing the model to \textbf{selectively focus} on relevant parts of the input sequence during processing.
+    \item They form the \textbf{backbone} of modern architectures such as \textbf{Transformer models} (e.g., BERT, GPT, ViT).
+    \item Attention underpins tasks such as \textbf{translation}, \textbf{summarization}, and \textbf{image captioning}.
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Example:} In machine translation, rather than encoding an entire sentence into a single fixed-size vector, attention enables the model to dynamically focus on relevant source words when generating each target word.
+\end{frame}
+% ---- sections/attention-deep-dive/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  After this session, you should be able to:
+  \begin{itemize}
+    \item Understand how \textbf{alignment functions} operate.
+    \item Comprehend \textbf{QKV (Query, Key, Value)} mechanism in attention.
+    \item Learn how attention is used in \textbf{decoding sequences}.
+    \item Recognize the \textbf{limitations} of attention mechanisms and the trade-offs behind them.
+    \item Get familiar with \textbf{modern attention research}.
+  \end{itemize}
+\end{frame}% ---- sections/attention-deep-dive/attention-models ----
+\section{Recap: Attention in Seq2Seq}
+\begin{frame}{The Attention Mechanism (Recap)}
+  \centering
+  \includegraphics[width=0.45\paperwidth, height=0.42\paperheight, keepaspectratio]{images/attention-deep-dive/attention_dynamic_weights_decoder.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~28.}
+
+  \begin{itemize}
+    \item The decoder builds a fresh context vector at every step: $c_t = \sum_i w_i(t)\, h_i$, a weighted sum of all encoder states, not the hidden state of any single input word.
+    \item The weights $w_i(t)$ are computed dynamically from the previous decoder state $s_{t-1}$, are non-negative, and sum to one (softmax over scores).
+    \item The scores behind these weights come from an alignment function, covered next.
+  \end{itemize}
+\end{frame}
+% ---- sections/attention-deep-dive/alignment-function ----
+\section{Alignment Function}
+\begin{frame}{Alignment Function}
+  \begin{itemize}
+    \item The alignment function is the component of attention that determines how much focus to place on different parts of the input sequence.
+    \item It computes a score for each input token relative to the current output token being generated.
+    \item The scores are then normalized (often using softmax) to create a probability distribution, indicating the relative importance of each input token.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Importance of Alignment Function}
+  \justifying
+  The choice of alignment function can significantly impact the model’s performance, especially in tasks with long sequences or complex dependencies.
+
+  \vspace{1em}
+  \small
+  \textbf{Example:} In a translation task, the alignment function helps the model determine which words in the source language should be emphasized when generating each word in the target language. For instance, when translating “The cat sat on the mat,” the model might focus more on “cat” when generating “gato” in Spanish, while still considering “sat” and “on” to maintain the context.
+\end{frame}
+
+\begin{frame}{Types of Alignment Functions}
+  Here $\mathbf{q}$ is the query formed from the decoder state and $\mathbf{k}$ the key formed from an encoder state; both are made explicit in the next section.
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Dot Product}:
+      \begin{equation*}
+        \text{score} = \mathbf{q}^\top \mathbf{k}
+      \end{equation*}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scaled Dot Product}:
+      \begin{equation*}
+        \text{score} = \frac{\mathbf{q}^\top \mathbf{k}}{\sqrt{d_k}}
+      \end{equation*}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Additive (Bahdanau) Attention}:
+      \begin{equation*}
+        \text{score} = \mathbf{v}^\top \tanh(W_1 h_i + W_2 s_{t-1})
+      \end{equation*}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{General}:
+      \begin{equation*}
+        \text{score} = \mathbf{q}^\top W_a \mathbf{k}
+      \end{equation*}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Choosing an Alignment Function}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Dot product} adds no parameters and reduces to a single matrix product, so it is the cheapest, but it requires $\mathbf{q}$ and $\mathbf{k}$ to have the same dimension.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scaling by $\sqrt{d_k}$} matters because, for independent components with zero mean and unit variance, $\mathbf{q}^\top\mathbf{k}$ has variance $d_k$. Left unscaled, the scores grow with dimension and push the softmax into a region where its gradients are vanishingly small.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Additive attention} passes the pair through a hidden layer, so query and key need not share a dimension, at the cost of an extra weight matrix and a nonlinearity per score.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{General} sits between the two: one learned matrix $W_a$ bridges mismatched dimensions while keeping the score a single product.
+  \end{itemize}
+\end{frame}
+% ---- sections/attention-deep-dive/qkv ----
+\section{Query, Key, Value (QKV)}
+\begin{frame}{Query, Key, Value (QKV)}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Query:} What you want (the search)
+    \item[$\blacktriangleright$] \textbf{Key:} Index of content (where to look)
+    \item[$\blacktriangleright$] \textbf{Value:} Actual content (what you get)
+  \end{itemize}
+  \vspace{1em}
+  \textit{Intuition}
+  \begin{itemize}
+    \item[] Think of QKV like a search engine:
+    \begin{itemize}
+      \item[$\blacktriangleright$] \textbf{Query (Q):} Comes from the current decoder state (or token)
+      \item[$\blacktriangleright$] \textbf{Key (K)}, \textbf{Value (V):} Come from the encoder (or input sequence)
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{QKV -- Formulation}
+\textbf{Given:}
+\begin{itemize}
+    \item[$\blacktriangleright$] Input sequence $\mathbf{X}$
+\end{itemize}
+\vspace{0.5em}
+\textbf{Linear projections:}
+\begin{align*}
+    \mathbf{Q} &= \mathbf{X} W_Q \\
+    \mathbf{K} &= \mathbf{X} W_K \\
+    \mathbf{V} &= \mathbf{X} W_V \\
+\end{align*}
+
+\vspace{0.5em}
+\textbf{Attention:} score $\mathbf{Q}$ against $\mathbf{K}$ with the scaled dot-product alignment, softmax the scores, and take the weighted sum of $\mathbf{V}$.
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_formula_transformer.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~33.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_formula_query_key_value.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~34.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_database_key_value_store.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~35.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_database_query_lookup.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~36.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_database_query_matches.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~37.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_database_two_queries.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~38.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_database_two_matches_highlighted.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~39.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_database_parallel_lookup.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~40.}
+\end{frame}
+
+\begin{frame}{Query, Key, Value (QKV)}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_roles_summary.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~41.}
+\end{frame}
+% ---- sections/attention-deep-dive/decoding-sequences ----
+\section{Attention-based Decoding Sequences}
+\begin{frame}{Decoding Sequences with Attention}
+  \textbf{Attention-Based Decoding -- Overview}
+  \begin{itemize}
+    \item[$\blacktriangleright$]
+      The decoder uses attention to select relevant encoder hidden states at each decoding step.
+  \end{itemize}
+  \textbf{Combines:}
+  \begin{itemize}
+    \item[] $\bullet$ Previous decoder state
+    \item[] $\bullet$ Encoder hidden states
+    \item[] $\bullet$ Attention context vector
+  \end{itemize}
+  \begin{itemize}
+    \item[$\blacktriangleright$]
+      The output at time $t$:
+      \begin{equation*}
+        y_t = \mathrm{Decoder}(y_{t-1}, \text{context}_t)
+      \end{equation*}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Attention-Based Decoding}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.49\paperheight,keepaspectratio]{images/attention-deep-dive/attention_rnn_context_per_step.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slides~28 and~31.}
+
+  \begin{itemize}
+    \item[$\blacktriangleright$] Every encoder state $h_i$ is scored against the previous decoder state, $e_i(t) = g(h_i, s_{t-1})$, and the scores are softmaxed into weights $w_i(t)$.
+    \item[$\blacktriangleright$] Those weights already form a distribution, so the context is the plain weighted sum $c_t = \sum_i w_i(t)\, h_i$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Decoding - Steps}
+  \begin{enumerate}
+    \item \textbf{Compute query}: Generate a query vector from the current decoder hidden state.
+    \item \textbf{Align with encoder outputs}: Compare the query with encoder outputs (keys) to measure relevance.
+    \item \textbf{Get attention weights}: Apply softmax to the alignment scores to obtain attention weights.
+    \item \textbf{Compute context}: Calculate the context vector as the weighted sum of encoder outputs using the attention weights.
+    \item \textbf{Feed into decoder}: Use the context vector and previous outputs as input for the next decoding step.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_matrix_query_key_value.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~42.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_two_query_rows.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~43.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_parallel_same_time.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~44.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_parallel_formula.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~45.}
+\end{frame}
+
+\begin{frame}{Self-Attention and Cross-Attention}
+  The same scoring machinery serves two arrangements, distinguished only by where $\mathbf{Q}$, $\mathbf{K}$ and $\mathbf{V}$ are projected from.
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Cross-attention:} the query comes from the decoder state and the keys and values from the encoder states, so the decoder reads the source sentence. This is the arrangement used so far.
+    \item[$\blacktriangleright$] \textbf{Self-attention:} query, key and value are all projected from one and the same sequence, so every token is re-expressed as a weighted sum of its neighbours.
+  \end{itemize}
+  \vspace{0.5em}
+  The next slides trace self-attention over the input ``I ate an apple \textless eos\textgreater'', one score at a time. No token's output depends on another token's output, so every position can be computed at once: this is what makes the mechanism parallelizable.
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_input_embeddings_tokens.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~46.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_qkv_projections_per_token.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~47.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_score_e11_dotproduct.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~48.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_softmax_alpha11.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~49.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_weighted_value_first.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~50.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_two_scores_alpha12.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~51.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_three_scores_alpha13.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~52.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_four_scores_alpha14.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~53.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_five_scores_alpha15.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~54.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_weighted_sum_z1.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~55.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_self_attention_parallelized.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~56.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_decoder_key_value_query.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~58.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_decoder_context_formula.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~59.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_special_case_kv_equals_h.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~60.}
+\end{frame}
+
+\begin{frame}{Attention}
+  \centering
+  \includegraphics[width=0.7\paperwidth,height=0.66\paperheight,keepaspectratio]{images/attention-deep-dive/attention_decoder_pseudocode.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~61.}
+\end{frame}
+
+\begin{frame}{Decoding -- Example: Translation}
+\textbf{Example: English to French Translation}
+
+\vspace{0.7em}
+
+\begin{itemize}
+  \item[] \textbf{Source Sentence (English)}\\
+  \textit{The cat sat on the mat.}
+  \vspace{0.3em}
+  \item[] \textbf{Target Sentence (French)}\\
+  \textit{Le chat s'est assis sur le tapis.}
+\end{itemize}
+
+\vspace{0.4em}
+
+\begin{itemize}
+  \item[$\blacktriangleright$] At each decoding step, the decoder generates a French word by:
+    \begin{enumerate}
+      \item Using the current decoder hidden state.
+      \item Attending to relevant English words via attention weights.
+      \item Computing a context vector as a weighted sum of encoder outputs.
+    \end{enumerate}
+  \item[$\blacktriangleright$] For example, when generating ``\textit{chat}'', the attention focuses on ``cat''.
+  \item[$\blacktriangleright$] The process repeats for each word, dynamically shifting attention.
+\end{itemize}
+
+\end{frame}
+% ---- sections/attention-deep-dive/limitations ----
+\section{Limitations}
+\begin{frame}{Limitations of Attention Mechanisms}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Quadratic Complexity:} Attention computation scales as $\mathcal{O}(n^2)$ with sequence length, making it expensive for long sequences.
+    \item[$\blacktriangleright$] \textbf{Shallow Reasoning:} Standard attention mechanisms typically consider only one step of interaction, limiting deep reasoning capabilities.
+    \item[$\blacktriangleright$] \textbf{Noisy Attention Maps:} Attention distributions can be diffuse or hard to interpret, making model decisions less transparent.
+    \item[$\blacktriangleright$] \textbf{Limited Long-Term Memory:} Attention alone may struggle to capture dependencies over very long contexts.
+  \end{itemize}
+\end{frame}% ---- sections/attention-deep-dive/future-directions ----
+\section{Future Directions}
+\begin{frame}{Future Directions in Attention Mechanisms}
+  \small
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Approximate and Sparse Attention:}
+      \begin{itemize}
+        \item \textit{Linformer, Performer, Longformer, Routing Transformer} -- Replace the dense score matrix with a low-rank, kernelized or sparse stand-in, trading exactness for sub-quadratic cost.
+      \end{itemize}
+    \item[$\blacktriangleright$] \textbf{Exact but IO-Aware Attention:}
+      \begin{itemize}
+        \item \textit{FlashAttention} -- Computes the same attention, tiled to cut traffic to GPU memory. It saves wall-clock time rather than arithmetic.
+      \end{itemize}
+    \item[$\blacktriangleright$] \textbf{Sparse Normalization:}
+      \begin{itemize}
+        \item \textit{Sparsemax} -- A softmax replacement that can assign exactly zero weight, giving sharper and more interpretable attention maps.
+      \end{itemize}
+    \item[$\blacktriangleright$] \textbf{Cross-modal Attention:}
+      \begin{itemize}
+        \item \textit{Flamingo, BLIP-2} -- Cross-attention layers let a language model read the output of a vision encoder.
+      \end{itemize}
+    \item[$\blacktriangleright$] \textbf{Learnable Routing:}
+      \begin{itemize}
+        \item \textit{Mixture-of-Experts, Mixture-of-Depths} -- A learned gate sends each token to a subset of the parameters or layers.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/attention-deep-dive/summary ----
+\section{Summary}
+\begin{frame}{Summary}
+  \begin{table}[]
+    \centering
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      \textbf{Concept}   & \textbf{Key Takeaway}                                    \\ \midrule
+      Alignment   & Scores relevance between states            \\
+      QKV         & Core mechanism to compute attention        \\
+      Decoding    & Uses attention to generate outputs         \\
+      Limitation  & Costly, hard to scale to long seqs         \\
+      Future      & Efficient, structured, multimodal attention \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+\end{frame}
+% ---- sections/attention-deep-dive/references ----
+\section{References}
+\begin{frame}{References}
+  \begin{flushleft}
+    These slides have been adapted from:
+    \begin{itemize}
+      \item[$\blacktriangleright$] Younes Mourri \& Lukasz Kaiser, 
+        \href{https://www.deeplearning.ai/courses/natural-language-processing-specialization/}{Natural Language Processing Specialization. DeepLearning.AI}
+      \item[$\blacktriangleright$] Bhiksha Raj \& Rita Singh,
+        \href{https://deeplearning.cs.cmu.edu/}{11-785 Introduction to Deep Learning, CMU} (Spring 2024), Lecture~18: \textit{Sequence to Sequence Models \& Attention} and Lecture~19: \textit{Transformers and Newer Architectures}
+      \item[$\blacktriangleright$] Sebastian Raschka,
+        \href{https://github.com/rasbt/LLMs-from-scratch}{Build a Large Language Model (From Scratch), Manning, 2024} (Ch.~3 multi-head attention figure)
+    \end{itemize}
+    \vspace{1em}
+    {\footnotesize Figure credits give the source lecture and slide number. Those marked ``after'' are adapted rather than reproduced verbatim: in the Lecture~18 diagrams the context-vector notation has been corrected to match the definitions used here, and the Raschka figure has been re-annotated.}
+  \end{flushleft}
+\end{frame}
+
+\begin{frame}{References}
+\begin{flushleft}
+\begin{itemize}
+    \item[$\blacktriangleright$] Bahdanau, D., Cho, K., \& Bengio, Y. (2015). \textit{Neural Machine Translation by Jointly Learning to Align and Translate.}
+    \item[$\blacktriangleright$] Luong, M.-T., Pham, H., \& Manning, C. D. (2015). \textit{Effective Approaches to Attention-based Neural Machine Translation.} EMNLP.
+    \item[$\blacktriangleright$] Vaswani, A., Shazeer, N., Parmar, N., et al. (2017). \textit{Attention Is All You Need.}
+    \item[$\blacktriangleright$] Raffel, C., Shazeer, N., Roberts, A., et al. (2020). \textit{Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer.}
+    \item[$\blacktriangleright$] Choromanski, K., Likhosherstov, V., Dohan, D., et al. (2021). \textit{Rethinking Attention with Performers.}
+    \item[$\blacktriangleright$] Tay, Y., Dehghani, M., Bahri, D., \& Metzler, D. (2022). \textit{Efficient Transformers: A Survey.}
+    \item[$\blacktriangleright$] Rush, A. (2018). \textit{The Annotated Transformer.} Harvard NLP.
+\end{itemize}
+\end{flushleft}
+\end{frame}
+
+\end{document}

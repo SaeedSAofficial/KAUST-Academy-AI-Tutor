@@ -1,0 +1,454 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/08_Vision_Transformers.pdf
+% Flattened from LaTeX/Computer_Vision/08_Vision_Transformers.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Vision Transformers]{Vision Transformers}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/advanced-cv/vit_cover ----
+% Cover: Vision Transformer (ViT) architecture (original Advanced CV cover image)
+% Source: https://miro.medium.com/v2/resize:fit:1200/1*inc9Sty8xMFNNYlNVn9iBQ.png
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/cover_vit.png}
+    \end{figure}
+    \vfill
+    {\centering\scriptsize\color{gray} Source: \href{https://miro.medium.com/v2/resize:fit:1200/1*inc9Sty8xMFNNYlNVn9iBQ.png}{miro.medium.com}\par}
+\end{frame}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/advanced-cv/vit_motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \large Why this topic matters:
+        \begin{itemize}
+            \item Transformers dominate NLP; can the same idea work for images?
+            \item Vision Transformers (ViTs) treat an image as a sequence of patches.
+            \item With enough data, ViTs match or beat CNNs on many benchmarks.
+            \item Hierarchical and hybrid designs make them practical for detection and segmentation.
+            \item \textit{``An image is worth 16x16 words.''} --- \href{https://arxiv.org/abs/2010.11929}{Dosovitskiy et al., 2020}.
+        \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/vit_learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \item Explain how an image is converted into patch embeddings for a Transformer.
+        \item Describe the ViT architecture (patches, class token, positional encodings, MLP head).
+        \item Understand data-efficient training via distillation (DeiT).
+        \item Compare CNNs and ViTs in terms of inductive bias and data efficiency.
+        \item Describe hierarchical ViTs (Swin) and Transformer-based detection (DETR).
+        \item Recognize that modern CNNs (ConvNeXt) remain competitive.
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/vision_transformer ----
+\section{Vision Transformers}
+\begin{frame}{}
+    \LARGE Vision Transformers: \textbf{The ViT Architecture}
+\end{frame}
+
+\begin{frame}{Vision Transformer (ViT) Architecture}
+    \textbf{Key idea:}
+    \begin{itemize}
+        \item Split image into fixed-size patches (e.g., 16$\times$16)
+        \item Flatten and project patches into embeddings
+        \item Add positional encodings to embeddings
+        \item Apply standard Transformer encoder
+    \end{itemize}
+    \vspace{0.5em}
+    \textbf{Architecture:}
+    \begin{itemize}
+        \item Patch embedding
+        \item Class token
+        \item Transformer blocks
+        \item MLP Head
+    \end{itemize}
+    {\footnotesize\textit{Source: Dosovitskiy et al., ``An Image is Worth 16x16 Words'', 2020}}
+\end{frame}
+
+\begin{frame}{Vision Transformers}
+\only<1>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.82\textheight,keepaspectratio]{images/advanced-cv/vit_1.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 52}
+\end{figure}
+}
+
+\only<2>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/vit_2.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 53}
+\end{figure}
+}
+
+\only<3>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/vit_3.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 54}
+\end{figure}
+}
+
+\only<4>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/vit_4.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 55}
+\end{figure}
+}
+
+\only<5>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/vit_5.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 56}
+\end{figure}
+}
+
+\only<6>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/vit_6.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 58}
+\end{figure}
+}
+
+\only<7>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.9\textheight,keepaspectratio]{images/advanced-cv/vit_7.png}
+\end{figure}  
+\footnotetext{Dosovitskiy et al, “An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale”, ICLR 2021}
+
+}
+
+\end{frame}% ---- sections/vit/patch_embedding ----
+\begin{frame}{Patch Embedding}
+    \begin{itemize}
+        \item \textbf{Patch Embedding:} Achieved via a linear projection of flattened patches (\(P=16\) typical)
+        \item \textbf{Differences from CNN stems:}
+        \begin{itemize}
+            \item Large stride causes optimization instability
+            \item Mitigated via convolutional preprocessing (e.g., small conv stem)
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{ViT: Learning Patterns}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.85\linewidth,height=0.62\textheight,keepaspectratio]{images/vit/learning_patterns.png}
+        \caption*{\tiny Dosovitskiy et al., ``An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale'', ICLR 2021, Fig.~7 (center and right panels)}
+    \end{figure}
+    \begin{itemize}
+        \item ViT learns the grid-like structure of the image patches via its position embeddings.
+        \item The lower layers contain both global and local features, while the higher layers contain only global features.
+    \end{itemize}
+\end{frame}% ---- sections/advanced-cv/distillation ----
+\section{Improving ViT: Distillation}
+\begin{frame}{}
+    \LARGE Vision Transformers: \textbf{Improving ViT: Distillation}
+\end{frame}
+
+\begin{frame}{Improving ViT: Distillation}
+\only<1>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/vit_8.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 85}
+\end{figure}
+}
+
+\only<2>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/advanced-cv/vit_9.png}
+\end{figure}  
+\footnotetext{Touvron et al., “Training data-efficient image transformers \& distillation through attention”, ICML 2021}
+}
+    
+\end{frame}% ---- sections/advanced-cv/cnn_vs_vit ----
+\section{CNN vs ViT}
+\begin{frame}{}
+    \LARGE Vision Transformers: \textbf{CNN vs ViT}
+\end{frame}
+
+\begin{frame}{CNN vs ViT}
+\only<1>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.82\textheight,keepaspectratio]{images/advanced-cv/vit_10.png}
+\caption*{\tiny Source: WAIC DL4CV, ``From Sequences to ViT'' (S. Bagon), slide 30}
+\end{figure}
+}
+
+\only<2>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.82\textheight,keepaspectratio]{images/advanced-cv/vit_11.png}
+\caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 91}
+\end{figure}
+}
+\end{frame}
+
+\begin{frame}{CNNs vs Vision Transformers: Key Differences}
+\begin{table}[]
+\centering
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Feature} & \textbf{CNNs} & \textbf{Vision Transformers} \\
+\hline
+Locality & Strong inductive bias & Weak (learns from data) \\
+Parameter sharing & Yes & Yes \\
+Global context & Limited & Native support \\
+Training data & Efficient on small data & Needs large data or pretraining \\
+Flexibility & Less modular & More modular \\
+\hline
+\end{tabular}
+\end{table}
+\end{frame}% ---- sections/vit/swin_transformer ----
+\begin{frame}[allowframebreaks]{Hierarchical ViT: Swin Transformer}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/vit/slide_69_1_img.jpg}
+        \caption*{\tiny Source: UMich EECS 498 (2022), Lecture 18: Vision Transformers, slide 98 (after Liu et al., ICCV 2021, Fig.~3a)}
+    \end{figure}
+
+    \framebreak
+    \begin{itemize}
+        \item Swin Transformer introduces windowed self-attention with shifting windows, merging tokens akin to pooling.\footnote{\url{https://arxiv.org/abs/2103.14030}}
+        \item Builds a pyramid representation, enabling linear compute complexity and high performance on detection/segmentation (e.g. 58.7 COCO box AP).
+        \item Hierarchical design allows for multi-scale feature extraction, similar to CNNs.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/vit/slide_70_1_img.jpg}
+        \footnote{Liu et al., “Swin Transformer: Hierarchical Vision Transformer using Shifted Windows”, ICCV 2021}
+    \end{figure}
+\end{frame}
+
+% ---- sections/advanced-cv/other_vit_architectures ----
+\section{Other Hierarchical Vision Transformers}
+\begin{frame}{}
+    \LARGE Vision Transformers: \textbf{Other Hierarchical Vision Transformers}
+\end{frame}
+
+\begin{frame}{Other Hierarchical Vision Transformers}
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/advanced-cv/vit_14.png}
+\end{figure}  
+\end{frame}
+
+% ---- sections/vit/detr ----
+\begin{frame}[allowframebreaks]{Object Detection with Transformers: DETR}
+    \begin{itemize}
+        \item DETR (DEtection TRansformer, Carion et al., 2020) introduces a simple and unified object detection pipeline using Transformers.
+        \item Transformers replace region proposal networks (RPNs) with attention-based object queries for end-to-end detection.
+        \item DETR directly predicts a fixed set of bounding boxes and class labels, eliminating the need for anchors, hand-crafted box proposals, or non-maximum suppression (NMS).
+        \item The approach simplifies the pipeline and enables global reasoning, though it may struggle with small objects and require higher compute.
+        \item DETR uses bipartite matching (the Hungarian algorithm) to uniquely match predicted boxes to ground-truth boxes during training.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/vit/slide_73_1_img.jpg}
+        \footnote{Carion et al., “End-to-End Object Detection with Transformers”, ECCV 2020 \url{https://arxiv.org/abs/2005.12872}}
+    \end{figure}
+\end{frame}% ---- sections/advanced-cv/convnext ----
+\begin{frame}[allowframebreaks]{ConvNeXt: A Modern CNN}
+    \begin{itemize}
+        \item ConvNeXt is a modern CNN architecture that incorporates insights from transformer models.
+        \item It uses a hierarchical design similar to Swin Transformer, with a focus on simplicity and efficiency.
+        \item Key features include:
+            \begin{itemize}
+                \item Depthwise separable convolutions
+                \item Layer normalization
+                \item Global average pooling
+            \end{itemize}
+        \item Achieves competitive performance on image classification tasks while maintaining the strengths of CNNs.
+        \item ConvNeXt demonstrates that CNNs can still be effective with modern design principles, even in the era of transformers.
+    \end{itemize}
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/vit/ConvNeXt.png}
+        \footnote{Liu et al., “A ConvNet for the 2020s”, CVPR 2022 \url{https://arxiv.org/abs/2201.03545}}
+    \end{figure}
+\end{frame}% ---- sections/advanced-cv/limitations_future_directions ----
+\section{Limitations and Future Directions}
+\begin{frame}{}
+    \LARGE Vision Transformers: \textbf{Limitations and Future Directions}
+\end{frame}
+
+\begin{frame}{Limitations of Transformers in Computer Vision}
+    \begin{itemize}
+        \item \textbf{Data hungry}: Performance drops significantly on small datasets.
+        \item \textbf{Computationally expensive}: Quadratic complexity of self-attention.
+        \item \textbf{Lacks built-in locality bias}: Unlike CNNs; some variants (e.g., Swin Transformer) address this.
+        \item \textbf{Requires large-scale pretraining}: Needs datasets like JFT-300M, ImageNet-22K for strong performance.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \begin{itemize}
+        \item \textbf{Efficient transformers}: \href{https://arxiv.org/abs/2006.04768}{Linformer}, \href{https://arxiv.org/abs/2009.14794}{Performer}, \href{https://arxiv.org/abs/2004.05150}{Longformer}.
+        \item \textbf{Hybrid models}: Combining CNNs and Transformers (e.g., \href{https://arxiv.org/abs/2104.06399}{CoaT}, \href{https://arxiv.org/abs/2103.15808}{CvT}).
+        \item \textbf{Low-resource ViTs}: Data-efficient training (e.g., \href{https://arxiv.org/abs/2012.12877}{DeiT}).
+        \item \textbf{Vision-language models}: \href{https://arxiv.org/abs/2103.00020}{CLIP}, \href{https://arxiv.org/abs/2204.14198}{Flamingo}, \href{https://arxiv.org/abs/2303.08774}{GPT-4}.
+        \item \textbf{Hardware acceleration}: \href{https://arxiv.org/abs/2205.03436}{EdgeViTs}, quantized ViTs for deployment.
+    \end{itemize}
+\end{frame}% ---- sections/advanced-cv/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Vision Transformers: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \begin{thebibliography}{99}
+        \bibitem{vaswani2017attention}
+        Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., \& Polosukhin, I. (2017).
+        Attention is All You Need.
+        \emph{Advances in Neural Information Processing Systems}, 30.
+        \url{https://arxiv.org/abs/1706.03762}
+
+        \bibitem{dosovitskiy2020vit}
+        Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X., Unterthiner, T., ... \& Houlsby, N. (2020).
+        An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale.
+        \emph{International Conference on Learning Representations}.
+        \url{https://arxiv.org/abs/2010.11929}
+
+        \bibitem{touvron2021deit}
+        Touvron, H., Cord, M., Douze, M., Massa, F., Sablayrolles, A., \& Jégou, H. (2021).
+        Training data-efficient image transformers \& distillation through attention.
+        \emph{International Conference on Machine Learning}.
+        \url{https://arxiv.org/abs/2012.12877}
+
+        \bibitem{liu2021swin}
+        Liu, Z., Lin, Y., Cao, Y., Hu, H., Wei, Y., Zhang, Z., ... \& Guo, B. (2021).
+        Swin Transformer: Hierarchical Vision Transformer using Shifted Windows.
+        \emph{ICCV 2021}.
+        \url{https://arxiv.org/abs/2103.14030}
+
+        \bibitem{fan2021mvit}
+        Fan, H., Xiong, B., Mangalam, K., Li, Y., Yan, Z., Malik, J., \& Feichtenhofer, C. (2021).
+        Multiscale Vision Transformers.
+        \emph{ICCV 2021}.
+        \url{https://arxiv.org/abs/2104.11227}
+
+        \bibitem{liu2022swinv2}
+        Liu, Z., Hu, H., Lin, Y., Yao, Z., Xie, Z., Wei, Y., ... \& Guo, B. (2022).
+        Swin Transformer V2: Scaling Up Capacity and Resolution.
+        \emph{CVPR 2022}.
+        \url{https://arxiv.org/abs/2111.09883}
+
+        \bibitem{li2022mvitv2}
+        Li, Y., Wu, C.-Y., Fan, H., Mangalam, K., Xiong, B., Malik, J., \& Feichtenhofer, C. (2022).
+        MViTv2: Improved Multiscale Vision Transformers for Classification and Detection.
+        \emph{CVPR 2022}.
+        \url{https://arxiv.org/abs/2112.01526}
+
+        \bibitem{carion2020detr}
+        Carion, N., Massa, F., Synnaeve, G., Usunier, N., Kirillov, A., \& Zagoruyko, S. (2020).
+        End-to-End Object Detection with Transformers.
+        \emph{ECCV 2020}.
+        \url{https://arxiv.org/abs/2005.12872}
+
+        \bibitem{liu2022convnext}
+        Liu, Z., Mao, H., Wu, C.-Y., Feichtenhofer, C., Darrell, T., \& Xie, S. (2022).
+        A ConvNet for the 2020s.
+        \emph{CVPR 2022}.
+        \url{https://arxiv.org/abs/2201.03545}
+
+        \bibitem{liu2021survey}
+        Liu, Y., Zhang, Y., Wang, Y., Hou, F., Yuan, J., et al. (2021).
+        A Survey of Visual Transformers.
+        \emph{IEEE Transactions on Neural Networks and Learning Systems}.
+        \url{https://arxiv.org/abs/2111.06091}
+
+        \bibitem{clip}
+        Radford, A., Kim, J. W., Hallacy, C., Ramesh, A., Goh, G., Agarwal, S., ... \& Sutskever, I. (2021).
+        Learning Transferable Visual Models From Natural Language Supervision (CLIP).
+        \emph{ICML 2021}.
+        \url{https://arxiv.org/abs/2103.00020}
+
+        \bibitem{flamingo}
+        Alayrac, J.-B., Donahue, J., Luc, P., Miech, A., Barr, I., Hasson, Y., ... \& Simonyan, K. (2022).
+        Flamingo: a Visual Language Model for Few-Shot Learning.
+        \emph{arXiv preprint arXiv:2204.14198}.
+        \url{https://arxiv.org/abs/2204.14198}
+
+        \bibitem{cs231n}
+        Li, F.-F., Li, Y., \& Gao, R.
+        Stanford CS231n: Deep Learning for Computer Vision.
+        \url{http://cs231n.stanford.edu/}
+
+        \bibitem{waicdl4cv}
+        Shocher, A., Bagon, S., Galun, M., \& Dekel, T.
+        WAIC DL4CV: Deep Learning for Computer Vision: Fundamentals and Applications.
+        \url{https://dl4cv.github.io/}
+
+        \bibitem{umichdlcv}
+        Johnson, J.
+        UMich EECS 498.008/598.008: Deep Learning for Computer Vision.
+        \url{https://web.eecs.umich.edu/~justincj/teaching/eecs498/WI2022/}
+
+        \bibitem{cs231n-slides}
+        Stanford CS231n.
+        Lecture Slides: Convolutional Neural Networks for Visual Recognition.
+        \url{http://cs231n.stanford.edu/slides/}
+
+        \bibitem{pytorch-tutorial}
+        PyTorch.
+        PyTorch Tutorials: Vision.
+        \url{https://pytorch.org/tutorials/beginner/transfer_learning_tutorial.html}
+    \end{thebibliography}
+\end{frame}
+
+
+\end{document}

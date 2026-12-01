@@ -1,0 +1,2070 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/20_Audio_Processing_in_NLP.pdf
+% Flattened from LaTeX/Natural_Language_Processing/20_Audio_Processing_in_NLP.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Audio Processing in NLP]{Audio Processing in NLP}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/audio-nlp-eval/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{images/audio-nlp-eval/cover.png}
+        \caption*{\tiny Image source: \url{https://miro.medium.com/v2/resize:fit:1400/1*3MadXYXhtHr-XZNPs-1GXg.png}}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/audio-nlp-eval/motivation ----
+\section{Introduction \& Motivation}
+
+\begin{frame}[allowframebreaks]{Why Audio in NLP?}
+  \large{Speech is the \textbf{most natural form of communication}.}
+
+  \vspace{0.5em}
+
+  \normalsize
+  \textbf{What:} Where speech interfaces are essential.
+  \begin{itemize}
+    \item Voice assistants (e.g., Amazon Echo, Siri, Google Assistant)
+    \item Accessibility: captions, screen readers
+    \item Hands-free operation (cars, IoT)
+    \item Multilingual interaction \& translation
+  \end{itemize}
+  \vspace{0.5em}
+  \textbf{Why:} Speech enables more intuitive and inclusive interaction.
+
+\framebreak
+
+  \textbf{Why audio needs its own toolkit.}
+  \begin{itemize}
+    \setlength{\itemsep}{1em}
+    \item Audio data is abundant and diverse, encompassing speech, music, and environmental sounds.
+    \item Text-oriented methods do not apply directly: audio arrives as a continuous waveform with no tokens, no word boundaries, and thousands of samples per second.
+    \item Many NLP systems now start from speech, not just text (e.g., live captions, real-time translation).
+    \item The signal carries information text discards: speaker identity, prosody, emotion, and overlapping speakers.
+  \end{itemize}
+\end{frame}
+% ---- sections/audio-nlp-eval/learning_outcomes ----
+\section{Learning Outcomes}
+
+\begin{frame}[allowframebreaks]{Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \setlength{\itemsep}{0.4em}
+        \item Explain how a sound wave becomes a digital signal (sampling, quantization, bitrate).
+        \item Explain how raw audio becomes features (MFCC, Mel/Log-Mel).
+        \item Read \& reason about spectrograms (STFT, mel scale).
+        \item Compare the main ASR architectures: CTC, attention-based encoder--decoder, transducers.
+        \item Describe the Text-to-Speech (TTS) pipeline and where its difficulty lies.
+        \item Connect features $\rightarrow$ ASR/NLU/TTS.
+        \item Evaluate a system with the right metric (WER, CER, DER, MOS).
+        \item Recognize the challenges and future directions in audio processing for NLP.
+    \end{itemize}
+\end{frame}
+% ---- sections/audio-nlp-eval/fundamentals ----
+\section{Fundamentals of Sound}
+\begin{frame}{}
+    \LARGE \textbf{Fundamentals of Sound}
+\end{frame}
+
+\begin{frame}{What is Sound?}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.48\textheight,keepaspectratio]{images/audio-nlp/sound-waves.png}
+        \caption*{\scriptsize Source: Let's Talk Science, ``What is Sound and How do we Hear it?''}
+    \end{figure}
+    \begin{itemize}
+        % \setlength{\itemsep}{1.5em}
+        \item Sound is a type of energy produced by vibrating objects.
+        \item It travels through air (or other media) as waves.
+        \item Sound waves are longitudinal waves, meaning the particle displacement is parallel to the direction of wave propagation.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Fundamentals of Sound: Physics Concepts}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.6\textwidth]{images/audio-nlp/sound-props.png}
+        \caption*{\scriptsize Source: \href{https://openlab.citytech.cuny.edu/comd1112-fall2020-noriega/sound-and-audio/}{``Sound and Audio,'' COMD1112, OpenLab at City Tech, CUNY}}
+    \end{figure}
+    \begin{itemize}
+        \item \textbf{Waveform} $x(t)$: The shape of the sound wave, representing how air pressure changes over time.
+        \item \textbf{Frequency}: Number of cycles (oscillations) per second, measured in Hertz (Hz). Determines the pitch of the sound.
+        \item \textbf{Amplitude}: The height of the wave, representing the loudness or intensity of the sound.
+        \item \textbf{Pitch/Formants}: The perceived frequency of a sound and its resonant frequencies, respectively.
+    \end{itemize}
+\framebreak
+    To convert an analog signal into a digital one, two main steps are used:
+    \begin{itemize}
+        \item \textbf{Sampling}: The process of taking measurements of the continuous signal at regular time intervals.
+        \item \textbf{Quantization}: The process of rounding off the amplitude of each sample to the nearest value on a finite scale.
+    \end{itemize}
+    \vspace{0.5em}
+    The result is a \textbf{discrete signal}, denoted as $x[n]$, which is a sequence of numbers representing the original analog signal.
+\framebreak
+
+    \textbf{Why} do we digitize signals?
+    \begin{itemize}
+        \item \textbf{Computer Processing}: Computers can only understand and manipulate discrete numerical values.
+        \item \textbf{Reproducibility}: Digital signals can be copied and transmitted without any loss of quality.
+        \item \textbf{Processability}: Digital signals are easier to process and manipulate using various algorithms for tasks such as noise reduction, filtering, and compression.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Digitizing speech: sampling, quantization, bitrate}
+    \begin{itemize}
+        \item \textbf{Sampling Rate} ($f_s$): The number of samples taken per second, measured in Hertz (Hz) or kilohertz (kHz). Common values include 16 kHz for speech and 44.1 kHz for music.
+        \item \textbf{Nyquist--Shannon Sampling Theorem}: States that to perfectly reconstruct a continuous signal, the sampling rate ($f_s$) must be at least twice the maximum frequency ($f_{\max}$) of the signal.
+        $$f_s \ge 2f_{\max}$$
+        Failing to meet this condition can cause \textbf{aliasing}, where high frequencies are incorrectly represented as lower frequencies. The Nyquist limit, also known as the Nyquist frequency, is defined as half of the sampling rate:
+        $$f_{\text{Nyq}} = \frac{f_s}{2}$$
+        \item \textbf{Quantization}: The process of mapping continuous amplitude values to a finite set of discrete levels. This process introduces \textbf{quantization noise}, which is a form of error.
+    \end{itemize}
+    \begin{center}
+        \includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{images/audio-nlp-eval/nyquist.png}\\
+        {\scriptsize Source: Wikipedia, ``Nyquist rate''.}
+    \end{center}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Aliasing}: If the sampling rate is too low, higher frequencies are misrepresented as lower frequencies, causing distortion. 
+        \begin{center}
+            \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/audio-nlp/aliasing.png}\\
+            {\scriptsize Source: M. Waldrep (Dr.~AIX), ``Aliasing and Foldover: A Primer,'' Real HD-Audio, 2014.}
+        \end{center}
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{Bit Depth}: Common depths include 8-bit (256 levels), 16-bit (65,536 levels), and 24-bit (16.7 million levels). Higher bit depth allows for more precise representation of amplitude.
+        \item \textbf{Bitrate}: The amount of data processed per second, calculated as:
+        \[
+            \text{Bitrate} = \text{Sampling Rate} \times \text{Bit Depth} \times \text{Number of Channels}
+        \]
+        For example, a stereo audio file with a sampling rate of 44.1kHz and a bit depth of 16-bit has a bitrate of:
+        \[
+            44,100 \times 16 \times 2 = 1,411,200 \text{ bits per second} = 1.4112 \text{ Mbps}
+        \]
+    \end{itemize}
+\end{frame}% ---- sections/audio-nlp-eval/preprocessing ----
+\section{Pre‑processing Pipeline}
+\begin{frame}{}
+    \LARGE \textbf{Pre‑processing Pipeline}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Pre‑processing Pipeline Details}
+    \textbf{1. Pre‑emphasis Filter}
+
+    \begin{itemize}
+        \item Enhances high-frequency components of the audio signal.
+        \item Equation:
+        \[
+            y[n] = x[n] - \alpha x[n-1]
+        \]
+        where $x[n]$ is the input signal, $y[n]$ is the output, and $\alpha$ is typically between $0.95$ and $0.97$.
+        \item Helps balance the frequency spectrum and improves feature extraction.
+    \end{itemize}
+
+    \vspace{1em}
+    \textbf{2. Framing}
+
+    \begin{itemize}
+        \item Audio signals are divided into short frames (e.g., $25$ ms) to capture local temporal features.
+        \item Each frame overlaps with the next (commonly a $10$ ms hop, i.e.\ $15$ ms overlap).
+    \end{itemize}
+
+    \vspace{1em}
+    \textbf{3. Windowing}
+
+    \begin{itemize}
+        \item Each frame is multiplied by a window function (commonly Hamming window) to reduce spectral leakage.
+        \item Hamming window equation:
+        \[
+            w[n] = 0.54 - 0.46 \cos\left(\frac{2\pi n}{N-1}\right)
+        \]
+        where $N$ is the frame length.
+    \end{itemize}
+
+
+    \framebreak
+
+    \begin{center}
+    \begin{minipage}{\textwidth}
+        \centering
+        \includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{images/audio-nlp/waveform-segment.png}\\[0.3em]
+        {\scriptsize The sliding-window scheme in general form: a fixed window length advanced by a fixed step. Framing an audio signal is the same construction, with a 25~ms window and a 10~ms hop.\\
+        Source: C.~Morbidoni, A.~Cucchiarelli, V.~Agostini, M.~Knaflitz, S.~Fioretti and F.~Di~Nardo, ``Machine-Learning-Based Prediction of Gait Events From EMG in Cerebral Palsy Children,'' \emph{IEEE Trans.\ Neural Syst.\ Rehabil.\ Eng.}, vol.~29, pp.~819--830, 2021, Fig.~2 (CC BY 4.0). The traces are EMG, not speech.}
+    \end{minipage}
+    \end{center}
+
+    \framebreak
+
+    \textbf{Summary of Pre‑processing Steps}
+    \begin{enumerate}
+        \item \textbf{Pre‑emphasis:} Boosts high frequencies.
+        \item \textbf{Framing:} Splits signal into short, overlapping segments.
+        \item \textbf{Windowing:} Applies Hamming window to each frame.
+    \end{enumerate}
+\end{frame}% ---- sections/audio-nlp-eval/stft_spectrograms ----
+\section{STFT \& Spectrograms}
+\begin{frame}{}
+    \LARGE \textbf{STFT \& Spectrograms}
+\end{frame}
+
+\subsection{Fourier Transforms}
+\begin{frame}[allowframebreaks]{Fourier Transforms You'll Actually Use}
+    \begin{itemize}
+        \item \textbf{Discrete Fourier Transform (DFT)}: A mathematical operation that converts a signal from the time domain to the frequency domain. It transforms $N$ samples of a discrete signal, $x[n]$, into $N$ frequency bins, $X[k]$. The formula for the DFT is:
+        $$X[k] = \sum_{n=0}^{N-1} x[n]\,e^{-j2\pi kn/N}$$
+        where $x[n]$ is the signal in the time domain, $X[k]$ is the signal in the frequency domain, $N$ is the total number of samples, $n$ is the sample index, and $k$ is the frequency bin index.
+        \item \textbf{Fast Fourier Transform (FFT)}: This is not a different transform, but rather a computationally efficient algorithm for calculating the DFT.
+    \end{itemize}
+\framebreak
+    To apply the Fourier transform in practice, you typically:
+    \begin{enumerate}
+        \item \textbf{Choose a window length ($N$)}: This determines the number of samples to be transformed at a time.
+        \item \textbf{Choose a hop size}: This is the number of samples to advance before taking the next window.
+    \end{enumerate}
+    This process involves a fundamental trade-off: a longer window ($N$) provides better \textbf{frequency resolution} (ability to distinguish between close frequencies) but worse \textbf{time resolution} (ability to pinpoint when an event occurred). 
+    
+    Conversely, a shorter window improves time resolution at the expense of frequency resolution.
+
+\framebreak
+
+    We use Fourier transforms to analyze the frequency content of signals. The resulting frequency information (spectra) is essential for:
+    
+    \begin{itemize}
+        \item \textbf{Building Spectrograms}: Visual representations of how the frequency content of a signal changes over time.
+        \item \textbf{Extracting Features}: Deriving key characteristics from a signal that can be used for tasks like speech recognition, music information retrieval, and audio classification.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/audio-nlp-eval/fourier.png}
+        \caption*{Depiction of a Fourier transform. Source: Wikipedia}
+    \end{figure}
+\end{frame}
+
+\subsection{Short-Time Fourier Transform (STFT)}
+\begin{frame}[allowframebreaks]{Short-Time Fourier Transform (STFT)}
+    \begin{itemize}
+        \item STFT is a method to analyze the frequency content of a signal over time.
+        \item It involves applying the Fourier Transform to short overlapping segments (frames) of the signal.
+        \item The STFT provides a time-frequency representation of the signal.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{What:}
+        \begin{itemize}
+            \item Slide a window across the signal.
+            \item Compute a DFT per frame.
+        \end{itemize}
+
+        \item \textbf{Continuous form:}
+        \[
+            X(t,\omega) = \int x(\tau)\, w(\tau - t)\, e^{-j \omega \tau}\, d\tau
+        \]
+
+        \item \textbf{Discrete idea:}
+        \begin{itemize}
+            \item DFT of windowed frame at each time step.
+        \end{itemize}
+\framebreak
+        \item \textbf{How:}
+        \begin{itemize}
+            \item Choose window: Hann / Hamming
+            \item Frame length: e.g., 25 ms
+            \item Hop: e.g., 10 ms
+        \end{itemize}
+
+        \item \textbf{Why:}
+        \begin{itemize}
+            \item Speech is quasi-stationary in short frames.
+            \item STFT captures how spectrum changes over time.
+        \end{itemize}
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{images/audio-nlp/stft-diagram.png}
+        \caption*{STFT process: Signal divided into frames, each transformed into frequency domain.\\
+        {\scriptsize Source: H.~Jeon, Y.~Jung, S.~Lee and Y.~Jung, ``Area-Efficient Short-Time Fourier Transform Processor for Time-Frequency Analysis of Non-Stationary Signals,'' \emph{Applied Sciences} 10(20):7208, 2020, Fig.~1 (CC BY 4.0).}}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item Written out, the STFT is a function of \emph{two} variables: frame position $n$ and frequency $f$,
+        \[
+            X(n, f) = \sum_{m=-\infty}^{\infty} x[m]\, w[m-n]\, e^{-j2\pi f m}
+        \]
+        where $w[m-n]$ is the analysis window centred on frame $n$, and $f$ is in cycles per sample.
+        \item What is actually computed is a framed DFT: with frame length $N$ and hop $H$,
+        \[
+            X[n, k] = \sum_{m=0}^{N-1} x[m + nH]\, w[m]\, e^{-j2\pi k m / N},
+            \qquad k = 0, \dots, N-1
+        \]
+        so the output is indexed by frame $n$ and frequency bin $k$.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item The result is a complex-valued matrix, where each column represents the frequency content of a frame.
+        \item The magnitude of the STFT gives the amplitude of each frequency at each time step.
+        \item The phase of the STFT provides information about the timing of the frequency components.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{center}
+    \begin{minipage}{\textwidth}
+        \centering
+        \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/audio-nlp/stft-magnitude-phase.png}\\[0.3em]
+        {\scriptsize Magnitude vs.\ phase for a clean source (top) and a mixture (bottom). Harmonic and formant structure is visible in the magnitude; the demodulated phase looks close to noise, which is why most pipelines feed magnitude only.\\
+        Source: N.~Takahashi, P.~Agrawal, N.~Goswami and Y.~Mitsufuji, ``PhaseNet: Discretized Phase Modeling with Deep Neural Networks for Audio Source Separation,'' Interspeech 2018, Fig.~1.}
+    \end{minipage}
+    \end{center}
+\end{frame}
+
+\subsection{Spectrograms}
+\begin{frame}[allowframebreaks]{Spectrograms}
+    \begin{itemize}
+        \item A spectrogram is a visual representation of the STFT.
+        \item It displays time on the x-axis, frequency on the y-axis, and color intensity represents amplitude.
+        \item Spectrograms are widely used in audio analysis, speech recognition, and music processing.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item \textbf{What:}
+        \begin{itemize}
+            \item Heatmap of energy vs. time (x-axis) and frequency (y-axis).
+            \item Color represents magnitude (often in dB).
+        \end{itemize}
+
+        \item \textbf{How:}
+        \begin{itemize}
+            \item Magnitude of STFT per time–frequency bin.
+            \item Often log-scaled:
+            \[
+                20 \log_{10} |X|
+            \]
+        \end{itemize}
+
+        \item \textbf{Why:}
+        \begin{itemize}
+            \item Visual patterns (formant tracks, harmonics, fricatives) → model-friendly features.
+            \item Example: vowel formants appear as bright horizontal bands.
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{images/audio-nlp/spectrogram-example.png}
+        \caption*{Example of a spectrogram: waveform (left) and time--frequency representation (right) of the same utterance, clean, noisy and denoised.\\
+        {\scriptsize Source: H.~Ye, G.~Deng, S.~J.~Mauger, A.~A.~Hersbach, P.~W.~Dawson and J.~M.~Heasman, ``A Wavelet-Based Noise Reduction Algorithm and Its Clinical Evaluation in Cochlear Implants,'' \emph{PLOS ONE} 8(9):e75662, 2013, Fig.~7 (CC BY).}}
+    \end{figure}
+    \begin{itemize}
+        \item Spectrograms can be computed using various window functions (e.g., Hamming, Hanning) and different frame sizes.
+        \item They provide insights into how the frequency content of a signal changes over time.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{images/audio-nlp/spectrogram-variations.png}
+        \caption*{The same signal under a Hanning, Hamming, and Blackman window (dashed): each tapers the frame edges to zero, trading main-lobe width against side-lobe leakage.}
+    \end{figure}
+\end{frame}% ---- sections/audio-nlp-eval/mel_filterbanks ----
+\section{Mel‑Scale \& Filterbanks}
+\begin{frame}{}
+    \LARGE \textbf{Mel‑Scale \& Filterbanks}
+\end{frame}
+
+\subsection{Perceptual Frequency Scales}
+\begin{frame}[allowframebreaks]{Perceptual Frequency Scales (Human-Aware)}
+    \begin{itemize}
+        \item \textbf{What:}
+        \begin{itemize}
+            \item Human pitch perception is \textbf{non-linear}.
+            \item We perceive changes at low frequencies more finely than at high frequencies.
+            \item Example: Difference between 200 Hz and 300 Hz feels larger than between 3000 Hz and 3100 Hz.
+        \end{itemize}
+\framebreak
+        \item \textbf{How:}
+        \begin{itemize}
+            \item Map raw frequency in Hz onto perceptual scales:
+            \begin{itemize}
+                \item \textbf{Mel scale} – approximates human pitch perception.
+                \item \textbf{Bark scale} – based on critical bands of hearing.
+                \item \textbf{ERB scale} – Equivalent Rectangular Bandwidth, linked to auditory filter widths.
+            \end{itemize}
+            \item Each scale compresses high-frequency regions while preserving low-frequency resolution.
+        \end{itemize}
+\framebreak
+        \item \textbf{Why:}
+        \begin{itemize}
+            \item Features reflecting human hearing are more effective for \textbf{Automatic Speech Recognition (ASR)} and \textbf{Text-to-Speech (TTS)}.
+            \item Speech features (e.g., MFCCs) rely heavily on perceptual scales.
+        \end{itemize}
+
+        \item \textbf{Focus: Mel Scale}
+        \begin{itemize}
+            \item Most widely used in speech/audio tasks.
+            \item Roughly linear spacing below 1 kHz, logarithmic above.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\subsection{Mel Scale}
+\begin{frame}[allowframebreaks]{Mel Scale: Definition \& Intuition}
+
+\begin{itemize}
+    \item \textbf{What:}
+    \begin{itemize}
+        \item Mel scale converts frequency $f$ (Hz) into perceptual pitch units (mels).
+        \item Forward transform:
+        \[
+            m = 2595 \, \log_{10}\left(1 + \frac{f}{700}\right)
+        \]
+        \item Inverse transform:
+        \[
+            f = 700 \, \left(10^{\tfrac{m}{2595}} - 1\right)
+        \]
+        \item The constant $2595$ is not arbitrary: it is chosen so that $1000$~Hz lands on $1000$~mels.
+    \end{itemize}
+
+    \item \textbf{How:}
+    \begin{itemize}
+        \item Use Mel spacing to set filterbank center frequencies.
+        \item Commonly used in \textbf{Mel Filterbanks} and \textbf{MFCCs}.
+    \end{itemize}
+\framebreak
+
+    \item \textbf{Why:}
+    \begin{itemize}
+        \item Aligns frequency resolution with \textbf{human pitch perception}.
+        \item Compresses high-frequency regions (less perceptually important).
+        \item Reduces unhelpful detail while retaining speech-relevant cues.
+    \end{itemize}
+
+    \item \textbf{Example:}
+    \begin{itemize}
+        \item By convention, $1000 \, \text{Hz} \approx 1000 \, \text{mels}$.
+        \item Below 1 kHz: roughly linear relation.
+        \item Above 1 kHz: increasingly logarithmic.
+    \end{itemize}
+\end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/audio-nlp-eval/melscale-curve.png}
+        \caption*{Plots of pitch mel scale versus hertz scale.\\
+        {\scriptsize Source: Wikipedia, ``Mel scale'' (Wikimedia Commons, \texttt{File:Mel-Hz plot.svg}, by Krishna Vedala, CC BY-SA 3.0).}}
+    \end{figure}
+
+\end{frame}
+
+\subsection{Mel Filterbanks}
+\begin{frame}[allowframebreaks]{Mel Filterbanks}
+    \textbf{Mel Filterbanks:} 
+    \begin{itemize}
+        \item The frequency axis is warped to the Mel scale.
+        \item Typically, $N$ triangular filters (e.g., $N=40$) are created, spaced evenly in the Mel domain.
+        \item Each filter collects energy from a range of frequencies, emphasizing perceptually important bands.
+        \item The output is a set of Mel filterbank energies, which are used as features for audio and speech processing tasks.
+    \end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/audio-nlp/mel-scaled-filterbanks.png}
+        \caption*{Mel filterbank basis functions, here using 20 Mel-filters over 0--7000\,Hz.\\
+        {\scriptsize Source: Yusnita M.~A., Paulraj M.~P., S.~Yaacob, R.~Yusuf and Shahriman A.~B., ``Analysis of Accent-Sensitive Words in Multi-Resolution Mel-Frequency Cepstral Coefficients for Classification of Accents in Malaysian English,'' \emph{International Journal of Automotive and Mechanical Engineering}, vol.~7, pp.~1053--1073, 2013, Fig.~3.}}
+    \end{figure}
+
+\framebreak
+    \textbf{Filterbank Construction Steps:}
+    \begin{enumerate}
+        \item Convert the lower and upper frequency bounds to Mel scale.
+        \item Linearly space $N+2$ points between these bounds in Mel scale.
+        \item Convert these points back to Hz to get filter edges.
+        \item For each filter $k$, define a triangular response:
+        \begin{equation}
+            H_k(f) = 
+            \begin{cases}
+                0, & f < f_{k-1} \\
+                \frac{f - f_{k-1}}{f_k - f_{k-1}}, & f_{k-1} \leq f < f_k \\
+                \frac{f_{k+1} - f}{f_{k+1} - f_k}, & f_k \leq f < f_{k+1} \\
+                0, & f \geq f_{k+1}
+            \end{cases}
+        \end{equation}
+        \item Multiply the power spectrum by each filter and sum to get filterbank energies.
+    \end{enumerate}
+\end{frame}
+
+\subsection{Choosing Features}
+\begin{frame}[allowframebreaks]{Feature Families: Overview \& When to Use Which}
+
+    \begin{itemize}
+        \item Different feature types capture sound information at different levels:
+        \begin{itemize}
+            \item \textbf{Spectrogram (linear-Hz):} closest to the raw physics of sound; preserves fine high-frequency detail.
+            \item \textbf{Mel-spectrogram:} compresses the high-frequency range using perceptual spacing, better reflecting human hearing.
+            \item \textbf{Log-Mel:} adds logarithmic compression to mimic loudness perception and control dynamic range.
+            \item \textbf{MFCCs (Mel-Frequency Cepstral Coefficients):} apply a DCT to Log-Mel features, creating compact, decorrelated coefficients widely used in classic ASR.
+        \end{itemize}
+\framebreak
+        \item Common processing pipeline:
+        \[
+            \text{Waveform} \;\;\rightarrow\;\; \text{STFT} \;\;\rightarrow\;\; \text{Mel scaling (optional)} \;\;\rightarrow\;\; \log \;\;\rightarrow\;\; \text{DCT (optional)}
+        \]
+
+        \item Why this matters:
+        \begin{itemize}
+            \item More compact and stable features are easier for machine learning models to work with.
+            \item Traditional models (like GMM-HMMs, SVMs) rely heavily on these, but even neural networks benefit when input dimensionality is reduced.
+        \end{itemize}
+    \end{itemize}
+
+\end{frame}
+
+\subsection{Mel-Spectrograms}
+\begin{frame}[allowframebreaks]{Mel-Spectrograms}
+
+\begin{itemize}
+    \item A mel-spectrogram is a \textbf{time $\times$ mel-band matrix} created by re-binning STFT magnitudes through triangular filters on the Mel scale.
+    \item The process:
+    \begin{itemize}
+        \item Start with STFT $\;\rightarrow\;$ compute the power spectrum.
+        \item Apply a mel filterbank (typically 40–80 bands).
+        \item Take logarithms of the magnitudes to compress the dynamic range.
+    \end{itemize}
+
+    \item Intuition:
+    \begin{itemize}
+        \item Compact representation, aligned with human pitch perception.
+        \item Retains enough structure to capture speech/music content.
+        \item Works especially well with \textbf{CNNs} and \textbf{TTS acoustic models}.
+    \end{itemize}
+
+    \item Equation (conceptual form):
+    \[
+        E_m = \sum_{k} |X[k]|^2 \, H_m[k]
+    \]
+    where $H_m$ is the $m$-th triangular mel filter applied to the power spectrum.
+\end{itemize}
+
+\begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{images/audio-nlp-eval/mel-filter-bank.png}
+        \caption*{Reversed-mel (left) and mel (right) filter banks.\\
+        {\scriptsize Source: Wikimedia Commons, \texttt{File:Mel RMel.png}, by Ghasemzadehh, CC BY-SA 4.0.}}
+    \end{figure}
+
+\end{frame}
+
+\subsection{Log-Mel Features}
+\begin{frame}[allowframebreaks]{Log-Mel Features}
+
+\begin{itemize}
+    \item Log-Mel features are created by taking the logarithm of mel-band energies:
+    \[
+        \log(E_m)
+    \]
+    where $E_m$ is the energy in the $m$-th mel band.
+
+    \item Processing pipeline:
+    \begin{itemize}
+        \item Compute STFT $\;\rightarrow\;$ apply mel filterbank $\;\rightarrow\;$ mel-band energies.
+        \item Apply logarithmic compression, either:
+        \[
+            \log(E_m) \quad \text{or} \quad \log(1 + \alpha E_m)
+        \]
+        to avoid issues with very small values.
+    \end{itemize}
+\framebreak
+    \item Why this step matters:
+    \begin{itemize}
+        \item Human perception of loudness is approximately logarithmic.
+        \item Log scaling stabilizes feature magnitudes, preventing loud frames from dominating.
+        \item Improves optimization for downstream machine learning models.
+    \end{itemize}
+
+    \item Applications:
+    \begin{itemize}
+        \item Ubiquitous in modern \textbf{TTS systems}: log-mel spectrograms are the interface between the acoustic model and the vocoder (e.g., Tacotron~2 predicts log-mel frames, WaveNet turns them into a waveform).
+        \item Widely used in speech recognition pipelines: Whisper takes 80-channel log-mel input.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/mfcc ----
+\subsection{MFCC Computation}
+
+\begin{frame}[allowframebreaks]{MFCCs: Intuition \& Practice}
+
+\begin{itemize}
+    \item Mel-Frequency Cepstral Coefficients (MFCCs) provide a compact summary of the log-Mel spectrum, obtained by decorrelating features with a Discrete Cosine Transform (DCT).  
+    \item This representation captures the \textbf{spectral envelope} (linked to vocal-tract shape) while discarding fine pitch details.  
+    
+    \item Typical processing pipeline:
+    \begin{itemize}
+        \item (Optional) pre-emphasis to boost high frequencies.
+        \item Frame the signal, apply a window, and compute the STFT.
+        \item Apply a mel filterbank to obtain band energies.
+        \item Take logarithms of the energies.
+        \item Apply DCT to decorrelate; keep the first $Q$ coefficients (e.g., 13).
+        \item Optionally append temporal derivatives ($\Delta$) to capture dynamics.
+    \end{itemize}
+\framebreak
+    \item Why MFCCs are important:
+    \begin{itemize}
+        \item Historically very strong for HMM-GMM based ASR systems.
+        \item Emphasize formant structure and vocal-tract characteristics.
+        \item Tend to suppress pitch information, which is often less useful for recognition tasks.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[fragile,allowframebreaks]{MFCC Computation}
+    \begin{itemize}
+    \item MFCCs are widely used in speech and audio processing.
+    \item They capture the timbral texture of audio signals.
+    \item Typically, only the first 13 coefficients are used for feature extraction.
+\end{itemize}
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{images/audio-nlp/mfcc.png}
+    \caption*{A block diagram for MFCC computation: From audio signal to MFCC features.\\
+    {\scriptsize Source: B.~Barai, D.~Das, N.~Das, S.~Basu and M.~Nasipuri, ``VQ/GMM-Based Speaker Identification with Emphasis on Language Dependency,'' \emph{Advances in Intelligent Systems and Computing} 810, Springer, 2019, Fig.~2.}}
+\end{figure}
+\framebreak
+\textbf{Pipeline:}
+\begin{enumerate}
+    \item Compute log-Mel spectrogram
+    \item Apply Discrete Cosine Transform (DCT)
+    \item Keep first 13 coefficients (MFCCs)
+\end{enumerate}
+
+\textbf{MFCC Equation:}
+\begin{equation}
+    c_k = \sum_{n=1}^{N} \log(E_n) \cos\left[ \frac{\pi k}{N} \left( n - \frac{1}{2} \right) \right]
+\end{equation}
+where:
+\begin{itemize}
+    \item $c_k$ is the $k$-th MFCC coefficient
+    \item $E_n$ is the energy in the $n$-th Mel filter
+    \item $N$ is the total number of Mel filters
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{MFCC Math (Lightweight but Concrete)}
+
+\begin{itemize}
+    \item MFCCs are built from three main mathematical steps:
+    \begin{enumerate}
+        \item \textbf{Band energies (Mel filtering):}
+        \[
+            E_m = \sum_{k} |X[k]|^2 \, H_m[k]
+        \]
+        where $H_m$ is the $m$-th triangular Mel filter.
+        
+        \item \textbf{Logarithmic compression:}
+        \[
+            L_m = \log(E_m + \epsilon)
+        \]
+        which stabilizes values and mimics loudness perception.
+        
+        \item \textbf{DCT-II (decorrelation):}
+        \[
+            c_q = \sum_{m=1}^{M} L_m \cos\!\left[\frac{\pi q}{M}\,(m - \tfrac{1}{2})\right],
+            \quad q = 0, \dots, Q-1
+        \]
+        where $M$ is the number of Mel bands and $Q$ the number of coefficients (often $Q=13$).  
+        The $c_0$ coefficient is sometimes dropped if energy is handled separately.
+    \end{enumerate}
+
+    \item Practical notes:
+    \begin{itemize}
+        \item Libraries like \texttt{librosa} or \texttt{torchaudio} implement this pipeline directly.
+        \item Typical settings: $M = 40\!-\!80$ Mel bands, $Q \approx 13$ coefficients.
+    \end{itemize}
+
+    \item Why this works:
+    \begin{itemize}
+        \item The DCT decorrelates the log-Mel energies.
+        \item Produces compact, roughly uncorrelated features suited for traditional models.
+        \item Historically central to HMM-GMM ASR pipelines.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/alternative_features ----
+\section{Alternative Features}
+
+\begin{frame}[allowframebreaks]{Alternative Features}
+\textbf{Linear Predictive Coding (LPC):}
+\begin{itemize}
+    \item Models the speech signal as a linear combination of past samples.
+    \item Useful for speech compression and speaker recognition.
+    \item Captures the spectral envelope efficiently.
+\end{itemize}
+
+\textbf{Perceptual Linear Prediction (PLP):}
+\begin{itemize}
+    \item Incorporates psychoacoustic models to mimic human hearing.
+    \item Reduces spectral information to perceptually relevant features.
+    \item Often used in robust speech recognition systems.
+\end{itemize}
+
+\textbf{Pitch:}
+\begin{itemize}
+    \item Represents the fundamental frequency of speech.
+    \item Important for prosody analysis, emotion detection, and speaker identification.
+    \item Extracted using autocorrelation or cepstral methods.
+\end{itemize}
+
+\textbf{Formants:}
+\begin{itemize}
+    \item Resonant frequencies of the vocal tract.
+    \item Key for phoneme classification and speech synthesis.
+    \item Estimated using LPC or spectral analysis.
+\end{itemize}
+
+\textbf{Spectrogram-based Learned Features:}
+\begin{itemize}
+    \item Deep learning models (CNNs, RNNs) extract features directly from spectrograms.
+    \item Capture complex patterns and temporal dependencies.
+    \item Widely used in modern end-to-end speech and audio systems.
+\end{itemize}
+
+\framebreak
+
+\textbf{When to Choose What:}
+\begin{itemize}
+    \item \textbf{LPC/PLP:} When computational efficiency and interpretability are important; suitable for traditional speech tasks.
+    \item \textbf{Pitch/Formants:} For tasks involving prosody, emotion, or phoneme-level analysis.
+    \item \textbf{Spectrogram-based Learned Features:} For large-scale, data-driven applications where a deep model has enough data to learn its own filters from the spectrogram.
+    \item Consider the task requirements, available data, and computational resources when selecting features.
+\end{itemize}
+\end{frame}% ---- sections/audio-nlp-eval/asr ----
+\section{Automatic Speech Recognition (ASR)}
+\begin{frame}{}
+    \LARGE \textbf{Automatic Speech Recognition (ASR)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Automatic Speech Recognition (ASR)}
+
+\begin{itemize}
+    \item Automatic Speech Recognition converts spoken language (audio) into written text.  
+    \item Example:  
+    \[
+        \resizebox{\linewidth}{!}{$
+        \text{Audio: ``Hey computer, what's the weather?''} \rightarrow \text{Text: ``hey computer what's the weather''}
+        $}
+    \]
+
+    \item How it works (high-level pipeline):
+    \begin{itemize}
+        \item Extract features from audio (e.g., log-Mel spectrograms, MFCCs).
+        \item Pass features through an \textbf{acoustic model} to map audio patterns to phonemes or subword units.
+        \item Use a \textbf{language model} to predict the most probable word sequences.
+        \item Decode the combined outputs into final text.
+    \end{itemize}
+\framebreak
+    \item Why ASR is important:
+    \begin{itemize}
+        \item Enables natural language interaction with computers (voice assistants).  
+        \item Facilitates transcription, accessibility, and spoken-input NLP applications.
+    \end{itemize}
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.6\textheight,keepaspectratio]{images/audio-nlp-eval/asr-diagram.png}
+    \caption*{Statistical historical approach to ASR.\\
+    {\scriptsize Source: M.~Fabien, ``Introduction to Automatic Speech Recognition (ASR),'' \url{https://maelfabien.github.io/machinelearning/speech_reco/}}}
+\end{figure}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Traditional ASR Pipeline}
+
+\begin{itemize}
+    \item Traditional ASR systems were built as modular pipelines with interpretable components.  
+    \item Main components:
+    \begin{itemize}
+        \item \textbf{Acoustic model:} estimates $P(x \mid \text{phones})$, mapping audio features to phonetic units.
+        \item \textbf{Pronunciation dictionary:} converts phones to words.
+        \item \textbf{Language model:} estimates $P(\text{words})$, guiding likely word sequences.
+        \item \textbf{Decoder:} searches for the most probable word sequence given the acoustic and language models.
+    \end{itemize}
+
+    \item Mathematical formulation:
+    \[
+        \hat{W} = \arg\max_W P(W \mid X) = \arg\max_W P(X \mid W) \, P(W)
+    \]
+    where $W$ = word sequence, $X$ = extracted audio features.
+
+    \item Why this approach worked:
+    \begin{itemize}
+        \item Easier to engineer and understand.
+        \item Interpretable: each module can be improved independently.
+    \end{itemize}
+
+    \item Limitations:
+    \begin{itemize}
+        \item Complex, hand-crafted system.
+        \item Errors can propagate through the pipeline.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{End-to-End ASR}
+
+\begin{itemize}
+    \item Modern ASR systems often replace traditional modular pipelines with \textbf{neural sequence-to-sequence models}, directly mapping audio features to text.  
+
+    \item Popular approaches:
+    \begin{itemize}
+        \item \textbf{CTC (Connectionist Temporal Classification)} – handles variable-length alignments.
+        \item \textbf{Attention-based encoder-decoder} – learns soft alignments between input frames and output tokens.
+        \item \textbf{Transducer models} – integrate CTC-style alignment with recurrent decoding.
+    \end{itemize}
+
+    \item Advantages:
+    \begin{itemize}
+        \item Minimal handcrafting of features or components.
+        \item Often achieves better accuracy when trained on large datasets.
+    \end{itemize}
+
+    \item Each approach solves the same problem, that the audio has far more frames than the transcript has tokens, in a different way. We take them one at a time in the sections that follow.
+
+    \item Reference: Hannun, ``Sequence Modeling With CTC'', Distill, 2017. \url{https://distill.pub/2017/ctc/}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Whisper (OpenAI)}
+
+\begin{itemize}
+    \item Whisper is a state-of-the-art, multilingual ASR model developed by OpenAI.  
+
+    \item Key architecture:
+    \begin{itemize}
+        \item Encoder-decoder transformer.
+        \item Trained on 680,000 hours of \textbf{weakly supervised} audio: transcripts scraped from the web and paired with audio, not annotated for the task. 117,000 of those hours are non-English.
+        \item Takes 80-channel log-Mel spectrograms as input (25~ms window, 10~ms hop).
+    \end{itemize}
+
+    \item Advantages:
+    \begin{itemize}
+        \item Robust to different accents and noisy environments.
+        \item Supports multitask learning: ASR and optional translation.
+    \end{itemize}
+
+    \item Example use case:
+    \begin{itemize}
+        \item Spoken French: ``Je parle français'' → can output English translation.
+    \end{itemize}
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/audio-nlp-eval/whisper.png}
+    \caption*{\scriptsize Source: Radford et al., ``Robust Speech Recognition via Large-Scale Weak Supervision'', 2022, Fig.~1.}
+\end{figure}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Conformer (Conv + Transformer)}
+
+\begin{itemize}
+    \item Conformer is a hybrid neural model that combines \textbf{convolutions} and \textbf{transformers} to process speech effectively.  
+
+    \item Core components:
+    \begin{itemize}
+        \item \textbf{Convolution:} captures local structures and fine-grained temporal patterns in audio.
+        \item \textbf{Self-attention:} captures global context and long-range dependencies.
+    \end{itemize}
+
+    \item Achievements:
+    \begin{itemize}
+        \item Was state of the art on LibriSpeech when published: $2.1\%$ / $4.3\%$ WER on test-clean / test-other without a language model, and $1.9\%$ / $3.9\%$ with an external LM (Conformer~(L), 118.8M parameters).
+        \item Balances efficiency and accuracy better than pure transformer or CNN models alone: a 10.3M-parameter Conformer~(S) still reaches $2.7\%$ / $6.3\%$.
+    \end{itemize}
+
+    \item Block equations: the four modules are applied \emph{in sequence}, each as a pre-norm residual, with the two feed-forward modules half-weighted and sandwiching the attention and convolution pair:
+    \begin{align*}
+        \tilde{x} &= x + \tfrac{1}{2}\text{FFN}(x) &
+        x' &= \tilde{x} + \text{MHSA}(\tilde{x}) \\
+        x'' &= x' + \text{Conv}(x') &
+        y &= \text{LayerNorm}\!\left(x'' + \tfrac{1}{2}\text{FFN}(x'')\right)
+    \end{align*}
+    where MHSA = multi-head self-attention (with relative positional encoding), Conv = convolutional module, FFN = feed-forward network.
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{images/audio-nlp-eval/conformer.png}
+    \caption*{\scriptsize Conformer encoder and its sub-modules, after Gulati et al., ``Conformer'', Interspeech 2020, Fig.~1. Redrawn version from Li et al., ``Adversarial joint training with self-attention mechanism for robust end-to-end speech recognition'', EURASIP J.\ Audio Speech Music Process., 2021.}
+\end{figure}
+
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Comparing Whisper vs. Conformer}
+
+\begin{itemize}
+    \item Whisper and Conformer represent two modern approaches to ASR with complementary strengths:
+
+    \item \textbf{Whisper:}
+    \begin{itemize}
+        \item Multilingual, trained on a massive weakly supervised dataset.
+        \item Robust to accents, noise, and varied conditions.
+        \item Open-sourced, general-purpose.
+    \end{itemize}
+
+    \item \textbf{Conformer:}
+    \begin{itemize}
+        \item Efficient hybrid model combining convolution + transformer.
+        \item Excels on English benchmarks like LibriSpeech.
+        \item Often fine-tuned for specific tasks.
+    \end{itemize}
+\framebreak
+    \item Trade-offs:
+    \begin{itemize}
+        \item Whisper is more general-purpose, handles diverse languages and noisy conditions.
+        \item Conformer achieves very low WER on read English speech ($2.1\%$ on LibriSpeech test-clean without an LM) but may require task-specific tuning.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Types of ASR Errors}
+
+\begin{itemize}
+    \item Understanding the types of errors in ASR helps diagnose model weaknesses and improve performance.
+
+    \item Common error types:
+    \begin{itemize}
+        \item \textbf{Substitution:} a word is replaced by another.  
+        Example: ``cat'' → ``cap''
+        \item \textbf{Deletion:} a word is dropped.  
+        Example: ``the cat sat'' → ``cat sat''
+        \item \textbf{Insertion:} an extra word is added.  
+        Example: ``cat sat'' → ``the cat sat''
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Factors Affecting ASR Performance}
+
+\begin{itemize}
+    \item Several factors influence how well an ASR system performs in real-world conditions:
+
+    \item \textbf{Noise level and microphone quality:}  
+    Background noise or poor recording devices can degrade feature extraction and recognition accuracy.
+
+    \item \textbf{Speaker variability:}  
+    Differences in accent, pitch, speaking rate, or pronunciation can challenge the acoustic model.
+
+    \item \textbf{Domain mismatch:}  
+    Models trained on casual speech may struggle with specialized domains (e.g., medical or legal speech).
+
+    \item \textbf{Training data size and diversity:}  
+    More diverse and larger datasets generally improve robustness across speakers, accents, and environments.
+\end{itemize}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/ctc ----
+\section{Connectionist Temporal Classification (CTC)}
+
+\begin{frame}[t,allowframebreaks]{CTC: Training Without Alignments}
+    \textbf{CTC: Solving the Alignment Problem in Sequence-to-Sequence Tasks}
+
+    Many sequence tasks (e.g., speech-to-text) face the \textbf{alignment problem}: input and output sequences are of different lengths and not aligned. CTC enables training without explicit alignment.
+
+    \begin{itemize}
+        \item \textbf{Input:} Sequence $\mathbf{x} = (x_1, x_2, \ldots, x_T)$
+        \item \textbf{Output:} Sequence $\mathbf{y} = (y_1, y_2, \ldots, y_U)$
+        \item \textbf{Challenge:} $T \neq U$, unknown alignment
+    \end{itemize}
+
+    \textbf{CTC introduces a special \emph{blank} token ($\varnothing$) and allows repeated labels. The final output is obtained by collapsing repeats and removing blanks.} Note what the blank buys us: without it, a genuine double letter such as the ``ll'' in \emph{hello} would collapse to a single ``l''. A blank between the two repeats keeps them apart.
+
+    \begin{figure}[h!]
+        \centering
+        \includegraphics[width=0.8\textwidth]{images/audio-nlp/ctc.png}
+        \caption*{CTC: Blank token insertion and collapsing (the blank is written $\epsilon$ here).\\
+        {\scriptsize Source: A.~Hannun, ``Sequence Modeling with CTC,'' \emph{Distill}, 2017. \url{https://distill.pub/2017/ctc}}}
+    \end{figure}
+
+    \textbf{CTC Loss Function:}
+
+    \begin{equation}
+        L_{CTC} = -\ln \left( \sum_{\pi \in \mathcal{B}^{-1}(\mathbf{y})} \prod_{t=1}^{T} p(\pi_t | \mathbf{x}) \right)
+    \end{equation}
+
+    \begin{itemize}
+        \item $\pi$: a possible alignment (path) with blanks and repeats
+        \item $\mathcal{B}^{-1}(\mathbf{y})$: set of all paths that collapse to $\mathbf{y}$
+        \item $p(\pi_t | \mathbf{x})$: probability of label $\pi_t$ at time $t$
+    \end{itemize}
+
+    \textbf{CTC Decoding:}
+    \begin{enumerate}
+        \item Predict a sequence of labels (including blanks) for each time step.
+        \item Collapse repeated labels and remove blanks to get the final output.
+    \end{enumerate}
+
+\framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.9\textwidth,height=0.56\textheight,keepaspectratio]{images/audio-nlp/ctc-alignment.png}
+        \caption*{CTC alignment for the target ``see'': the automaton of all valid paths (left) and one alignment through the lattice (right); the blank is written \texttt{<b>}.\\
+        {\scriptsize Source: R.~Prabhavalkar, T.~Hori, T.~N.~Sainath, R.~Schl\"uter and S.~Watanabe, ``End-to-End Speech Recognition: A Survey,'' \emph{IEEE/ACM Trans.\ Audio, Speech, Lang.\ Process.}, vol.~32, pp.~325--351, 2024, Fig.~1.}}
+    \end{figure}
+\end{frame}% ---- sections/audio-nlp-eval/seq2seq_asr_attention ----
+\section{Seq2Seq ASR with Attention}
+
+\begin{frame}[allowframebreaks]{Seq2Seq ASR with Attention}
+
+\textbf{Encoder--Decoder Overview:}
+\begin{itemize}
+    \item \textbf{Encoder:} Processes the input acoustic features (e.g., Mel-spectrograms) and encodes them into a sequence of hidden representations.
+    \item \textbf{Decoder:} Generates the output transcription, one token at a time, conditioned on the encoder outputs and previous decoder states.
+    \item \textbf{Attention Mechanism:} Allows the decoder to focus on relevant parts of the input sequence at each decoding step, improving alignment and performance.
+    \item Unlike CTC, nothing forces the alignment to be monotonic and no independence assumption is made across output tokens: the decoder is free to attend anywhere.
+\end{itemize}
+
+\framebreak
+
+\textbf{Listen, Attend and Spell (LAS):} the canonical instance of this design.
+\begin{itemize}
+    \item The \textbf{listener} is a pyramidal BLSTM encoder that shortens the frame sequence $\mathbf{x}$ (length $T$) into $\mathbf{h}$ (length $U \leq T$).
+    \item The \textbf{speller} is an attention-based decoder emitting characters $y_i$ one at a time.
+\end{itemize}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{images/audio-nlp/las_architecture_chan2016.png}
+    \caption*{\scriptsize Source: Chan et al., ``Listen, Attend and Spell'', ICASSP 2016, Fig.~1.}
+\end{figure}
+
+\framebreak
+
+\textbf{Attention Alignment:}
+
+At each decoder time step $t$, the attention mechanism computes a context vector as a weighted sum of encoder outputs. The weights $\alpha_{t,s}$ represent the alignment between decoder step $t$ and encoder position $s$:
+
+\begin{equation}
+    \alpha_{t,s} = \frac{\exp(e_{t,s})}{\sum_{s'} \exp(e_{t,s'})}
+\end{equation}
+
+where $e_{t,s}$ is the attention score (e.g., computed via a feedforward network) between decoder state at time $t$ and encoder output at position $s$.
+
+\framebreak
+
+\textbf{What the alignment looks like in practice}
+
+\begin{itemize}
+    \item Plotting $\alpha_{t,s}$ for every output character gives a heatmap of decoder step against audio frame.
+    \item For speech it comes out close to diagonal, because speech is produced in order, even though nothing in the model enforces that.
+    \item Where the model is unsure the mass spreads out: below, ``woodchuck'' draws a diluted band because ``woodchuck'' and ``chuck'' sound alike.
+\end{itemize}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=\textwidth,height=0.6\textheight,keepaspectratio]{images/audio-nlp/las_attention_alignment_chan2016.png}
+    \caption*{\scriptsize Alignment for the utterance ``how much would a woodchuck chuck''. Source: Chan et al., ``Listen, Attend and Spell'', ICASSP 2016, Fig.~2.}
+\end{figure}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/rnn_transducer ----
+\section{RNN‑Transducer (RNN‑T)}
+
+\begin{frame}[t,allowframebreaks]{RNN‑Transducer (RNN‑T): Overview}
+    \textbf{RNN‑Transducer (RNN‑T)} is a sequence-to-sequence model widely used for end-to-end speech recognition. It extends the CTC (Connectionist Temporal Classification) approach by modeling both input and output dependencies:
+
+    \begin{itemize}
+        \item \textbf{Sequence-to-sequence model:} Maps input sequences (e.g., acoustic features) directly to output sequences (e.g., transcriptions).
+        \item \textbf{End-to-end speech recognition:} Eliminates the need for separate components (like acoustic, pronunciation, and language models).
+        \item \textbf{Extension of CTC:} 
+            \begin{itemize}
+                \setlength{\itemsep}{-0.5em}
+                \item CTC models only input dependencies and assumes output tokens are conditionally independent.
+                \item RNN-T models both input and output dependencies, allowing the prediction of each output token to depend on previous outputs.
+            \end{itemize}
+        \item \textbf{Key advantage:} Enables more accurate modeling of language and flexible alignments between input and output.
+    \end{itemize}
+
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=0.62\textwidth,height=0.72\textheight,keepaspectratio]{images/audio-nlp/transducer.png}
+        \caption*{\scriptsize RNN‑T architecture. The prediction network and joint network are also called the \emph{predictor} and the \emph{joiner}. Source: L.~Lugosch, ``Sequence-to-sequence learning with Transducers,'' 2020. \url{https://lorenlugosch.github.io/posts/2020/11/transducer/}}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{Architecture Components:}
+    \begin{itemize}
+        \item \textbf{Encoder:} Processes the input acoustic features and produces high-level representations.
+        \item \textbf{Prediction Network:} Acts like a language model, conditioning on previous non-blank output tokens.
+        \item \textbf{Joint Network:} Combines encoder and prediction network outputs to produce logits over the output vocabulary (including the blank symbol).
+    \end{itemize}
+
+    \begin{equation}
+        \mathbf{h}_t = \text{Encoder}(\mathbf{x}_{1:t})
+    \end{equation}
+    \begin{equation}
+        \mathbf{g}_u = \text{PredictionNetwork}(y_{1:u-1})
+    \end{equation}
+    \begin{equation}
+        \mathbf{z}_{t,u} = \text{JointNetwork}(\mathbf{h}_t, \mathbf{g}_u)
+    \end{equation}
+
+    \framebreak
+
+    \textbf{Loss Overview:}
+    \begin{itemize}
+        \item RNN‑T loss marginalizes over all possible alignments between input and output sequences.
+        \item Similar to CTC, but allows for output dependencies.
+        \item Computed efficiently using dynamic programming.
+    \end{itemize}
+
+    \begin{equation}
+        \mathcal{L}_{\text{RNN-T}} = -\log \sum_{\pi \in \mathcal{A}(\mathbf{y}, T)} P(\pi | \mathbf{x})
+    \end{equation}
+    where $\mathcal{A}(\mathbf{y}, T)$ is the set of all valid alignments.
+
+    \framebreak
+
+    \textbf{Pros vs. CTC:}
+    \begin{itemize}
+        \item Models output dependencies (better language modeling).
+        \item No need for external language model during inference.
+        \item More flexible alignments.
+    \end{itemize}
+
+    \textbf{Cons vs. CTC:}
+    \begin{itemize}
+        \item More complex and computationally intensive: the loss is computed over a $T \times U$ lattice, so training memory grows with the product of input and output lengths.
+        \item Harder to train and tune.
+        \item Decoding is slower due to output dependencies.
+    \end{itemize}
+\end{frame}% ---- sections/audio-nlp-eval/transformer_asr ----
+\section{Transformer \& Conformer in ASR}
+
+\begin{frame}{}
+    \LARGE \textbf{Transformer \& Conformer in ASR}
+\end{frame}
+
+\begin{frame}{Transformer \& Conformer in ASR}
+    \begin{columns}
+        \begin{column}{0.55\textwidth}
+            \begin{itemize}
+                \setlength{\itemsep}{1em}
+                \item \textbf{Transformers} and \textbf{Conformers} are state-of-the-art architectures for Automatic Speech Recognition (ASR).
+                \item Both use self-attention to model long-range dependencies in audio sequences.
+                \item Conformer extends Transformer by integrating convolutional modules for local feature extraction.
+                \item Key components include:
+                    \begin{itemize}
+                        \item Multi-head self-attention
+                        \item Feed-forward networks
+                        \item Residual connections and layer normalization
+                    \end{itemize}
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.45\textwidth}
+            \begin{figure}[h]
+                \centering
+                \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{images/audio-nlp/transformer_conformer_overview.png}
+                \caption*{\scriptsize Source: Gulati et al., ``Conformer'', Interspeech 2020, Fig.~1.}
+            \end{figure}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{What Changes When the Input Is Audio}
+    The encoder blocks are the ones covered earlier. Two things about speech force adjustments:
+    \begin{itemize}
+        \setlength{\itemsep}{0.8em}
+        \item \textbf{The sequence is very long.} At a 10~ms hop, one second of audio is 100 frames and a 30-second utterance is 3000, against perhaps 60 word-pieces of transcript. Self-attention costs $O(T^2)$, so ASR encoders first apply \textbf{convolutional subsampling}, typically two strided convolutions that cut the frame rate by $4\times$ (10~ms $\rightarrow$ 40~ms) before any attention layer runs.
+        \item \textbf{Position matters relatively, not absolutely.} An utterance can start at any offset and last any length, so Conformer replaces absolute positional encoding with the \textbf{relative} sinusoidal scheme, making a block's behaviour depend on the distance between frames rather than their index.
+    \end{itemize}
+    \vspace{0.4em}
+    Data augmentation on the input is also standard: \textbf{SpecAugment} masks bands of frequency and spans of time directly in the log-mel spectrogram.
+\end{frame}
+
+\begin{frame}{Conformer Block (Gulati et al., 2020)}
+    \begin{itemize}
+        \item \textbf{Conformer} combines self-attention and convolution for effective speech modeling.
+        \item \textbf{Block Structure:} two \emph{half-step} feed-forward modules sandwich the attention and convolution pair (the ``macaron'' arrangement):
+        \begin{itemize}
+            \item $\tfrac{1}{2}$Feed-Forward $\rightarrow$ Multi-Head Self-Attention $\rightarrow$ Convolution $\rightarrow$ $\tfrac{1}{2}$Feed-Forward $\rightarrow$ LayerNorm
+        \end{itemize}
+        \item \textbf{Key Features:}
+        \begin{itemize}
+            \item \textbf{Convolution Module:} LayerNorm $\rightarrow$ pointwise conv (expansion 2) $\rightarrow$ GLU $\rightarrow$ 1-D depthwise conv $\rightarrow$ BatchNorm $\rightarrow$ Swish $\rightarrow$ pointwise conv $\rightarrow$ dropout.
+            \item Every sub-module is a pre-norm residual unit; attention uses relative sinusoidal positional encoding.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+% ---- sections/audio-nlp-eval/wave2vec ----
+\section{Self-Supervised Learning: Wav2Vec 2.0}
+
+\begin{frame}[allowframebreaks]{Wav2Vec 2.0}
+    \begin{itemize}
+        \item Proposed by Baevski et al. (2020): self-supervised learning for speech representation, the speech counterpart of BERT-style pretraining.
+        \item \textbf{Architecture:} a CNN encoder turns the raw waveform into latent representations $z_t$; a transformer produces context representations $c_t$; a quantization module gives discrete targets $q_t$.
+        \item \textbf{Pretraining:} mask spans of the latent sequence and train contrastively to pick the true quantized target among distractors, on unlabeled audio alone.
+    \end{itemize}
+    \framebreak
+    \begin{figure}[h]
+        \centering
+        \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{images/audio-nlp/wav2vec2-overview.png}
+        \caption*{\scriptsize Source: Baevski et al., ``wav2vec 2.0: A Framework for Self-Supervised Learning of Speech Representations'', NeurIPS 2020, Fig.~1.}
+    \end{figure}
+\end{frame}
+% ---- sections/audio-nlp-eval/wav2vec-fine-tuning ----
+\section{Fine-tuning for ASR with Wav2Vec 2.0}
+
+\begin{frame}{}
+    \LARGE \textbf{Fine-tuning for ASR with Wav2Vec 2.0}
+\end{frame}
+
+\begin{frame}{Fine-tuning Overview}
+    \begin{itemize}
+        \item \textbf{Self-Supervised Learning (SSL):} Pre-train Wav2Vec 2.0 on large unlabeled audio.
+        \item \textbf{Fine-tuning:} Use small labeled dataset for ASR.
+        \item \textbf{Loss Function:} Connectionist Temporal Classification (CTC) Loss.
+        \item \textbf{Goal:} Map audio features to text transcriptions.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Fine-tuning Results}
+    \begin{itemize}
+        \item \textbf{Small labeled data:} Only 10 minutes of transcribed speech.
+        \item \textbf{Performance:} Word Error Rate (WER) 4.8\% (test-clean) / 8.2\% (test-other).
+        \item \textbf{Read the small print.} That headline number needs all three of:
+        \begin{itemize}
+            \item the \textsc{Large} model ($\sim$317M parameters),
+            \item pre-training on 53k hours of unlabeled LibriVox audio (LV-60k),
+            \item a Transformer language model at decoding time.
+        \end{itemize}
+        Swap the LM for a 4-gram and the same model gives 6.6\% / 10.3\%; decode with no LM at all and it is around 40\%. The \textsc{Base} model at 10 minutes gives 6.9\% / 12.9\%.
+        \item \textbf{Efficient:} High accuracy with minimal \emph{supervision}, not with minimal compute or data.
+    \end{itemize}
+\framebreak
+    \begin{center}
+        \includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{images/audio-nlp/wav2vec2-wer-results.png}
+    \end{center}
+    \vspace{-0.5em}
+    {\scriptsize Source: Baevski et al., ``wav2vec 2.0'', NeurIPS 2020, Table~1 (extract).}
+\end{frame}
+
+\begin{frame}[fragile]{PyTorch Fine-tuning Example}
+    \textbf{Wav2Vec 2.0 + CTC Loss (PyTorch)}
+    \begin{lstlisting}[language=Python]
+import torch
+import torchaudio
+from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
+
+processor = Wav2Vec2Processor.from_pretrained("facebook/wav2vec2-base-960h")
+model = Wav2Vec2ForCTC.from_pretrained("facebook/wav2vec2-base-960h")
+
+input_audio, _ = torchaudio.load("audio.wav")
+inputs = processor(input_audio.squeeze(), sampling_rate=16000, return_tensors="pt")
+with torch.no_grad():
+    logits = model(**inputs).logits
+pred_ids = torch.argmax(logits, dim=-1)
+transcription = processor.decode(pred_ids[0])
+print(transcription)
+    \end{lstlisting}
+\end{frame}
+
+\begin{frame}{Decoding: Beam Search / Viterbi}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.36\textwidth}
+            \begin{itemize}
+                \item \textbf{CTC Decoding:}
+                \begin{itemize}
+                    \setlength{\itemsep}{1em}
+                    \item Greedy decoding: Select most probable token at each timestep.
+                    \item Beam search: Explore multiple hypotheses for better accuracy.
+                    \item Viterbi algorithm: Find most likely sequence.
+                \end{itemize}
+                \item \textbf{Equation:}
+                \[
+                    \hat{y} = \arg\max_{y} P(y|x)
+                \]
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.6\textwidth}
+            \begin{center}
+                \includegraphics[width=\textwidth]{images/audio-nlp/ctc-decoding.png}\\
+                {\scriptsize The same sum-over-paths (likelihood) vs.\ max-over-paths (Viterbi) choice, drawn on an HMM trellis.\\
+                Source: H.~Shimodaira and S.~Renals, ``Hidden Markov Models and Gaussian Mixture Models,'' Automatic Speech Recognition Lectures 4--5, University of Edinburgh.}
+            \end{center}
+        \end{column}
+    \end{columns}
+\end{frame}% ---- sections/audio-nlp-eval/non-autoregressive_asr ----
+\section{Conformer-CTC: Non-autoregressive ASR}
+
+\begin{frame}{}
+    \LARGE \textbf{Conformer-CTC: Non-autoregressive ASR}
+\end{frame}
+
+\begin{frame}{Conformer-CTC Overview}
+    \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.55\textwidth}
+            \begin{itemize}
+                \setlength{\itemsep}{1.5em}
+                \item \textbf{Conformer:} Combines convolutional and transformer layers.
+                \item \textbf{CTC Loss:} Connectionist Temporal Classification for sequence alignment.
+                \item \textbf{Non-autoregressive:} Processes entire input sequence in parallel.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.42\textwidth}
+            \begin{center}
+                \includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/audio-nlp/conformer-ctc.png}\\
+                {\scriptsize Source: Gulati et al., ``Conformer,'' Interspeech 2020, Fig.~1.}
+            \end{center}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{CTC vs Transducer Models}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item \textbf{CTC (Connectionist Temporal Classification):}
+        \begin{itemize}
+            \item Aligns input and output sequences without explicit segmentation.
+            \item Every output token is predicted independently, so all frames decode in parallel.
+            \item Simpler and faster inference; benefits most from an external language model.
+        \end{itemize}
+        \item \textbf{Transducer Models:}
+        \begin{itemize}
+            \item Jointly model alignment and output prediction.
+            \item Autoregressive in the output: each token conditions on the previous ones.
+            \item Better for streaming and online decoding, since the encoder need not see the whole utterance.
+            \item More complex, higher accuracy in some cases.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Conformer-CTC in Production Toolkits}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item \textbf{NVIDIA Riva / NeMo:} production ASR toolkits shipping pre-trained Conformer-CTC checkpoints, optimized for GPU inference and both real-time and batch processing.
+        \item \textbf{Parakeet:} a family of NeMo models built on a \textbf{FastConformer} encoder, a redesigned Conformer with a more aggressive downsampling schema that runs about $2.8\times$ faster, paired with a CTC, RNN-T, or TDT (token-and-duration transducer) decoder.
+        \item \textbf{Citrinet:} a fully convolutional non-autoregressive CTC model, 1-D time-channel separable convolutions plus squeeze-and-excitation, from 9.8M to 142M parameters. Fast because CTC decoding is non-autoregressive; Riva now marks it superseded by Parakeet and Conformer-CTC.
+        \item \textbf{References:}
+        \begin{itemize}
+            \item \href{https://arxiv.org/abs/2005.08100}{Conformer (arXiv:2005.08100)}, \href{https://arxiv.org/abs/2305.05084}{FastConformer (arXiv:2305.05084)}, \href{https://arxiv.org/abs/2104.01721}{Citrinet (arXiv:2104.01721)}
+            \item \href{https://docs.nvidia.com/deeplearning/riva/user-guide/docs/reference/models/asr.html}{NVIDIA Riva ASR model docs}
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Streaming ASR with SpeechBrain}
+    \begin{itemize}
+        \item \textbf{SpeechBrain:} open-source toolkit for speech processing.
+        \item Supports streaming ASR through a Conformer \emph{transducer} trained with dynamic chunk training, so the encoder only ever sees a bounded chunk of future audio. CTC is kept as an auxiliary loss to stabilise training.
+        \item Released streaming checkpoints for LibriSpeech and GigaSpeech.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.85\textwidth,height=0.42\textheight,keepaspectratio]{images/audio-nlp/speechbrain-streaming.png}
+        \caption*{\scriptsize The three output shapes SpeechBrain recipes cover: a class label, a continuous value, and a transcript. Source: SpeechBrain (Ravanelli et al., 2021).}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Summary: Non-autoregressive ASR}
+    \begin{itemize}
+        \setlength{\itemsep}{1.5em}
+        \item Conformer-CTC enables fast, parallel ASR.
+        \item CTC models are simpler and efficient, at the cost of assuming output tokens are independent.
+        \item NVIDIA NeMo/Riva and SpeechBrain provide production implementations.
+        \item Streaming needs bounded lookahead, which is why streaming recipes usually reach for a transducer rather than plain CTC.
+    \end{itemize}
+\end{frame}
+% ---- sections/audio-nlp-eval/slu ----
+\section{Spoken Language Understanding (SLU)}
+\begin{frame}{}
+    \LARGE \textbf{Spoken Language Understanding (SLU)}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Spoken Language Understanding (SLU)}
+
+\begin{itemize}
+    \item SLU focuses on understanding the meaning of spoken utterances, going beyond mere transcription.  
+    \item Goal: transform ``what was said'' → ``what was meant.''
+
+    \item Input and output:
+    \begin{itemize}
+        \item Input: audio signal.
+        \item Output: structured meaning, typically \textbf{intent + slots}.
+    \end{itemize}
+
+    \item Definitions:
+    \begin{itemize}
+        \item \textbf{Intent:} the action the user wants to perform (e.g., play music, set an alarm).
+        \item \textbf{Slots:} arguments of the intent (e.g., \{song: ``Yesterday'', artist: ``Beatles''\}).
+    \end{itemize}
+\framebreak
+    \item Example:
+    \begin{itemize}
+        \item Audio: ``Set an alarm for 7 a.m.''  
+        \item Output: \{intent: set\_alarm, time: 7:00\}
+    \end{itemize}
+
+    \item Why SLU is important:
+    \begin{itemize}
+        \item Enables interaction with smart assistants and dialogue systems.
+        \item Bridges the gap between raw speech signals and actionable NLP tasks.
+    \end{itemize}
+\end{itemize}
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/audio-nlp-eval/slu-diagram.png}
+        \caption*{Spoken Language Understanding. Source: \href{https://picovoice.ai/blog/spoken-language-understanding-slu/}{PICOVOICE.AI}}
+    \end{figure}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{SLU Pipeline (ASR → NLU)}
+
+\begin{itemize}
+    \item Many commercial SLU systems follow a two-step pipeline, separating speech recognition from understanding.
+
+    \item Pipeline steps:
+    \begin{enumerate}
+        \item \textbf{Audio → ASR → Text Transcript}  
+        Converts raw audio into written words.
+        
+        \item \textbf{Text → NLU Model}  
+        \begin{itemize}
+            \item \textbf{Intent classification:} identifies user’s action (e.g., \texttt{request\_weather}).  
+            \item \textbf{Slot filling:} extracts entities or arguments (e.g., \{location: ``London''\}).
+        \end{itemize}
+        
+        \item \textbf{Dialogue manager:} decides system response or action based on intent and slots.
+    \end{enumerate}
+\framebreak
+    \item Advantages of this approach:
+    \begin{itemize}
+        \item Reuses existing NLP models trained on text.
+        \item Easier to build and maintain using large text corpora.
+    \end{itemize}
+
+    \item Example:
+    \begin{itemize}
+        \item User says: ``What’s the weather like in Paris?''  
+        \item ASR output: ``what’s the weather like in paris''  
+        \item NLU output: \{intent: get\_weather, location: ``Paris''\}
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Direct SLU (End-to-End)}
+
+\begin{itemize}
+    \item Direct SLU models bypass transcription and predict meaning directly from audio signals.
+
+    \item How it works:
+    \begin{itemize}
+        \item Input features: log-Mel spectrograms or wav2vec embeddings.
+        \item Model architecture: typically CNNs or Transformers for classification or sequence labeling.
+        \item Output: intent + slots, directly mapped from audio.
+    \end{itemize}
+\framebreak
+    \item Advantages:
+    \begin{itemize}
+        \item Avoids error propagation from ASR mistakes.
+        \item Ideal for domain-specific commands where transcription is unnecessary.
+        \item Faster and more efficient than pipeline approaches.
+    \end{itemize}
+
+    \item Example:
+    \begin{itemize}
+        \item Audio: ``Play jazz''  
+        \item Direct SLU output: \{intent: play\_music, genre: ``jazz''\}  
+        \item No intermediate transcript is generated.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Challenges in SLU}
+
+\begin{itemize}
+    \item Spoken Language Understanding faces several real-world challenges:
+
+    \item \textbf{Error Propagation:}  
+    In pipeline systems, ASR mistakes can cause NLU errors.  
+    \textit{Example:} ``Play rock'' misheard as ``Play doc'' → system fails.
+
+    \item \textbf{Data Scarcity:}  
+    Annotated SLU datasets are often small. Collecting paired (speech, intent, slots) data is expensive.
+
+    \item \textbf{Multilinguality \& Code-Switching:}
+    Users often mix languages in the same utterance.  
+    \textit{Example:} ``Ponme una canción by Shakira.''  
+    Systems must handle hybrid language input robustly.
+
+    \item \textbf{Context \& Dialogue:}
+    Understanding multi-turn conversations requires memory of previous interactions.  
+    \textit{Example:} ``Play jazz.'' → ``Now make it louder.''
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Applications of SLU}
+
+\begin{itemize}
+    \item Spoken Language Understanding powers many real-world applications by extracting meaning from speech, not just transcribing it.
+
+    \item Common use cases:
+    \begin{itemize}
+        \item \textbf{Virtual assistants:} Siri, Alexa, Google Assistant.
+        \item \textbf{Smart homes:} voice-controlled lights, appliances.
+        \item \textbf{Customer service:} routing calls based on intent.
+        \item \textbf{Automotive:} navigation, calls, climate control.
+        \item \textbf{Healthcare:} converting doctors’ spoken notes into structured forms.
+    \end{itemize}
+\framebreak
+    \item Example (Alexa):
+    \begin{itemize}
+        \item User says: ``Turn off the bedroom lights.''  
+        \item SLU output: \{intent: control\_device, device: lights, location: bedroom\}
+    \end{itemize}
+
+    \item Why SLU is critical:
+    \begin{itemize}
+        \item Transcription alone isn’t sufficient; systems must act on the meaning of what was said.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/advanced_tasks ----
+\section{Advanced Tasks: Diarization \& Emotion Recognition}
+
+\begin{frame}{}
+    \LARGE \textbf{Advanced Tasks: Diarization \& Emotion Recognition}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Speaker Diarization}
+    \begin{itemize}
+        \item \textbf{Goal:} Identify ``who spoke when'' in audio streams
+        \item \textbf{Applications:}
+            \begin{itemize}
+                \item Meeting transcription
+                \item Podcast analysis
+                \item Call center monitoring
+            \end{itemize}
+        \item \textbf{Pipeline:}
+            \begin{enumerate}
+                \item \textbf{Voice activity detection (VAD):} separate speech from silence and noise
+                \item \textbf{Segmentation:} cut the speech into windows, or detect speaker change points
+                \item \textbf{Embedding:} map each segment to a speaker vector (x-vector, ECAPA-TDNN)
+                \item \textbf{Clustering:} group segments by speaker from pairwise similarities
+                \item \textbf{Resegmentation:} refine the boundaries and assign overlapping speech
+            \end{enumerate}
+    \end{itemize}
+\framebreak
+    VAD comes first for a reason: any speech it drops is lost for good, and any noise it admits gets assigned to some speaker. Its errors propagate through every later stage.
+    \begin{center}
+        \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{images/audio-nlp/diarization_pipeline.png}\\
+        {\scriptsize Source: Q.~Lin, Y.~Hou and M.~Li, ``Self-Attentive Similarity Measurement Strategies in Speaker Diarization,'' Interspeech 2020, Fig.~1.}
+    \end{center}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Speaker Diarization Tools}
+    \begin{itemize}
+        \item \textbf{Popular Tool:} \texttt{pyannote.audio} (Bredin et al., ICASSP 2020)
+        \item \textbf{Features:}
+            \begin{itemize}
+                \item Pre-trained diarization models
+                \item Easy integration with Python
+                \item Supports custom pipelines
+            \end{itemize}
+        \item Recent versions replace the modular chain above with an end-to-end neural segmentation model, so the classical pipeline is now one option rather than the only one.
+    \end{itemize}
+    \begin{center}
+        \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{images/audio-nlp/pyannote_output.png}
+    \end{center}
+    \vspace{-0.4em}
+    {\scriptsize Reference annotation (top) against the model's frame-wise speaker posteriors (bottom). Source: \texttt{pyannote.audio}.}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Emotion Recognition}
+    \begin{itemize}
+        \item \textbf{Goal:} Detect emotions from speech signals
+        \item \textbf{Applications:}
+            \begin{itemize}
+                \item Human-computer interaction
+                \item Mental health monitoring
+                \item Customer service analytics
+            \end{itemize}
+        \item \textbf{Datasets:} IEMOCAP, RAVDESS, MSP-IMPROV, CREMA-D
+    \end{itemize}
+    \begin{center}
+        \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{images/audio-nlp/emotion_classes.png}\\
+        {\scriptsize The classical SER pipeline. Source: A.~S.~Alluhaidan, O.~Saidani, R.~Jahangir, M.~A.~Nauman and O.~S.~Neffati, ``Speech Emotion Recognition through Hybrid Features and Convolutional Neural Network,'' \emph{Applied Sciences} 13(8):4750, 2023, Fig.~1 (CC BY 4.0).}
+    \end{center}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Emotion Recognition: Models}
+    \begin{itemize}
+        \item The standard recipe is a \textbf{self-supervised speech encoder plus a light classifier head}:
+            \begin{itemize}
+                \item \textbf{Wav2Vec 2.0}, \textbf{HuBERT}, \textbf{WavLM}: general-purpose encoders, robust to noise and speaker variation
+                \item \textbf{emotion2vec}: pre-trained on emotion data specifically
+                \item Frames are pooled (mean or attention pooling) and passed to a small classifier
+            \end{itemize}
+        \item \textbf{Performance on IEMOCAP} (4-class: angry, happy, neutral, sad):
+            \begin{itemize}
+                \item $\sim$63--68\% accuracy with the encoder \emph{frozen} and only a linear head trained
+                \item $\sim$73--75\% once the encoder itself is \emph{fine-tuned}
+            \end{itemize}
+        \item \textbf{Compare numbers with care.} IEMOCAP results are almost always reported on the 4-class collapse with ``excited'' merged into ``happy'', under leave-one-session-out splits, and papers differ on whether they quote weighted (WA) or unweighted (UA) accuracy. Two figures from different papers are usually not comparable.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Visual Speech Recognition: Lipreading (LipNet)}
+    \begin{itemize}
+        \item \textbf{LipNet} (Assael et al., 2016) decodes sentences from lip movement alone, with no audio at all.
+        \item \textbf{Architecture:} spatiotemporal convolutions over the video frames $\rightarrow$ bidirectional GRU $\rightarrow$ CTC loss, trained end to end. The same CTC machinery as in audio ASR, with video frames in place of spectrogram frames.
+        \item \textbf{Result:} 95.2\% sentence-level accuracy on the GRID corpus (overlapped-speaker split), against 86.4\% for the previous word-level state of the art.
+        \item \textbf{Why it matters:} it gives a channel that survives when the audio does not. Fusing the two, \emph{audio-visual} speech recognition, improves accuracy in noise.
+    \end{itemize}
+    \begin{center}
+        \includegraphics[width=0.82\textwidth,height=0.22\textheight,keepaspectratio]{images/audio-nlp/lipnet_architecture.png}\\
+        {\scriptsize Source: Assael et al., ``LipNet: End-to-End Sentence-level Lipreading'', 2016, Fig.~1.}
+    \end{center}
+\end{frame}
+% ---- sections/audio-nlp-eval/tts_and_vc ----
+\section{Text-to-Speech (TTS) \& Vocoders}
+
+\begin{frame}[allowframebreaks]{Text-to-Speech Overview}
+\begin{itemize}
+    \item Speech synthesis (Text-to-Speech, TTS) converts written text into spoken audio: the inverse problem of ASR.
+    \item \textbf{Pipeline:} text analysis $\rightarrow$ acoustic model (text to mel-spectrogram) $\rightarrow$ vocoder (mel-spectrogram to waveform). Almost every named system below is one of those two stages, not a whole system.
+    \item \textbf{Three eras:}
+    \begin{itemize}
+        \item concatenative / unit-selection and statistical-parametric (HMM-based) synthesis;
+        \item autoregressive neural: Tacotron~2 (acoustic model) driving a WaveNet vocoder;
+        \item parallel and diffusion neural: FastSpeech~2 (non-autoregressive acoustic model) or Grad-TTS (diffusion acoustic model), paired with a parallel vocoder such as HiFi-GAN.
+    \end{itemize}
+    \item These pair up rather than compete: Grad-TTS in fact uses HiFi-GAN as its vocoder. Fully end-to-end systems such as VITS collapse both stages into one model.
+\end{itemize}
+    \framebreak
+\begin{itemize}
+    \item \textbf{Applications:} accessibility and screen readers, voice assistants, audiobooks, navigation, language learning.
+\end{itemize}
+    \begin{center}
+        \includegraphics[width=0.75\textwidth,height=0.5\textheight,keepaspectratio]{images/audio-nlp/tts_pipeline.png}\\
+        {\scriptsize Source: H.-T.~Luong, ``Deep learning based voice cloning framework for a unified system of text-to-speech and voice conversion,'' PhD thesis, SOKENDAI, 2020, Fig.~2.1.}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Challenges in TTS}
+\begin{itemize}
+    \item Modern TTS systems face several practical and ethical challenges:
+
+    \item \textbf{Prosody \& Emotion:}
+    Generating natural intonation, emphasis, and expressive speech remains difficult.
+
+    \item \textbf{Cross-Speaker Synthesis:}
+    Voice cloning or multi-speaker synthesis requires adapting models to new voices without losing quality.
+
+    \item \textbf{Low-Resource Languages:}
+    Limited data makes it challenging to build high-quality TTS systems for many languages.
+
+    \item \textbf{Ethical Issues:}
+    Risk of misuse in deepfakes or generating fake celebrity voices.
+\end{itemize}
+\end{frame}
+% ---- sections/audio-nlp-eval/evaluation ----
+\section{Evaluation}
+\begin{frame}{}
+    \LARGE \textbf{Evaluation}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Word Error Rate (WER)}
+
+\begin{itemize}
+    \item Word Error Rate (WER) is a standard metric to evaluate ASR transcription accuracy.
+    It is based on the edit distance between the reference and the hypothesis.
+
+    \item Formula:
+    \[
+        \text{WER} = \frac{S + D + I}{N}
+    \]
+    where:
+    \begin{itemize}
+        \item $S$ = substitutions
+        \item $D$ = deletions
+        \item $I$ = insertions
+        \item $N$ = total words in reference
+    \end{itemize}
+\framebreak
+    \item Example:
+    \begin{itemize}
+        \item Reference: ``the cat sat on the mat''
+        \item Hypothesis: ``the cat sat mat''
+        \item Errors: 2 deletions → WER = 2/6 $\approx$ 33.3\%
+    \end{itemize}
+
+    \item Why it matters:
+    \begin{itemize}
+        \item Provides an intuitive, widely-used measure of transcription accuracy for ASR systems.
+    \end{itemize}
+
+    \item Two things to keep in mind:
+    \begin{itemize}
+        \item The denominator counts \emph{reference} words, so insertions are unbounded and \textbf{WER can exceed 100\%}. A model that hallucinates a paragraph over a one-word utterance scores far above 1.
+        \item WER is computed after normalisation (case, punctuation, numbers), and different normalisers give different WERs on the same output. Comparisons across papers are only meaningful when the normaliser matches.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Around WER: The Rest of the Metric Family}
+\begin{itemize}
+    \item \textbf{Sentence error rate:} the whole utterance is right or wrong. One substitution costs the
+      entire sentence, so it is too strict to steer development --- which is why WER's local credit won.
+    \item \textbf{Phoneme and frame error rates:} the same edit-distance idea at finer granularity; a
+      phoneme error rate needs a pronunciation dictionary, a frame error rate needs a time alignment.
+    \item \textbf{Real-time factor (RTF):} processing time divided by audio duration --- $\text{RTF} < 1$
+      means faster than real time. Together with latency, it decides whether a model can serve a live
+      interface at all.
+    \item \textbf{Downstream metrics:} when ASR feeds another system, score the pipeline end to end ---
+      e.g., BLEU after speech translation, task success for a voice assistant.
+    \item \textbf{Tooling:} NIST's SCTK (\texttt{sclite}) has standardized WER scoring --- alignment,
+      normalization, significance tests --- for decades; use it rather than reimplementing edit distance.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Metrics for the Other Tasks: CER, DER, MOS}
+
+WER answers one question: did we get the words right. A diarization system with excellent WER can still be useless if it attributes every turn to the wrong speaker, and a synthesizer can be word-perfect and still sound wrong. Each task needs its own metric.
+
+\begin{itemize}
+    \item \textbf{CER (Character Error Rate)} is the same edit distance counted over characters instead of words:
+    \[
+        \text{CER} = \frac{S_c + D_c + I_c}{N_c}
+    \]
+    Used where word boundaries are not marked in the writing system (Chinese, Japanese, Thai), and for character-level output models, where a one-character slip should not cost a whole word.
+
+\framebreak
+    \item \textbf{DER (Diarization Error Rate)} scores ``who spoke when'':
+    \[
+        \text{DER} = \frac{T_{\text{false alarm}} + T_{\text{missed}} + T_{\text{confusion}}}{T_{\text{total speech}}}
+    \]
+    that is, non-speech scored as speech, plus speech scored as non-speech, plus speech given to the wrong speaker, over total reference speech time. Like WER it can exceed 100\%. Always state whether a forgiveness \emph{collar} (commonly 0.25~s) was applied around reference boundaries and whether overlapping speech was scored: DER is not comparable across those settings.
+
+\framebreak
+    \item \textbf{MOS (Mean Opinion Score)} is the reference metric for synthesis, and it is a \emph{human} measurement. Listeners rate each utterance in isolation on a five-point scale, 5 excellent, 4 good, 3 fair, 2 poor, 1 bad, and the score is the mean over ratings (ITU-T Rec.\ P.800). TTS work adapts the scale to ask about \textbf{naturalness} rather than transmission quality.
+    \begin{itemize}
+        \item MOS is not comparable across studies: report the number of listeners, the number of utterances, and confidence intervals.
+        \item Good systems now sit close to recorded speech, so plain MOS saturates. Side-by-side comparative MOS (CMOS) or AB preference tests separate them better.
+        \item Objective proxies exist but do not replace it: mel-cepstral distortion (MCD), which needs time-aligned ground-truth audio and so only works when reconstructing held-out recordings; ASR word error rate on synthesized speech as an intelligibility check; and learned MOS predictors.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/limitations ----
+\section{Challenges \& Current Research}
+
+\begin{frame}{}
+    \LARGE \textbf{Challenges \& Current Research}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Open Research Challenges in Speech \& Language Systems}
+
+\begin{itemize}
+    \item \textbf{Robustness:} Handling noise, accents, and low-quality microphones.
+
+    \item \textbf{Compute Cost of SSL:} Pre-training wav2vec-style models consumes GPU-months of compute; cheaper self-supervised recipes remain open.
+
+    \item \textbf{Interpretability \& Data Bias:} Understanding model decisions and correcting demographic skews in training corpora.
+
+    \item \textbf{Cross-Modal Fusion:} Combining speech with text and vision (audio-visual ASR, spoken multimodal assistants) is still brittle.
+
+    \item \textbf{Multilinguality \& Code-Switching:} Supporting diverse populations and hybrid language input.
+
+    \item \textbf{Low-Resource Speech:} Many languages lack sufficient training data for ASR/TTS models.  
+
+    \item \textbf{Expressive Speech Synthesis:} Capturing prosody, emotion, and enabling style transfer.  
+
+    \item \textbf{Evaluation:} Moving beyond BLEU/WER to semantic, human-centered, and LLM-based metrics.  
+
+    \item \textbf{Ethics:} Addressing risks like deepfake voices and protecting privacy in speech datasets.
+\end{itemize}
+
+\end{frame}
+% ---- sections/audio-nlp-eval/review_summary ----
+\section{Summary}
+
+\begin{frame}[allowframebreaks]{Final Summary: Key Takeaways}
+
+\begin{itemize}
+    \item Speech is a rich modality for natural language processing, bridging sound and meaning.
+
+    \item Audio features such as \textbf{MFCC}, \textbf{Mel}, and \textbf{Log-Mel} form the foundation for ASR and TTS systems.
+
+    \item The spoken interaction cycle involves \textbf{ASR → SLU → TTS}, enabling complete end-to-end communication.
+
+    \item \textbf{Evaluation}: WER measures transcription accuracy for ASR; human listening tests remain the reference for synthesis quality.
+
+    \item Future directions:
+    \begin{itemize}
+        \item More \textbf{end-to-end models} for robust and expressive speech understanding/synthesis.
+        \item Improved, \textbf{semantic and human-centered evaluation metrics}.
+        \item Stronger \textbf{ethical safeguards} against misuse.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+% ---- sections/audio-nlp-eval/references ----
+\section{References}
+
+\begin{frame}{}
+    \LARGE \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References \& Further Reading}
+    \small
+
+    \begin{thebibliography}{99}
+
+% Key Textbooks
+\bibitem{jurafsky2026slp3}
+Jurafsky, D., \& Martin, J. H. (2026). \textit{Speech \& Language Processing} (3rd edition draft). \url{https://web.stanford.edu/~jurafsky/slp3/}
+
+\bibitem{rabiner1993fundamentals}
+Rabiner, L., \& Juang, B.-H. (1993). \textit{Fundamentals of Speech Recognition}. Prentice Hall.
+
+\bibitem{deng2013paradigms}
+Deng, L., \& Li, X. (2013). Machine learning paradigms for speech recognition: An overview. \textit{IEEE Transactions on Audio, Speech, and Language Processing, 21}(5), 1060--1089.
+
+\bibitem{bishop2006pattern}
+Bishop, C. M. (2006). \textit{Pattern Recognition and Machine Learning}. Springer.
+
+% Features & Signal Processing
+\bibitem{kubichek1993mcd}
+Kubichek, R. F. (1993). Mel-cepstral distance measure for objective speech quality assessment. \textit{IEEE Pacific Rim Conference on Communications, Computers and Signal Processing (PACRIM)}, 125--128.
+
+% Seminal Papers (ASR)
+\bibitem{rabiner1989tutorial}
+Rabiner, L. (1989). A tutorial on hidden Markov models and selected applications in speech recognition. \textit{Proceedings of the IEEE, 77}(2), 257--286.
+
+\bibitem{graves2006ctc}
+Graves, A., Fernández, S., Gomez, F., \& Schmidhuber, J. (2006). Connectionist temporal classification: Labelling unsegmented sequence data with recurrent neural networks. \textit{ICML}, 369--376.
+
+\bibitem{hannun2017ctc}
+Hannun, A. (2017). Sequence modeling with CTC. \textit{Distill}. \url{https://distill.pub/2017/ctc/}
+
+\bibitem{graves2012rnn}
+Graves, A. (2012). Sequence transduction with recurrent neural networks. \textit{arXiv preprint arXiv:1211.3711}.
+
+\bibitem{chan2016las}
+Chan, W., Jaitly, N., Le, Q. V., \& Vinyals, O. (2016). Listen, attend and spell: A neural network for large vocabulary conversational speech recognition. \textit{ICASSP}, 4960--4964. arXiv:1508.01211.
+
+\bibitem{park2019specaugment}
+Park, D. S., Chan, W., Zhang, Y., Chiu, C.-C., Zoph, B., Cubuk, E. D., \& Le, Q. V. (2019). SpecAugment: A simple data augmentation method for automatic speech recognition. \textit{Interspeech}, 2613--2617. arXiv:1904.08779.
+
+\bibitem{gulati2020conformer}
+Gulati, A., Qin, J., Chiu, C.-C., et al. (2020). Conformer: Convolution-augmented transformer for speech recognition. \textit{Interspeech}, 5036--5040. arXiv:2005.08100.
+
+\bibitem{rekesh2023fastconformer}
+Rekesh, D., Koluguri, N. R., Kriman, S., et al. (2023). Fast Conformer with linearly scalable attention for efficient speech recognition. \textit{IEEE ASRU}, 1--8. arXiv:2305.05084.
+
+\bibitem{majumdar2021citrinet}
+Majumdar, S., Balam, J., Hrinchuk, O., Lavrukhin, V., Noroozi, V., \& Ginsburg, B. (2021). Citrinet: Closing the gap between non-autoregressive and autoregressive end-to-end models for automatic speech recognition. \textit{arXiv preprint arXiv:2104.01721}.
+
+\bibitem{radford2022whisper}
+Radford, A., Kim, J. W., Xu, T., Brockman, G., McLeavey, C., \& Sutskever, I. (2022). Robust speech recognition via large-scale weak supervision. \textit{arXiv preprint arXiv:2212.04356}.
+
+% Self-Supervised Speech Representations
+\bibitem{baevski2020wav2vec2}
+Baevski, A., Zhou, H., Mohamed, A., \& Auli, M. (2020). wav2vec 2.0: A framework for self-supervised learning of speech representations. \textit{NeurIPS 33}. arXiv:2006.11477.
+
+\bibitem{hsu2021hubert}
+Hsu, W.-N., Bolte, B., Tsai, Y.-H. H., Lakhotia, K., Salakhutdinov, R., \& Mohamed, A. (2021). HuBERT: Self-supervised speech representation learning by masked prediction of hidden units. \textit{IEEE/ACM Transactions on Audio, Speech, and Language Processing, 29}, 3451--3460. arXiv:2106.07447.
+
+\bibitem{chen2022wavlm}
+Chen, S., Wang, C., Chen, Z., et al. (2022). WavLM: Large-scale self-supervised pre-training for full stack speech processing. \textit{IEEE Journal of Selected Topics in Signal Processing, 16}(6), 1505--1518. arXiv:2110.13900.
+
+% Seminal Papers (TTS)
+\bibitem{wang2017tacotron}
+Wang, Y., et al. (2017). Tacotron: Towards end-to-end speech synthesis. \textit{arXiv preprint arXiv:1703.10135}.
+
+\bibitem{shen2018tacotron2}
+Shen, J., Pang, R., Weiss, R. J., et al. (2018). Natural TTS synthesis by conditioning WaveNet on mel spectrogram predictions. \textit{ICASSP}, 4779--4783. arXiv:1712.05884.
+
+\bibitem{oord2016wavenet}
+van den Oord, A., et al. (2016). WaveNet: A generative model for raw audio. \textit{arXiv preprint arXiv:1609.03499}.
+
+\bibitem{ren2021fastspeech2}
+Ren, Y., Hu, C., Tan, X., Qin, T., Zhao, S., Zhao, Z., \& Liu, T.-Y. (2021). FastSpeech 2: Fast and high-quality end-to-end text to speech. \textit{ICLR}. arXiv:2006.04558.
+
+\bibitem{kong2020hifigan}
+Kong, J., Kim, J., \& Bae, J. (2020). HiFi-GAN: Generative adversarial networks for efficient and high fidelity speech synthesis. \textit{NeurIPS 33}. arXiv:2010.05646.
+
+\bibitem{popov2021gradtts}
+Popov, V., Vovk, I., Gogoryan, V., Sadekova, T., \& Kudinov, M. (2021). Grad-TTS: A diffusion probabilistic model for text-to-speech. \textit{ICML}, PMLR 139, 8599--8608. arXiv:2105.06337.
+
+\bibitem{kim2021vits}
+Kim, J., Kong, J., \& Son, J. (2021). VITS: Conditional variational autoencoder with adversarial learning for end-to-end text-to-speech. \textit{ICML}. arXiv:2106.06103.
+
+% Diarization, Emotion & Visual Speech
+\bibitem{park2022diarization}
+Park, T. J., Kanda, N., Dimitriadis, D., Han, K. J., Watanabe, S., \& Narayanan, S. (2022). A review of speaker diarization: Recent advances with deep learning. \textit{Computer Speech \& Language, 72}, 101317. arXiv:2101.09624.
+
+\bibitem{lin2020diarization}
+Lin, Q., Hou, Y., \& Li, M. (2020). Self-attentive similarity measurement strategies in speaker diarization. \textit{Interspeech}, 284--288.
+
+\bibitem{bredin2020pyannote}
+Bredin, H., Yin, R., Coria, J. M., et al. (2020). pyannote.audio: Neural building blocks for speaker diarization. \textit{ICASSP}, 7124--7128.
+
+\bibitem{busso2008iemocap}
+Busso, C., Bulut, M., Lee, C.-C., et al. (2008). IEMOCAP: Interactive emotional dyadic motion capture database. \textit{Language Resources and Evaluation, 42}(4), 335--359.
+
+\bibitem{chen2023wav2vec2ser}
+Chen, L.-W., \& Rudnicky, A. (2023). Exploring wav2vec 2.0 fine tuning for improved speech emotion recognition. \textit{ICASSP}, 1--5. arXiv:2110.06309.
+
+\bibitem{ma2024emotion2vec}
+Ma, Z., Zheng, Z., Ye, J., Li, J., Gao, Z., Zhang, S., \& Chen, X. (2024). emotion2vec: Self-supervised pre-training for speech emotion representation. \textit{Findings of ACL 2024}, 15747--15760. arXiv:2312.15185.
+
+\bibitem{assael2016lipnet}
+Assael, Y. M., Shillingford, B., Whiteson, S., \& de Freitas, N. (2016). LipNet: End-to-end sentence-level lipreading. \textit{arXiv preprint arXiv:1611.01599}.
+
+\bibitem{chung2017lrs}
+Chung, J. S., Senior, A., Vinyals, O., \& Zisserman, A. (2017). Lip reading sentences in the wild. \textit{CVPR}. arXiv:1611.05358.
+
+% Toolkits
+\bibitem{ravanelli2021speechbrain}
+Ravanelli, M., et al. (2021). SpeechBrain: A general-purpose speech toolkit. \textit{arXiv preprint arXiv:2106.04624}.
+
+\bibitem{rivadocs}
+NVIDIA Riva, ASR models reference. \url{https://docs.nvidia.com/deeplearning/riva/user-guide/docs/reference/models/asr.html}
+
+% Evaluation
+\bibitem{itu800}
+ITU-T Recommendation P.800 (1996). \textit{Methods for Subjective Determination of Transmission Quality}. International Telecommunication Union, Geneva.
+
+\bibitem{papineni2002bleu}
+Papineni, K., Roukos, S., Ward, T., \& Zhu, W.-J. (2002). BLEU: A method for automatic evaluation of machine translation. \textit{ACL}.
+
+% Speech Datasets (ASR)
+\bibitem{panayotov2015librispeech}
+Panayotov, V., Chen, G., Povey, D., \& Khudanpur, S. (2015). LibriSpeech: An ASR corpus based on public domain audio books. \textit{ICASSP}.
+
+\bibitem{ardila2020commonvoice}
+Ardila, R., et al. (2020). Common Voice: A massively-multilingual speech corpus. \textit{LREC}, 4218--4222. arXiv:1912.06670.
+
+\bibitem{hernandez2018tedlium}
+Hernandez, F., Nguyen, V., Ghannay, S., Tomashenko, N., \& Estève, Y. (2018). TED-LIUM 3: Twice as much data and corpus repartition for experiments on speaker adaptation. \textit{Speech and Computer (SPECOM)}, LNCS 11096, 198--208. Springer.
+
+\bibitem{carletta2005ami}
+Carletta, J., et al. (2005). The AMI meeting corpus: A pre-announcement. \textit{MLMI}, LNCS 3869, 28--39. Springer.
+
+% Speech Datasets (TTS & SLU)
+\bibitem{ljspeech}
+LJSpeech dataset. \url{https://keithito.com/LJ-Speech-Dataset/}
+
+\bibitem{vctk}
+CSTR VCTK Corpus (version 0.92). \url{https://datashare.ed.ac.uk/handle/10283/3443}
+
+\bibitem{hifitts}
+Bakhturina, E., Lavrukhin, V., Ginsburg, B., \& Zhang, Y. (2021). Hi-Fi multi-speaker English TTS dataset. \textit{arXiv preprint arXiv:2104.01497}. Download: \url{https://www.openslr.org/109/}
+
+\bibitem{atis}
+ATIS intent/slot dataset. \url{https://www.kaggle.com/datasets/siddhadev/ms-cntk-atis}
+
+\bibitem{slurp}
+SLURP dataset (audio hosted on Zenodo). \url{https://github.com/pswietojanski/slurp}
+
+% Online Demos
+\bibitem{whisperdemo}
+Whisper ASR Demo. \url{https://huggingface.co/spaces/openai/whisper}
+
+\bibitem{tacotron2demo}
+Tacotron 2 + WaveGlow Demo. \url{https://colab.research.google.com/github/NVIDIA/DeepLearningExamples/blob/master/PyTorch/SpeechSynthesis/Tacotron2/notebooks/Tacotron2.ipynb}
+
+\bibitem{googlets}
+Google Cloud Text-to-Speech. \url{https://cloud.google.com/text-to-speech}
+
+\bibitem{coquitts}
+Coqui TTS (maintained fork). \url{https://github.com/idiap/coqui-ai-TTS}
+
+% Surveys
+\bibitem{li2022asr}
+Li, J. (2022). Recent advances in end-to-end automatic speech recognition. \textit{APSIPA Transactions on Signal and Information Processing, 11}(1), e8. arXiv:2111.01690.
+
+\bibitem{prabhavalkar2024e2e}
+Prabhavalkar, R., Hori, T., Sainath, T. N., Schlüter, R., \& Watanabe, S. (2024). End-to-end speech recognition: A survey. \textit{IEEE/ACM Transactions on Audio, Speech, and Language Processing, 32}, 325--351. arXiv:2303.03329.
+
+\bibitem{qin2021slu}
+Qin, L., Xie, T., Che, W., \& Liu, T. (2021). A survey on spoken language understanding: Recent advances and new frontiers. \textit{IJCAI}, 4577--4584. arXiv:2103.03095.
+
+\bibitem{tan2021tts}
+Tan, X., Qin, T., Soong, F., \& Liu, T.-Y. (2021). A survey on neural speech synthesis. \textit{arXiv preprint arXiv:2106.15561}.
+
+\end{thebibliography}
+
+\end{frame}
+
+\end{document} 

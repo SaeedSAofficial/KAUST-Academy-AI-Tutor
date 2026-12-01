@@ -1,0 +1,889 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/16_Stable_Diffusion.pdf
+% Flattened from LaTeX/Computer_Vision/16_Stable_Diffusion.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include project preamble files for consistency
+
+% Source credit at the foot of a frame. Plain \footnotetext prints the
+% (never incremented) footnote counter as a stray superscript zero.
+\newcommand{\srcnote}[1]{%
+  \begingroup
+  \renewcommand{\thefootnote}{}%
+  \footnotetext{#1}%
+  \addtocounter{footnote}{-1}%
+  \endgroup
+}
+
+\title[Stable Diffusion]{Stable Diffusion}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/stable-diffusion/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Stable Diffusion overview: text-to-image foundations and key components
+    \item Motivation and quick overview of the diffusion process
+    \item Attention-U-Net backbone: CNN/U-Net, time embedding, and cross-attention
+    \item Text conditioning: word vectors, transformers, and CLIP
+    \item Latent Diffusion Models: VAE compression, cross-attention, and the Stable Diffusion pipeline
+    \item Guidance and sampling: classifier-free guidance, negative prompts, samplers, and distillation
+    \item Customization: Textual Inversion, DreamBooth, LoRA, and ControlNet
+    \item Applications and lineage: Stable Video Diffusion, GLIDE, DALL·E~2, Imagen, SD~2.0, SDXL, SD~3 / 3.5, Nano Banana~2
+    \item Summary, limitations, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/stable-diffusion/overview ----
+\section{Stable Diffusion overview}
+
+\begin{frame}[allowframebreaks]{Stable Diffusion}
+    \textbf{What is Stable Diffusion?}
+    \begin{itemize}
+        \item The model that made high-quality text-to-image generation openly available (2022).
+        \item Built by the CompVis group (Ommer lab) with Runway, trained on a compute donation from Stability AI.
+        \item Open weights, which is what enabled the wide adoption and customization that followed.
+    \end{itemize}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/adv-img-gen/sd_sample_images_strip.png}
+        \caption*{\scriptsize Text-to-image samples from Stable Diffusion. Source: CompVis, \href{https://github.com/CompVis/stable-diffusion}{stable-diffusion} repository README (\texttt{merged-0007.png}).}
+    \end{figure}
+    
+    \framebreak
+
+    \textbf{Advantages}
+    \begin{itemize}
+        \item High-quality, diverse image generation.
+        \item Efficient training and inference due to latent space operations.
+        \item Open weights, so the model can be inspected, fine-tuned and redistributed.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{What do we need to make a good generative model?}
+    \begin{enumerate}
+        \item Method of learning to generate new images \hfill \textbf{Forward/reverse diffusion}
+        \item Way to link text and images \hfill \textbf{Text-image representation model}
+        \item Way to compress images \hfill \textbf{Autoencoder}
+        \item Way to add in good inductive biases \hfill \textbf{U-net architecture} $+$ \textbf{`attention'}
+    \end{enumerate}
+    \vspace{1em}
+    \textit{Making a ‘good’ generative model is about making all these parts work together well!}
+\end{frame}
+% ---- sections/stable-diffusion/motivation ----
+\section{Motivation}
+\begin{frame}[plain]
+  \centering
+  \vspace{2cm}
+  {\textcolor{blue}{\Huge Generative Modeling}}
+\end{frame}
+
+\begin{frame}{Where We Left Off}
+    \begin{itemize}\itemsep0.4em
+        \item GANs and VAEs made image synthesis work, but each pays for it: GANs with unstable training and mode collapse, VAEs with blurry samples.
+        \item Diffusion models replace one hard optimisation with many easy ones. The objective is a simple regression onto the added noise, training is stable, and sample quality is state of the art.
+        \item The price is \textbf{iterative sampling}: hundreds of network evaluations per image. Most of this lecture is about paying that price down, by moving to a latent space, by better samplers, and by distillation.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.82\textheight,width=\textwidth,keepaspectratio]{images/diffusion/architecture.png}
+        \caption*{\scriptsize I. Aristimu\~{n}o, \href{https://www.marvik.ai/blog/an-introduction-to-diffusion-models-and-stable-diffusion}{An Introduction to Diffusion Models and Stable Diffusion}, Marvik blog, 2023}
+    \end{figure}
+\end{frame}
+% ---- sections/stable-diffusion/introduction ----
+\begin{frame}{Quick Overview}
+    \begin{itemize}
+        \item \textbf{Forward:} Clean $\rightarrow$ Noise (additive Gaussian steps)
+        \item \textbf{Reverse:} Learn \textbf{U-Net} to remove noise step by step
+        \item \textbf{Training:} Model predicts the noise added
+        \item \textbf{Sampling:} Roll back from pure noise to a data sample
+    \end{itemize}
+\end{frame}
+% ---- sections/stable-diffusion/unet ----
+\section{Stable Diffusion Core Backbone: Attention-U-Net Architecture}
+
+\begin{frame}[plain]
+    \centering
+    \vspace{2cm}
+    {\Huge \textcolor{blue}{Stable Diffusion Core Backbone:}\\[1em]
+     \textbf{Attention-U-Net Architecture}}
+\end{frame}
+
+\newcommand{\binxuwSdCaption}{%
+  {\scriptsize Binxu Wang \& John Vastola, \href{https://binxuw.scholars.harvard.edu/sites/g/files/omnuum11221/files/binxuw/files/stable_diffusion_a_tutorial.pdf}{Stable Diffusion: A Tutorial (Harvard ML from Scratch)}, 2022.}%
+}
+
+\begin{frame}{Refresher: Convolutional Neural Network}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\itemsep0.35em\footnotesize
+        \item CNN parametrizes a function over images.
+        \item \textbf{Motivation:}
+        \begin{itemize}
+          \item Features are translationally invariant.
+          \item Extract features at different scales / abstraction levels.
+        \end{itemize}
+        \item \textbf{Key modules:}
+        \begin{itemize}
+          \item Convolution
+          \item Downsampling (max-pool)
+        \end{itemize}
+        \item Features of larger scale (larger receptive field) $\Rightarrow$ higher abstraction level.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/stable-diffusion/cnn_refresher.png}\\[0.25em]
+      \binxuwSdCaption
+  \end{columns}
+\end{frame}
+
+\begin{frame}{CNN + inverted CNN $\Rightarrow$ U-Net}
+      \begin{itemize}
+        \item An inverted CNN (generator) can generate images.
+        \item CNN + inverted CNN can model an image-to-image function.
+        \item \textbf{Down sampling:} convolution.
+        \item \textbf{Up sampling:} transposed convolution.
+      \end{itemize}
+\end{frame}
+
+\begin{frame}{U-Net: A Natural Architecture for Image-to-Image Functions}
+    \centering
+    \includegraphics[width=0.8\linewidth,height=0.6\textheight,keepaspectratio]{images/stable-diffusion/unet.png}\\[0.25em]
+    \binxuwSdCaption
+\end{frame}
+
+
+\begin{frame}{Note: Add Time Dependency}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+    \footnotesize
+    \textbf{The score function is \textit{time-dependent}.}
+    \begin{itemize}
+      \item[] Target: $s(x, t) = \nabla_x \log p_t(x)$, the score of the noised marginal at time $t$. It is the same object the noise predictor learns, up to a scale: $s(x,t) \approx -\epsilon_\theta(x,t)/\sigma_t$.
+    \end{itemize}
+    \vspace{0.7em}
+    \textbf{Add time dependency}
+    \begin{itemize}
+      \item Assume time dependency is spatially homogeneous.
+      \item Add one scalar value per channel $f(t)$.
+      \item Parametrize $f(t)$ by MLP/linear of Fourier basis.
+      \begin{itemize}
+        \item[\hspace{0.5em}--] Fourier features: $[\sin\,\omega_i t,\, \cos\,\omega_i t,\, \ldots]$
+      \end{itemize}
+    \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \includegraphics[width=0.96\linewidth,height=0.7\textheight,keepaspectratio]{images/stable-diffusion/add_time_dimension.png}\\[0.25em]
+      \binxuwSdCaption
+  \end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{U-Net in Stable Diffusion}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+      \includegraphics[width=0.99\linewidth,height=0.74\textheight,keepaspectratio]{images/stable-diffusion/attention.png}\\[0.25em]
+      \binxuwSdCaption
+    \column{0.56\textwidth}
+      \scriptsize
+      \begin{itemize}\footnotesize
+        \item Input convolution: Projects 4-channel input $\rightarrow$ 320 channels using a 2D convolution.
+        \item Time embedding: inject time information into the network.
+        \item Downsampling: sometimes interleaved with cross-attention.
+        \item Mid block: applies additional residual and (cross-)attention operations.
+        \item Upsampling, normalization, activation, output convolution.
+      \end{itemize} 
+  \end{columns}
+\end{frame}
+
+\begin{frame}{How to Understand Prompts: Language Model Refresher}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}
+        \item Meaning of a word depends on context, not always the same.
+        \item Example: ``I \emph{book} a ticket to buy that \emph{book}.''
+        \item Word vectors should depend on context.
+        \item Transformers let each word absorb influence from other words to become contextualized.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/stable-diffusion/contextual_word_vectors.png}\\[0.25em]
+      \binxuwSdCaption
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Learning Word Vectors: GPT, BERT \& CLIP}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\itemsep0.35em\footnotesize
+        \item Self-supervised learning of word representations.
+        \item Predict missing / next words in a sentence (BERT, GPT).
+        \item Contrastive learning: match image and text (CLIP).
+        \item Downstream classifiers can decode part of speech, sentiment, \ldots
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/stable-diffusion/learning_word_vectors_gpt_bert_clip.png}\\[0.25em]
+      \binxuwSdCaption
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Joint Representation for Vision and Language: CLIP}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}
+        \item Learn a joint encoding space for text captions and images.
+        \item Maximize representation similarity between an image and its caption.
+        \item Minimize similarity for other pairs.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/stable-diffusion/clip_joint_representation.png}\\[0.25em]
+      {\scriptsize
+        Adapted from: Radford et al., \href{https://arxiv.org/abs/2103.00020}{CLIP, arXiv:2103.00020}
+      }
+ 
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Choice of Text Encoding}
+      \begin{itemize}
+        \item Encoder in Stable Diffusion v1: frozen, pre-trained CLIP ViT-L/14 text encoder. Later versions differ: SD~2 uses OpenCLIP ViT-H/14, SDXL two encoders, SD~3 adds T5-XXL.
+        \item Word vectors can also be randomly initialized and learned online.
+        \item \textbf{Other conditional signals:}
+        \begin{itemize}
+          \item Object categories (e.g.\ Shark, Trout): one vector per class.
+          \item Face attributes (e.g.\ \{female, blonde hair, with glasses\}): one vector per attribute.
+        \end{itemize}
+        \item Time to be creative!
+      \end{itemize}
+\end{frame}
+% ---- sections/stable-diffusion/latent-diffusion ----
+\section{Latent Diffusion and Stable Diffusion}
+
+\begin{frame}[plain]
+    \centering
+    \vspace{2cm}
+    {\Huge \textcolor{blue}{Stable Diffusion:}\\[1em]
+     \textbf{A Latent Diffusion Model (LDM)}}
+\end{frame}
+
+\begin{frame}{Perceptual vs.\ Semantic Compression}
+  Pixel-space diffusion is redundant: the U-Net spends capacity on imperceptible high-frequency detail.
+  \textbf{Stable Diffusion} (Rombach et al., 2022) decouples:
+  \begin{enumerate}
+    \item \textbf{Perceptual compression (VAE):} $\mathcal{E}: \mathbf{x} \mapsto \mathbf{z}$; remove imperceptible spatial detail, preserve layout.
+    \item \textbf{Semantic generation (LDM):} run diffusion on $\mathbf{z}$; lower memory, faster training.
+    \item \textbf{Decode:} $\mathcal{D}(\mathbf{z}) \mapsto \mathbf{x}$; project back to pixels.
+  \end{enumerate}
+  Typical spatial downsampling: $8\times$ (e.g., $512 \times 512 \times 3$ pixels $\rightarrow$ $64 \times 64 \times 4$ latents, a $\sim$48$\times$ reduction in dimensions).
+\end{frame}
+
+\begin{frame}{Cross-Attention: Injecting Text into the U-Net}
+  \textbf{Pipeline:} CLIP text encoder $\rightarrow$ token embeddings $\mathbf{c} \in \mathbb{R}^{L \times d}$.
+  \begin{itemize}
+    \item \textbf{Self-attention:} Q, K, V all come from spatial latent features; provides global visual coherence.
+    \item \textbf{Cross-attention:} Q from spatial features; K, V from the text embeddings; aligns latent spatial positions with prompt tokens.
+  \end{itemize}
+  \[
+    \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V
+  \]
+  Scaling by $\sqrt{d_k}$ prevents softmax saturation in high dimensions.\\[0.3em]
+  {\footnotesize Token length $L \leq 77$ (CLIP); multi-head attention throughout the U-Net blocks.}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{What is a Latent Space?}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.25\textheight,keepaspectratio]{images/diffusion/latent-space-diffusion.png}
+        \caption*{\scriptsize Vahdat, Kreis \& Kautz, \href{https://arxiv.org/abs/2106.05931}{Score-based Generative Modeling in Latent Space}, NeurIPS 2021, Fig.~1}
+    \end{figure}
+    \begin{itemize}
+        \setlength{\itemsep}{-0.5em}
+        \item A \textbf{latent space} is an abstract, compressed space where high-dimensional data (like images) is represented in a lower-dimensional form.
+        \item Think of it as a hidden layer of meaning: each point in this space represents a potential image or concept.
+        \item In classical models like GANs or VAEs, the latent space is directly sampled from (e.g., a vector $\mathbf{z}$), and the generator turns it into an image.
+        \item \textbf{Latent} space = ``Hidden space of ideas or features''
+        \item Note that even a pixel-space diffusion model has a latent code: the initial noise vector. Changing it gives a different image, and interpolating it morphs between images.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Latent Diffusion?}
+    \begin{itemize}
+        \item \textbf{Traditional pixel-space diffusion models are computationally expensive}: they operate directly on high-dimensional images, making both training and inference costly.
+        \item \textbf{Latent diffusion reduces computational cost} by performing the diffusion process in a compressed, lower-dimensional latent space, while still maintaining high-quality image generation.
+        \item This efficiency enables more complex and practical applications, such as text-guided generation and flexible image editing.
+        \item \textbf{How is this achieved?} Instead of working in pixel space, we learn a compressed latent space using a Variational Autoencoder (VAE) with very low KL divergence weight (e.g., $10^{-6}$). This yields a compact representation suitable for diffusion.
+        \item This mirrors the two-stage recipe of VQGAN: compress to a discrete or continuous code with an autoencoder, then model the distribution over that code.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Latent Diffusion Models: Visual Overview}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/ldm_architecture_rombach.png}
+        \caption*{\scriptsize Source: Rombach et al., ``High-Resolution Image Synthesis with Latent Diffusion Models'', CVPR 2022, Fig.~3.}
+    \end{figure}
+\end{frame}
+
+% ---- sections/stable-diffusion/guidance-and-sampling ----
+\section{Guidance and Sampling}
+\begin{frame}[plain]
+    \centering
+    \vspace{2cm}
+    {\Huge \textcolor{blue}{Stable Diffusion:}\\[1em]
+     \textbf{Guidance and Sampling}}
+\end{frame}
+
+\begin{frame}{Classifier-Free Guidance (CFG)}
+  \begin{itemize}\itemsep0.3em
+    \item Conditioning alone follows the prompt only loosely; every real system amplifies it with \textbf{classifier-free guidance} (Ho \& Salimans, 2022).
+    \item \textbf{Training trick:} replace the text conditioning with a null token for a random fraction of training \emph{examples} ($\sim$10\%), so one network learns both a \textbf{conditional} and an \textbf{unconditional} noise prediction.
+    \item \textbf{At sampling time}, run both and \textbf{extrapolate}:
+    \[
+    \hat{\epsilon} = \epsilon_\theta(x_t, \varnothing) + w \left[ \epsilon_\theta(x_t, c) - \epsilon_\theta(x_t, \varnothing) \right]
+    \]
+    \item The guidance scale $w$ trades \textbf{prompt fidelity} against \textbf{diversity}: $w = 1$ is plain conditional sampling; SD v1 defaults to $w \approx 7.5$; too high causes oversaturated, artifact-prone images.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{CFG, Geometrically}
+  \begin{figure}
+    \centering
+    \includegraphics[height=0.5\textheight, width=\textwidth, keepaspectratio]{images/stable-diffusion/cfg_guidance_vectors.png}
+  \end{figure}
+  \begin{itemize}
+    \item Each denoising step pushes the sample \textbf{past} the conditional prediction, away from the unconditional one: whatever the prompt adds gets amplified.
+    \item \textbf{Negative prompts} reuse the same mechanism: replace the unconditional branch with an embedding of what you do \emph{not} want, and the extrapolation pushes away from it.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Samplers: From 1000 Steps to 20}
+  \begin{itemize}\itemsep0.28em
+    \item DDPM training uses $\sim$1000 noise levels, but sampling does not have to visit all of them.
+    \item \textbf{DDIM} (Song et al., 2021): a deterministic sampler over the same trained model; skips steps and enables consistent latent-space edits. Typically 20--50 steps.
+    \item \textbf{ODE-solver view:} sampling is integrating a differential equation, so better integrators reach good quality in fewer steps. Euler is first order but works well on the probability-flow ODE with a good noise schedule; DPM-Solver++ and Heun are higher order.
+    \item \textbf{Distillation} goes further, to 1--4 steps: latent consistency models (LCM), adversarial diffusion distillation (SDXL Turbo), and SD 3.5 \textbf{Large Turbo} all distill a many-step teacher into a few-step student.
+    \item Practical takeaway: the model, the sampler, and the step count are \textbf{independent choices}; most quality-speed tuning happens here.
+  \end{itemize}
+\end{frame}
+% ---- sections/stable-diffusion/customization ----
+\section{Customizing Stable Diffusion}
+\begin{frame}[plain]
+    \centering
+    \vspace{2cm}
+    {\Huge \textcolor{blue}{Stable Diffusion:}\\[1em]
+     \textbf{Customizing Stable Diffusion}}
+\end{frame}
+
+\begin{frame}{Personalization: Textual Inversion, DreamBooth, LoRA}
+  \begin{itemize}\itemsep0.3em
+    \item Open weights made SD the platform people \textbf{fine-tune}; three techniques cover most of it:
+    \item \textbf{Textual Inversion} (Gal et al., 2023): learn a \textbf{new token embedding} for a concept from a few images; the rest of the model stays frozen ($\sim$kilobytes per concept).
+    \item \textbf{DreamBooth} (Ruiz et al., 2023): fine-tune the model itself to bind a \textbf{rare token} to a specific subject (your pet, a product), with a prior-preservation loss against forgetting the class.
+    \item \textbf{LoRA} (Hu et al., 2022): train \textbf{low-rank adapters} on the attention weights instead of the full model; megabytes instead of gigabytes, composable, and cheap to share. The de facto standard for style and character adaptation.
+  \end{itemize}
+\end{frame}
+
+% ---- sections/stable-diffusion/dreambooth ----
+\begin{frame}[allowframebreaks]{DreamBooth}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth,height=0.5\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-1.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+\textbf{What is DreamBooth?}
+\begin{itemize}
+    \item A method for fine-tuning large diffusion models on a small number of images.
+    \item Developed by Google Research; published at CVPR 2023.
+    \item Allows personalization of generative models with minimal data.
+\end{itemize}
+
+\framebreak
+\textbf{Key Concepts}
+\begin{itemize}
+    \item \textbf{Personalization:} Adapts a pre-trained model to generate images of specific subjects (e.g., pets, people).
+    \item \textbf{Fine-tuning:} Uses a small set of images to adjust the model's parameters.
+    \item \textbf{Text Conditioning:} Uses text prompts to guide image generation.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-2.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+
+\textbf{How Does DreamBooth Personalize Models?}
+\begin{itemize}
+    \item DreamBooth teaches a model to recognize a new subject using just a few photos.
+    \item After training, the model can create new images of that subject in different places or situations.
+    \item This is called ``few-shot'' learning: only a few examples are needed.
+\end{itemize}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-3.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+
+\textbf{How Do We Tell the Model About the New Subject?}
+\begin{itemize}
+    \item We bind the subject to a \textit{rare token}: an existing vocabulary token that the model has almost never seen in training.
+    \item For example: ``a photo of \texttt{sks dog} at the beach'' (\texttt{sks} is the community convention popularised by the \texttt{diffusers} examples, not a token from the paper).
+    \item The model learns to link this rare-token to the subject in your photos.
+\end{itemize}
+
+\framebreak
+
+\textbf{Why Use Rare-tokens?}
+\begin{itemize}
+    \item Rare tokens are existing vocabulary tokens that appear very infrequently, so they carry a weak prior and are easy to rebind.
+    \item This avoids mixing up your subject with things the model already knows.
+\end{itemize}
+
+\framebreak
+
+\textbf{How Does DreamBooth Avoid Forgetting?}
+\begin{itemize}
+    \item If we only train on your subject, the model might forget how to make other images.
+    \item To prevent this, we also show it regular class prompts (like ``a photo of a dog'').
+    \item We use a special loss to balance learning the new subject and keeping old knowledge:
+    \[
+        \mathcal{L}_{\text{total}} = \mathcal{L}_{\text{subject}} + \lambda \mathcal{L}_{\text{prior}}
+    \]
+    where:
+    \begin{itemize}
+        \item $\mathcal{L}_{\text{subject}}$ = loss for your subject (rare-token prompt)
+        \item $\mathcal{L}_{\text{prior}}$ = loss for general class (class prompt)
+        \item $\lambda$ = weight to balance the two
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{DreamBooth: Results}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-result-1.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-result-2.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-result-3.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-result-4.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/dreambooth-result-5.png}
+    \caption*{\scriptsize Source: Ruiz et al., \href{https://arxiv.org/abs/2208.12242}{``DreamBooth''}, CVPR 2023.}
+\end{figure}
+\end{frame}% ---- sections/stable-diffusion/lora ----
+\begin{frame}[allowframebreaks]{Low-Rank Adaptation (LoRA)}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/adv-img-gen/lora-1.png}
+    \caption*{\scriptsize Source: Hu et al., \href{https://arxiv.org/abs/2106.09685}{``LoRA: Low-Rank Adaptation of Large Language Models''}, ICLR 2022.}
+\end{figure}
+
+\framebreak
+
+\large \textbf{LoRA Overview}\\[0.5ex]
+Low-Rank Adaptation (LoRA) is a technique for efficient fine-tuning of large neural networks. Instead of updating all parameters, LoRA injects trainable low-rank matrices into each layer, significantly reducing the number of trainable parameters.
+
+\textbf{Key Idea:} Decompose the weight update $\Delta W$ as a product of two low-rank matrices:
+\begin{equation}
+    \Delta W = B A
+\end{equation}
+where $B \in \mathbb{R}^{d \times r}$ and $A \in \mathbb{R}^{r \times k}$, with $r \ll \min(d, k)$. Following Hu et al., $A$ is the down-projection (random Gaussian init) and $B$ the up-projection (initialised to zero), so $\Delta W = 0$ at the start of training.
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/adv-img-gen/lora-2.png}
+    \caption*{\scriptsize Source: Hu et al., \href{https://arxiv.org/abs/2106.09685}{``LoRA: Low-Rank Adaptation of Large Language Models''}, ICLR 2022.}
+\end{figure}
+
+\framebreak
+
+\large \textbf{LoRA in Linear Layers}\\[0.5ex]
+Consider a linear layer with weight $W_0 \in \mathbb{R}^{d \times k}$. In LoRA, the forward pass is modified as:
+\begin{equation}
+    y = W_0 x + \frac{\alpha}{r} B A x
+\end{equation}
+where $\alpha$ is a constant scaling factor and only $A$ and $B$ are updated during fine-tuning. Dividing by $r$ keeps the size of the update roughly independent of the rank, so $r$ can be changed without retuning the learning rate.
+
+\textbf{Parameter Efficiency:} The number of trainable parameters is reduced from $d \times k$ to $r \times (d + k)$.
+
+\framebreak
+\large \textbf{LoRA Training Objective}\\[0.5ex]
+The training objective remains the same as standard fine-tuning, e.g., minimizing a loss function $\mathcal{L}$:
+\begin{equation}
+    \min_{A, B} \mathcal{L}(\hat{y}, y)
+\end{equation}
+where $\hat{y}$ is the model output and $y$ is the ground truth.
+
+\textbf{Regularization:} The rank bound is structural, not a penalty: $\Delta W = BA$ has rank at most $r$ by construction. Weight decay or dropout on the adapter branch can still be added to limit overfitting.
+
+\framebreak
+\large \textbf{LoRA in Attention Mechanisms}\\[0.5ex]
+LoRA is commonly applied to the query and value projection matrices in attention layers:
+\begin{align}
+    W_q' &= W_q + \Delta W_q = W_q + \tfrac{\alpha}{r} B_q A_q \\
+    W_v' &= W_v + \Delta W_v = W_v + \tfrac{\alpha}{r} B_v A_v
+\end{align}
+where $B_q, A_q, B_v, A_v$ are the low-rank factors for the query and value projections, respectively.
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/adv-img-gen/lora-3.png}
+    \caption*{\scriptsize Source: Hu et al., \href{https://arxiv.org/abs/2106.09685}{``LoRA: Low-Rank Adaptation of Large Language Models''}, ICLR 2022.}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/adv-img-gen/lora-4.png}
+    \caption*{\scriptsize Source: Hu et al., \href{https://arxiv.org/abs/2106.09685}{``LoRA: Low-Rank Adaptation of Large Language Models''}, ICLR 2022.}
+\end{figure}
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/adv-img-gen/lora-5.png}
+    \caption*{\scriptsize Source: Hu et al., \href{https://arxiv.org/abs/2106.09685}{``LoRA: Low-Rank Adaptation of Large Language Models''}, ICLR 2022.}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{images/adv-img-gen/lora-6.png}
+    \caption*{\scriptsize Source: Hu et al., \href{https://arxiv.org/abs/2106.09685}{``LoRA: Low-Rank Adaptation of Large Language Models''}, ICLR 2022.}
+\end{figure}
+\end{frame}
+\begin{frame}{Spatial Control: ControlNet}
+  \begin{itemize}\itemsep0.3em
+    \item Text describes \emph{what}; it is poor at \emph{where}. \textbf{ControlNet} (Zhang et al., 2023) adds spatial conditioning: edge maps, human pose, depth, sketches, segmentation.
+    \item Mechanism: clone the U-Net encoder into a \textbf{trainable copy} that ingests the condition image, keep the original weights \textbf{frozen}, and connect the copy through \textbf{zero-initialized convolutions} so training starts from a no-op and cannot damage the base model.
+    \item Result: precise layout control with modest paired data, reusing everything the base model knows.
+    \item Together with LoRA and inpainting, this is why an open 2022 model still anchors production pipelines today.
+  \end{itemize}
+\end{frame}
+% ---- sections/stable-diffusion/applications ----
+\section{Applications}
+\begin{frame}[plain]
+    \centering
+    \vspace{2cm}
+    {\Huge \textcolor{blue}{Stable Diffusion:}\\[1em]
+     \textbf{Applications and Lineage}}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Application: Stable Video Diffusion}
+    \begin{itemize}
+        \item Initialize from Stable Diffusion.
+        \item Add temporal layers (e.g., 1D Conv, temporal attention).
+        \item Finetune on video data.
+        \item Data pipeline:
+        \begin{itemize}
+            \item Scrape \textbf{unlabeled} videos from the internet.
+            \item Use image and video captioners to generate synthetic text labels.
+            \item Apply aggressive data filtering using several heuristics (CLIP score, optical flow score, aesthetic scores, OCR, etc.).
+        \end{itemize}
+    \end{itemize}
+    
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/adv-img-gen/sd_video_diffusion_samples.png}
+        \caption*{\scriptsize Source: Blattmann et al., \href{https://arxiv.org/abs/2311.15127}{``Stable Video Diffusion''}, 2023; sample tile from the release repository \href{https://github.com/Stability-AI/generative-models}{Stability-AI/generative-models}.\quad \href{https://drive.google.com/file/d/19XVG5MpxMRXP1hwHETkP_prlbHOcuTSj/view?usp=sharing}{Animated version}.}
+    \end{figure}
+
+\end{frame}
+
+\begin{frame}{Lineage: From GLIDE to Stable Diffusion}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{GLIDE} (Nichol et al., 2021): a 3.5B-parameter text-conditional diffusion model. It compared CLIP guidance against classifier-free guidance and found human raters preferred the latter; fine-tuning it gave text-driven inpainting.
+    \item \textbf{DALL·E~2} (Ramesh et al., 2022): two stages, a \textbf{prior} mapping a caption to a CLIP image embedding and a \textbf{decoder} diffusing an image from it. The shared CLIP space is what buys image variations and zero-shot edits.
+    \item \textbf{Imagen} (Saharia et al., 2022): a \textbf{frozen}, text-only language model (T5-XXL) as the text encoder. Its headline finding is that scaling the language model improves fidelity and image-text alignment far more than scaling the image diffusion model.
+    \item \textbf{Stable Diffusion} (Rombach et al., 2022): all three of the above denoise at pixel resolution and stack upsamplers on top. SD instead moves the diffusion into a \textbf{VAE latent space}, which is what made an openly released model that runs on a single consumer GPU possible.
+  \end{itemize}
+  \srcnote{GLIDE \href{https://arxiv.org/abs/2112.10741}{arXiv:2112.10741}; DALL·E~2 \href{https://arxiv.org/abs/2204.06125}{arXiv:2204.06125}; Imagen \href{https://arxiv.org/abs/2205.11487}{arXiv:2205.11487}; LDM \href{https://arxiv.org/abs/2112.10752}{arXiv:2112.10752}.}
+\end{frame}
+
+\begin{frame}{Application: Stable Diffusion 2.0}
+  \footnotesize
+  \textbf{What changed vs.\ Stable Diffusion v1?}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{New text encoder:} OpenCLIP (LAION + Stability AI) replaces CLIP ViT-L/14, giving stronger language understanding and image quality.
+    \item \textbf{Native resolutions:} text-to-image at \textbf{512$\times$512} and \textbf{768$\times$768}.
+    \item \textbf{Upscaler diffusion:} $\times 4$ super-resolution (e.g.\ 128$\rightarrow$512).
+    \item \textbf{depth2img:} depth-guided image-to-image; structure-preserving synthesis from inferred depth + text.
+    \item \textbf{Updated inpainting:} text-guided inpainting fine-tuned on the Stable Diffusion 2.0 base model.
+  \end{itemize}
+  \srcnote{\href{https://stability.ai/news-updates/stable-diffusion-v2-release}{Lopez, ``Stable Diffusion 2.0 Release,'' Stability AI (Nov 2022).}}
+\end{frame}
+
+\begin{frame}{Stable Diffusion 2.0: Upscaler Diffusion}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+      \footnotesize
+      \begin{itemize}\itemsep0.35em
+        \item Dedicated \textbf{upscaler diffusion} model enhances resolution by \textbf{$\times 4$}.
+        \item Example: \textbf{128$\times$128} low-res sample $\rightarrow$ \textbf{512$\times$512} output.
+      \end{itemize}
+    \column{0.54\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.68\textheight,keepaspectratio]{images/stable-diffusion/upscaler_crop.png}\\[0.15em]
+      {\scriptsize Left: 128$\times$128.\quad Right: 512$\times$512 upscaled.}
+  \end{columns}
+  \srcnote{\href{https://stability.ai/news-updates/stable-diffusion-v2-release}{Stability AI, Stable Diffusion 2.0 Release.}}
+\end{frame}
+
+\begin{frame}{Stable Diffusion 2.0: depth2img}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+      \begin{itemize}\itemsep0.35em
+        \item \textbf{depth2img} infers depth from an input image, then generates new images conditioned on \textbf{text + depth}.
+        \item Enables structure-preserving image-to-image and shape-conditional synthesis.
+        \item Can produce radically different appearances while preserving spatial coherence and depth.
+      \end{itemize}
+    \column{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.34\textheight,keepaspectratio]{images/stable-diffusion/depth2img_crop.png}\\[0.2em]
+      \includegraphics[width=\linewidth,height=0.34\textheight,keepaspectratio]{images/stable-diffusion/depth2img_coherence_frame0.png}\\[0.1em]
+      {\scriptsize Input $\rightarrow$ variants (top); depth coherence preserved (bottom).}
+  \end{columns}
+  \srcnote{\href{https://stability.ai/news-updates/stable-diffusion-v2-release}{Stability AI, Stable Diffusion 2.0 Release.}}
+\end{frame}
+
+\begin{frame}{Stable Diffusion 2.0: Inpainting}
+  \centering
+  \includegraphics[width=0.62\linewidth,height=0.72\textheight,keepaspectratio]{images/stable-diffusion/inpainting_frame0.png}\\[0.2em]
+  {\scriptsize Text-guided inpainting model fine-tuned on the SD~2.0 text-to-image base.}
+  \srcnote{\href{https://stability.ai/news-updates/stable-diffusion-v2-release}{Stability AI, Stable Diffusion 2.0 Release.}}
+\end{frame}
+
+\begin{frame}{Application: SDXL}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{SDXL} (Podell et al., 2023): the scaled-up successor to SD 2; for a long time the most-used open text-to-image model.
+    \item A 2.6B-parameter U-Net (about 3$\times$ the 860M of SD 1/2) with \textbf{two text encoders} used together (OpenCLIP ViT-bigG + CLIP ViT-L).
+    \item Native \textbf{1024$\times$1024} generation, plus micro-conditioning on image size and crop so the model learns from mixed-resolution data without artifacts.
+    \item Optional \textbf{refiner} model: a second latent-diffusion stage specialized in high-frequency detail.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Inside Stable Diffusion 3: MM-DiT and Rectified Flow}
+  \begin{itemize}\itemsep0.28em
+    \item SD 3 changes both the backbone and the training objective (Esser et al., 2024).
+    \item \textbf{Backbone:} the U-Net is replaced by a \textbf{multimodal diffusion transformer (MM-DiT)}, following the DiT line (Peebles \& Xie, 2023): text and image tokens flow through a joint transformer with separate weights per modality.
+    \item \textbf{Objective:} \textbf{rectified flow}, i.e.\ flow matching on straight noise-data paths, instead of the DDPM objective; the paper's ablations found it superior at scale. (Flow matching was covered earlier in the course.)
+    \item \textbf{Text encoders:} two CLIP encoders plus \textbf{T5-XXL} for long, compositional prompts and better in-image text.
+    \item \textbf{FLUX.1} from Black Forest Labs (2024), a lab founded by members of the team behind VQGAN, Latent Diffusion and Stable Diffusion, continues this rectified-flow-transformer lineage as the strongest open release of its generation.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Stable Diffusion 3.5: Model Family and Hardware Footprint}
+    \centering
+    \includegraphics[width=\linewidth,height=0.29\textheight,keepaspectratio]{images/stable-diffusion/benchmark_medium_crop.png}\\[0.2em]
+    {\scriptsize Source: Stability AI, \href{https://stability.ai/news-updates/introducing-stable-diffusion-3-5}{``Introducing Stable Diffusion 3.5''} (Oct 2024).}
+      \begin{itemize}\itemsep0.35em
+        \item \textbf{Customizability:} Large (8.1B), Large Turbo (8.1B) and Medium (2.5B) models.
+        \item \textbf{Efficient Performance:} Optimized to run on standard consumer hardware; Medium and Large Turbo require no specialized GPUs.
+        \item \textbf{Highly Accessible:} Medium needs 9.9\,GB of VRAM excluding the text encoders, making advanced diffusion imaging feasible on most consumer GPUs.
+      \end{itemize}
+\end{frame}
+
+\begin{frame}[t]{Application: Nano Banana 2 -- Google DeepMind}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/stable-diffusion/nano_banana2_world_knowledge.png}
+        \caption*{Examples: water-cycle infographic and cloud-type comparison.}
+    \end{figure}
+    \srcnote{\href{https://blog.google/innovation-and-ai/technology/ai/nano-banana-2/}{Raisinghani, ``Nano Banana 2: Combining Pro capabilities with lightning-fast speed,'' The Keyword, Google blog (Feb 2026).}}
+    \begin{itemize}
+        \item A closed-weight \textbf{Gemini} image model rather than a latent diffusion model, included here for contrast. It builds on Google's Gemini Image line: Nano Banana (2025) $\rightarrow$ Nano Banana Pro $\rightarrow$ Nano Banana 2.
+        \item Production-ready output: multiple aspect ratios and resolutions from 512px to 4K.
+    \end{itemize}
+\end{frame}
+% ---- sections/stable-diffusion/summary ----
+\section{Summary \& Limitations}
+\begin{frame}[plain]
+    \centering
+    \vspace{2cm}
+    {\Huge \textcolor{blue}{Stable Diffusion:}\\[1em]
+     \textbf{Summary \& Limitations}}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Summary}
+  \textbf{From diffusion to Stable Diffusion}
+  \begin{itemize}\itemsep0.35em
+    \item Diffusion models learn to reverse a gradual noising process; sampling remains iterative but training is stable and scalable.
+    \item \textbf{Latent Diffusion (LDM):} denoise in a VAE-compressed latent space ($\sim 8\times$ downsampling) rather than full pixel space: lower memory and faster training/inference.
+  \end{itemize}
+
+  \framebreak
+
+  \textbf{Core architecture}
+  \begin{itemize}\itemsep0.35em
+    \item \textbf{Attention U-Net:} encoder--decoder with skip connections; downsampling / upsampling for multiscale features.
+    \item \textbf{Time conditioning:} Fourier-feature time embeddings added per channel.
+    \item \textbf{Text conditioning:} CLIP (ViT-L/14 in SD v1) maps prompts to token embeddings; cross-attention injects language into the U-Net.
+  \end{itemize}
+
+  \framebreak
+
+  \textbf{Using and steering the model}
+  \begin{itemize}\itemsep0.35em
+    \item \textbf{Classifier-free guidance:} extrapolate past the conditional prediction with scale $w$; negative prompts reuse the same mechanism.
+    \item \textbf{Samplers:} DDIM and higher-order ODE solvers cut 1000 steps to 20--50; distillation (LCM, Turbo) reaches 1--4.
+    \item \textbf{Customization:} Textual Inversion, DreamBooth, and LoRA personalize; ControlNet adds spatial control.
+  \end{itemize}
+
+  \framebreak
+
+  \textbf{Model evolution \& applications}
+  \begin{itemize}\itemsep0.35em
+    \item \textbf{SD 2.0:} OpenCLIP text encoder; native 512/768 T2I; upscaler ($\times 4$), depth2img, and updated inpainting.
+    \item \textbf{SDXL:} 2.6B U-Net (${\sim}$3.5B total), dual text encoders, native 1024$^2$, optional refiner.
+    \item \textbf{SD 3 / 3.5:} MM-DiT transformer backbone trained with rectified flow; Large and Large Turbo are both 8.1B, Medium is 2.5B and is the one that fits comfortably on a consumer GPU; FLUX.1 continues the lineage.
+    \item Around it: the pixel-cascade predecessors it replaced (GLIDE, DALL·E~2, Imagen), video built on its backbone (Stable Video Diffusion), and newer closed multimodal systems (e.g.\ Nano Banana~2).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations}
+  \begin{itemize}\itemsep0.35em
+    \item \textbf{Slow sampling:} many denoising steps (partially addressed by distilled models such as SD~3.5 Large Turbo).
+    \item \textbf{Data \& compute:} high-quality open models still require large-scale curated data and substantial GPU resources to train.
+    \item \textbf{Prompt sensitivity:} output quality and adherence depend on prompt wording; base models may vary across seeds.
+    \item \textbf{Distribution gaps:} rare concepts, fine details, and compositional reasoning remain challenging.
+    \item \textbf{Safety \& misuse:} text-to-image systems raise concerns around deepfakes, copyright, and misinformation.
+  \end{itemize}
+\end{frame}
+% ---- sections/stable-diffusion/references ----
+\section{References}
+\begin{frame}[allowframebreaks]{References}
+\textbf{Tutorials and Surveys}
+\begin{itemize}
+    \item Binxu Wang \& John Vastola (2022). \href{https://binxuw.scholars.harvard.edu/sites/g/files/omnuum11221/files/binxuw/files/stable_diffusion_a_tutorial.pdf}{Stable Diffusion: A Tutorial (Harvard ML from Scratch)}: U-Net, time embedding, CLIP conditioning.
+    \item Kreis, K., Gao, R., \& Vahdat, A.: \href{https://cvpr2022-tutorial-diffusion-models.github.io/}{CVPR 2022 Tutorial: Diffusion Models}
+    \item Rogge, N., \& Rasul, K.: \href{https://huggingface.co/blog/annotated-diffusion}{The Annotated Diffusion Model}
+    \item Lilian Weng: \href{https://lilianweng.github.io/posts/2021-07-11-diffusion-models/}{What are Diffusion Models?}
+    \item Yang Song: \href{https://yang-song.net/blog/2021/score/}{Score-Based Generative Modeling: A Brief Overview}
+    \item Binxu Wang: \href{https://github.com/Animadversio/DiffusionFromScratch}{DiffusionFromScratch}: companion code that rebuilds Stable Diffusion in a single script.
+\end{itemize}
+
+\framebreak
+
+\textbf{Foundational Diffusion Models}
+\begin{itemize}
+    \item Ho, J., Jain, A., \& Abbeel, P. (2020). \href{https://arxiv.org/abs/2006.11239}{Denoising Diffusion Probabilistic Models}
+    \item Sohl-Dickstein, J., et al.\ (2015). \href{https://arxiv.org/abs/1503.03585}{Deep Unsupervised Learning using Nonequilibrium Thermodynamics}
+    \item Song, Y., \& Ermon, S. (2019). \href{https://arxiv.org/abs/1907.05600}{Generative Modeling by Estimating Gradients of the Data Distribution}
+    \item Nichol, A., \& Dhariwal, P. (2021). \href{https://arxiv.org/abs/2102.09672}{Improved Denoising Diffusion Probabilistic Models}
+\end{itemize}
+
+\framebreak
+
+\textbf{Stable Diffusion: Core Papers}
+\begin{itemize}
+    \item Rombach, R., et al.\ (2022). \href{https://arxiv.org/abs/2112.10752}{High-Resolution Image Synthesis with Latent Diffusion Models}: Stable Diffusion / LDM (VAE + U-Net + conditioning).
+    \item CompVis (2022). \href{https://github.com/CompVis/stable-diffusion}{CompVis/stable-diffusion}: the original open code and weight release of the paper above; source of the text-to-image sample strip.
+    \item Radford, A., et al.\ (2021). \href{https://arxiv.org/abs/2103.00020}{Learning Transferable Visual Models From Natural Language Supervision (CLIP)}: text encoder and cross-attention conditioning.
+\end{itemize}
+
+\framebreak
+
+\textbf{Guidance, Sampling, and Customization}
+\begin{itemize}
+    \item Ho, J., \& Salimans, T. (2022). \href{https://arxiv.org/abs/2207.12598}{Classifier-Free Diffusion Guidance}
+    \item Song, J., Meng, C., \& Ermon, S. (2021). \href{https://arxiv.org/abs/2010.02502}{Denoising Diffusion Implicit Models (DDIM)}, ICLR 2021.
+    \item Lu, C., et al.\ (2022). \href{https://arxiv.org/abs/2211.01095}{DPM-Solver++: Fast Solver for Guided Sampling of Diffusion Probabilistic Models}
+    \item Luo, S., et al.\ (2023). \href{https://arxiv.org/abs/2310.04378}{Latent Consistency Models}
+    \item Sauer, A., et al.\ (2023). \href{https://arxiv.org/abs/2311.17042}{Adversarial Diffusion Distillation (SDXL Turbo)}
+    \item Gal, R., et al.\ (2023). \href{https://arxiv.org/abs/2208.01618}{An Image is Worth One Word: Personalizing Text-to-Image Generation using Textual Inversion}, ICLR 2023.
+    \item Ruiz, N., et al.\ (2023). \href{https://arxiv.org/abs/2208.12242}{DreamBooth: Fine Tuning Text-to-Image Diffusion Models for Subject-Driven Generation}, CVPR 2023.
+    \item Hu, E., et al.\ (2022). \href{https://arxiv.org/abs/2106.09685}{LoRA: Low-Rank Adaptation of Large Language Models}, ICLR 2022.
+    \item Zhang, L., Rao, A., \& Agrawala, M. (2023). \href{https://arxiv.org/abs/2302.05543}{Adding Conditional Control to Text-to-Image Diffusion Models (ControlNet)}, ICCV 2023.
+\end{itemize}
+
+\framebreak
+
+\textbf{Applications and Model Releases}
+\begin{itemize}
+    \item Nichol, A., et al.\ (2021). \href{https://arxiv.org/abs/2112.10741}{GLIDE: Towards Photorealistic Image Generation and Editing with Text-Guided Diffusion Models}
+    \item Ramesh, A., et al.\ (2022). \href{https://arxiv.org/abs/2204.06125}{Hierarchical Text-Conditional Image Generation with CLIP Latents (DALL·E~2)}
+    \item Saharia, C., et al.\ (2022). \href{https://arxiv.org/abs/2205.11487}{Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding (Imagen)}
+    \item Blattmann, A., et al.\ (2023). \href{https://arxiv.org/abs/2311.15127}{Stable Video Diffusion: Scaling Latent Video Diffusion Models to Large Datasets}
+    \item Podell, D., et al.\ (2024). \href{https://arxiv.org/abs/2307.01952}{SDXL: Improving Latent Diffusion Models for High-Resolution Image Synthesis}, ICLR 2024.
+    \item Peebles, W., \& Xie, S. (2023). \href{https://arxiv.org/abs/2212.09748}{Scalable Diffusion Models with Transformers (DiT)}, ICCV 2023.
+    \item Esser, P., et al.\ (2024). \href{https://arxiv.org/abs/2403.03206}{Scaling Rectified Flow Transformers for High-Resolution Image Synthesis (Stable Diffusion 3)}, ICML 2024.
+    \item Black Forest Labs (2024). \href{https://bfl.ai/announcing-black-forest-labs/}{Announcing Black Forest Labs (FLUX.1)}
+    \item Lopez, J. (2022). \href{https://stability.ai/news-updates/stable-diffusion-v2-release}{Stable Diffusion 2.0 Release}: OpenCLIP, upscaler, depth2img, inpainting (Stability AI blog).
+    \item Stability AI (2024). \href{https://stability.ai/news-updates/introducing-stable-diffusion-3-5}{Introducing Stable Diffusion 3.5}: SD~3.5 Large / Large Turbo / Medium (Stability AI blog).
+    \item Raisinghani, N. (2026). \href{https://blog.google/innovation-and-ai/technology/ai/nano-banana-2/}{Nano Banana 2: Combining Pro capabilities with lightning-fast speed} (The Keyword, Google blog).
+\end{itemize}
+\end{frame}
+
+\end{document}

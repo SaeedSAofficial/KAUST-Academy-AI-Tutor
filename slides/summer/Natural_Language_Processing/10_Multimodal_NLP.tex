@@ -1,0 +1,1153 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/10_Multimodal_NLP.pdf
+% Flattened from LaTeX/Natural_Language_Processing/10_Multimodal_NLP.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Multimodal NLP]{Multimodal Natural Language Processing}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/multimodal-nlp/toc ----
+\begin{frame}{Table of Contents}
+  \small
+  \begin{enumerate}
+    \item Motivation and the grounding problem
+    \item Learning Outcomes
+    \item Vision-Language Models
+      \begin{enumerate}
+        \item The task space
+        \item CLIP, the contrastive objective, and modern vision encoders
+        \item The Visual BERT era
+        \item Multimodal LLMs, visual instruction tuning, and visual tokens
+      \end{enumerate}
+    \item Multimodal LLMs in 2025--2026
+      \begin{enumerate}
+        \item Open-weight and frontier flagships, and how they are trained
+        \item Native multimodality, unified generation, and omni models
+        \item Video, documents, retrieval, GUIs, and robots
+        \item Efficiency, benchmarks, and failure modes
+      \end{enumerate}
+    \item Multimodal Architectures
+    \item Summary
+  \end{enumerate}
+\end{frame}
+% ---- sections/multimodal-nlp/motivation ----
+\begin{frame}{Motivation}
+  \begin{itemize}
+    \item Traditional NLP models are \textbf{unimodal}: text in, text out; they can neither see nor hear the world their language describes.
+    \item Human communication is grounded in perception: much of what language refers to arrives through vision, sound, and the other senses.
+    \item \textbf{Vision-language models} align images with text at web scale, and today's assistants are \textbf{multimodal LLMs} built on top of that alignment.
+    \item This lecture builds from contrastive alignment (CLIP and its successors) to the projector-and-instruction recipe behind multimodal assistants, and on to the natively multimodal and omni models of 2025--2026.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What is multimodality?}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.62\textwidth}
+      \vspace{-1ex}
+      {\Large\bfseries multimodal \textit{adjective}}
+
+      \vspace{0.3em}
+      \textit{[ muhl-tee-moh-duhl ]}
+      
+      \vspace{0.4em}
+      : having or involving several modes, modalities, or maxima
+
+      \vspace{0.18em}
+      \textit{multimodal distributions}
+
+      \textit{multimodal therapy}
+      
+      \vspace{1.2em}
+      {\small
+      In our case, focusing on NLP: text + one or more other \textit{modality} (images, speech, audio, olfaction, others). We'll mostly focus on images as the other modality.
+      }
+
+    \column{0.34\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=0.75\linewidth, height=0.55\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_gaussian_surface_plot.png}
+        \caption*{\scriptsize A multimodal distribution: several maxima. Definition: Merriam-Webster, ``multimodal''.}
+      \end{figure}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Multimodal brains}
+  \begin{itemize}
+    \item \textbf{McGurk effect} (McGurk \& MacDonald, 1976)
+      \begin{itemize}
+        \item Classic demonstration of interaction between modalities (audio + vision) in perception
+        \item Speech sound is misheard depending on visual (lip movement) cues
+      \end{itemize}
+    \item \href{https://www.youtube.com/watch?v=2k8fHR9jKVM}{Watch this demonstration on YouTube}
+  \end{itemize}
+  \vspace{0.5em}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.42\textwidth, height=0.46\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_speaking_person_video_frame.png}
+    \caption*{\scriptsize Source: frame from ``McGurk effect: Auditory Illusion'', BBC \emph{Horizon}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Why Ground Language in Perception?}
+  \begin{itemize}
+    \item \textbf{The symbol grounding problem} (Harnad, 1990): ``How can the semantic interpretation of a
+      formal symbol system be made \emph{intrinsic} to the system, rather than just parasitic on the
+      meanings in our heads?'' Harnad likens learning from symbols alone to learning Chinese from a
+      Chinese-Chinese dictionary.
+    \item \textbf{The octopus test} (Bender \& Koller, ACL 2020): a deep-sea octopus O taps the telegraph
+      cable between two islanders and learns to impersonate one of them purely from the statistics of
+      their messages. The act holds until real-world help is needed: ``having only form available as
+      training data, O did not learn meaning.''
+    \item Their conclusion: a system trained only on \emph{form} has a priori no way to learn
+      \emph{meaning}; to learn language, it ``must solve what Harnad (1990) calls the symbol grounding
+      problem.''
+    \item Multimodal NLP is the constructive response: tie language to what the system can see and hear.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Harnad, \emph{Physica D} 42:335--346, 1990;
+  Bender \& Koller, ACL 2020, \href{https://aclanthology.org/2020.acl-main.463/}{aclanthology.org/2020.acl-main.463}.}
+\end{frame}
+
+\begin{frame}{A Decade of Multimodal NLP}
+  \small
+  \begin{tabular}{@{}p{1.2cm}p{12.1cm}@{}}
+    \textbf{2015} & Captioning and VQA become benchmark tasks: Show and Tell (CVPR 2015), VQA (ICCV 2015) \\[0.25em]
+    \textbf{2019} & BERT-style vision-language pretraining: ViLBERT (NeurIPS 2019), LXMERT (EMNLP 2019) \\[0.25em]
+    \textbf{2021} & Contrastive alignment at web scale: CLIP (ICML 2021) \\[0.25em]
+    \textbf{2022} & Few-shot multimodal in-context learning: Flamingo (NeurIPS 2022) \\[0.25em]
+    \textbf{2023} & Visual instruction tuning (LLaVA); frontier chatbots gain vision (GPT-4V system card, Sep 2023) \\[0.25em]
+    \textbf{2024} & Natively multimodal frontier models: GPT-4o, one network end-to-end across text, vision and audio \\[0.25em]
+    \textbf{2025} & Images enter the chain of thought (o3); open omni models; native image generation \\[0.25em]
+    \textbf{2026} & Native multimodality becomes the default in frontier and open releases alike \\
+  \end{tabular}
+  \vspace{0.6em}
+
+  {\scriptsize Every milestone above is cited in the references.}
+\end{frame}
+% ---- sections/multimodal-nlp/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  \begin{itemize}
+    \item Explain why language needs grounding, and map the vision-language task space to its canonical
+      benchmarks.
+    \item Explain contrastive vision-language alignment (CLIP, SigLIP) and what dual encoders can and
+      cannot do.
+    \item Describe visual instruction tuning, the projector recipe behind multimodal assistants, and how
+      images become tokens.
+    \item Survey the 2025--2026 generation: open-weight flagships, natively multimodal frontier systems,
+      unified understanding-and-generation models, and omni models.
+    \item Explain the applications beyond chat: video, documents, multimodal retrieval, GUI agents, and
+      vision-language-action robotics.
+    \item Interpret multimodal benchmarks (MMMU, MMMU-Pro) and identify standing failure modes such as
+      object hallucination, visual token cost, and multimodal jailbreaks.
+    \item Compare early, middle and late fusion, and the classic challenges of multimodal integration.
+  \end{itemize}
+\end{frame}
+% ---- sections/multimodal-nlp/vision-language-models ----
+\begin{frame}[plain]
+  \begin{center}
+    \vspace{2em}
+    {\LARGE\textbf{Vision-Language Models}}
+
+    \vspace{2.5em}
+    {\scriptsize Parts of this section adapted from D. Kiela, ``Multimodal Deep Learning (with an NLP focus)'',\\
+    guest lecture, Stanford CS224n, Winter 2023.}
+  \end{center}
+\end{frame}
+
+\begin{frame}{The Vision-Language Task Space}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}
+        \item[{\color{red}\textbullet}] \textbf{Visual question answering:} free-form questions about an
+          image (VQA, ICCV 2015). VQAv2 (CVPR 2017) pairs every question with two images that yield two
+          different answers, so language priors alone cannot score well.
+        \item[{\color{red}\textbullet}] \textbf{Captioning:} describe the image (COCO Captions: five
+          human captions per image, CIDEr and BLEU scoring).
+        \item[{\color{red}\textbullet}] \textbf{Referring expressions:} localize ``the man in the red
+          hat'' (RefCOCO family, 2016).
+        \item[{\color{red}\textbullet}] \textbf{Reading text in images:} TextVQA (CVPR 2019).
+        \item[{\color{red}\textbullet}] \textbf{Documents and charts:} DocVQA (WACV 2021), ChartQA (ACL
+          Findings 2022).
+      \end{itemize}
+    \column{0.42\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth, height=0.56\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_vqav2_complementary_pairs.png}
+        \caption*{\scriptsize VQAv2's complementary pairs: same question, two images, two answers.
+        Source: Goyal et al., ``Making the V in VQA Matter'', CVPR 2017,
+        \href{https://arxiv.org/abs/1612.00837}{arXiv:1612.00837}, Figure~1.}
+      \end{figure}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Multimodal LLMs are still evaluated on descendants of all five tasks.}
+\end{frame}
+
+\begin{frame}{CLIP in One Slide}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Contrastive Language-Image Pretraining} (Radford et al., ICML 2021): a dual
+      encoder trained on 400M web (image, text) pairs so that each image ranks its own caption above
+      the other captions in the batch, and each caption ranks its own image.
+    \item[{\color{red}\textbullet}] \textbf{What it buys:} zero-shot classification from text prompts, image-text
+      retrieval, and robustness to sketches, renditions and adversarial photographs that break
+      supervised ImageNet models.
+    \item[{\color{red}\textbullet}] \textbf{What it cannot do:} it only \emph{scores} image-text pairs. There is no
+      decoder, so it cannot describe an image, answer a question, or hold a conversation.
+    \item[{\color{red}\textbullet}] \textbf{Why it still matters:} contrastively pretrained encoders became the eyes
+      of nearly every multimodal LLM that followed.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize Radford et al., ``Learning Transferable Visual Models From Natural Language Supervision'',
+  ICML 2021, \href{https://arxiv.org/abs/2103.00020}{arXiv:2103.00020}.}
+\end{frame}
+
+\begin{frame}{The Contrastive Objective, Formally}
+  For a batch $\mathcal{B}$ of $\ell_2$-normalized image embeddings $x_i$ and text embeddings $y_i$,
+  CLIP minimizes a symmetric cross-entropy over temperature-scaled cosine similarities:
+  \begin{equation*}
+    \mathcal{L}_{\mathrm{softmax}} \;=\; -\frac{1}{2|\mathcal{B}|} \sum_{i=1}^{|\mathcal{B}|} \left(
+      \log \frac{e^{t\, x_i \cdot y_i}}{\sum_{j} e^{t\, x_i \cdot y_j}}
+      \;+\; \log \frac{e^{t\, x_i \cdot y_i}}{\sum_{j} e^{t\, x_j \cdot y_i}} \right)
+  \end{equation*}
+  The temperature $t$ is \emph{learned}, and both terms need the full batch similarity matrix.
+  SigLIP replaces this with an independent binary decision per pair:
+  \begin{equation*}
+    \mathcal{L}_{\mathrm{sigmoid}} \;=\; -\frac{1}{|\mathcal{B}|} \sum_{i=1}^{|\mathcal{B}|} \sum_{j=1}^{|\mathcal{B}|}
+      \log \frac{1}{1 + e^{\,z_{ij}\,(-t\, x_i \cdot y_j + b)}},
+    \qquad z_{ij} = \begin{cases} \phantom{-}1 & i = j \\ -1 & i \neq j \end{cases}
+  \end{equation*}
+  with a learned bias $b$ offsetting the imbalance of negative pairs. Sigmoid training wins clearly
+  below batch size 16k; both losses saturate around 32k.
+  \vspace{0.2em}
+
+  {\scriptsize Notation follows Zhai et al., ICCV 2023, \href{https://arxiv.org/abs/2303.15343}{arXiv:2303.15343},
+  Secs.~3.1--3.2 (their formalization of the CLIP loss).}
+\end{frame}
+
+\begin{frame}{Vision Encoders After CLIP: SigLIP and SigLIP 2}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{SigLIP} (Zhai et al., ICCV 2023) replaces CLIP's softmax contrastive loss
+      with a pairwise \textbf{sigmoid} loss: every image-text pair becomes an independent binary
+      decision, so the loss needs no global view of all pairings in the batch.
+    \item[{\color{red}\textbullet}] \textbf{SigLIP 2} (Feb 2025) folds captioning-based pretraining, self-distillation,
+      masked prediction and online data curation into one multilingual recipe, with much stronger
+      localization and dense features.
+    \item[{\color{red}\textbullet}] Its \textbf{NaFlex} variants support several resolutions and preserve the input's
+      native aspect ratio; checkpoints range from ViT-B (86M) to g (1B).
+    \item[{\color{red}\textbullet}] These encoders, more than CLIP itself, are what current open multimodal models
+      plug in: LLaVA-OneVision and Janus-Pro use SigLIP, BAGEL uses SigLIP 2.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize Zhai et al., \href{https://arxiv.org/abs/2303.15343}{arXiv:2303.15343};
+  Tschannen et al., \href{https://arxiv.org/abs/2502.14786}{arXiv:2502.14786}.}
+\end{frame}
+
+\begin{frame}{The Visual BERT Era (2019--2022)}
+  Before decoder LLMs, vision-language pretraining meant BERT-style encoders over text and image features:
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{VisualBERT} (2019): one Transformer stack attends over text tokens and
+      object-detector regions together (early fusion); masked language modelling \emph{with the image}.
+    \item[{\color{red}\textbullet}] \textbf{ViLBERT} (NeurIPS 2019) and \textbf{LXMERT} (EMNLP 2019): two streams, one
+      per modality, exchanging information through co-attention layers.
+    \item[{\color{red}\textbullet}] \textbf{Pixel-BERT} (2020): drops the object detector; a CNN feeds pixel-level
+      features straight to the Transformer.
+    \item[{\color{red}\textbullet}] \textbf{FLAVA} (CVPR 2022): three towers (vision, language, multimodal) trained
+      with masked and contrastive objectives on public data; one model for unimodal and multimodal tasks.
+    \item[{\color{red}\textbullet}] \textbf{Why they faded:} they classify, score and retrieve over fixed label sets,
+      each downstream task needs its own fine-tuned head, and none of them generates language.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{From Dual Encoders to Multimodal LLMs}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Nomenclature.} An \textbf{LLM} is language-only. A
+      \textbf{VLM} (vision-language model) adds a vision encoder so the model can condition on images.
+      An \textbf{MLLM} (multimodal LLM) spans several modalities, such as image, video and audio, in one model.
+    \item[{\color{red}\textbullet}] \textbf{What the models above can and cannot do.} CLIP scores an
+      image against candidate texts; the Visual BERTs classify or answer from a fixed label set. None of
+      them writes an answer. A model that has to \emph{describe} an unfamiliar chart, or hold a
+      conversation about a photograph, needs a language decoder.
+    \item[{\color{red}\textbullet}] \textbf{The shift.} Attach a pretrained vision encoder to a
+      pretrained decoder LLM through a small trained module, the \textbf{projector} (also called the
+      connector), and train mostly that module. Flamingo (2022), BLIP-2 (2023) and LLaVA (2023)
+      established the recipe; Qwen3-VL and InternVL3.5 are its open-weight production descendants.
+    \item[{\color{red}\textbullet}] Frontier systems have since pushed further, toward native multimodality (later
+      in this lecture). The connector variants are compared in detail later in the course.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Visual Instruction Tuning (LLaVA)}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{The missing ingredient was data.} Instruction tuning made text
+      LLMs conversational, but there was no multimodal equivalent: web image-text pairs are captions, not
+      conversations.
+    \item[{\color{red}\textbullet}] \textbf{LLaVA's trick (Liu et al., 2023):} feed image \emph{captions and
+      bounding boxes} to text-only GPT-4 and let it synthesize 158k instruction examples (conversations,
+      detailed descriptions, and complex-reasoning QA) about images it never saw.
+    \item[{\color{red}\textbullet}] \textbf{Two-stage recipe:} first train only the projector, so visual
+      tokens land in the LLM's embedding space (feature alignment); then fine-tune projector and LLM
+      together on the instruction data. The vision encoder stays frozen throughout.
+    \item[{\color{red}\textbullet}] The result is a model that can hold a conversation about a photograph,
+      and the template (synthetic data included) behind the open multimodal assistants that followed.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Liu et al., ``Visual Instruction Tuning'', NeurIPS 2023, \href{https://arxiv.org/abs/2304.08485}{arXiv:2304.08485}.}
+\end{frame}
+
+\begin{frame}{Scaling the Open Recipe}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}
+        \item[{\color{red}\textbullet}] \textbf{LLaVA-1.5} (CVPR 2024): a two-layer MLP projector plus
+          academic VQA data reaches state of the art on 11 benchmarks with $\sim$1.2M public samples
+          and about a day of training on one 8-GPU node.
+        \item[{\color{red}\textbullet}] \textbf{LLaVA-NeXT} (2024): tiles the input into 336px crops
+          (``AnyRes'') for up to $4\times$ more pixels, plus OCR and chart data.
+        \item[{\color{red}\textbullet}] \textbf{LLaVA-OneVision} (2024): one open model for single images,
+          multi-image input and video.
+        \item[{\color{red}\textbullet}] \textbf{Molmo and PixMo} (CVPR 2025): open weights \emph{and open
+          data}, collected without distilling any proprietary VLM; the 72B model beat Claude 3.5 Sonnet
+          and Gemini 1.5 Pro.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth, height=0.58\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_llava_onevision_architecture.png}
+        \caption*{\scriptsize The recipe in 2024: SigLIP encoder, MLP projector, Qwen-2 LLM. Source: Li et al.,
+        ``LLaVA-OneVision'', \href{https://arxiv.org/abs/2408.03326}{arXiv:2408.03326}, Figure~1.}
+      \end{figure}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Liu et al., \href{https://arxiv.org/abs/2310.03744}{arXiv:2310.03744};
+  Deitke et al., \href{https://arxiv.org/abs/2409.17146}{arXiv:2409.17146}.}
+\end{frame}
+
+\begin{frame}{How Images Become Tokens}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}
+        \item[{\color{red}\textbullet}] \textbf{Patches are the atoms:} a ViT cuts the image into
+          fixed-size patches. ViT-L/14 at $336\times336$ yields $(336/14)^2 = 576$ patch embeddings,
+          the per-image token count of LLaVA-1.5.
+        \item[{\color{red}\textbullet}] \textbf{Compression is a design axis:} BLIP-2's Q-Former distills
+          every image into 32 learned query tokens; Flamingo's Perceiver Resampler emits 64.
+        \item[{\color{red}\textbullet}] \textbf{Resolution multiplies cost:} AnyRes encodes each 336px
+          tile separately; Qwen's native dynamic resolution merges each $2\times2$ patch group and spends
+          tokens in proportion to image area.
+        \item[{\color{red}\textbullet}] The trade-off between visual fidelity and context budget shapes
+          every design in this lecture.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth, height=0.52\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_blip2_qformer_query_tokens.png}
+        \caption*{\scriptsize BLIP-2's Q-Former: 32 learned queries distill a frozen encoder's features
+        for a frozen LLM. Source: Li et al., BLIP-2, ICML 2023,
+        \href{https://arxiv.org/abs/2301.12597}{arXiv:2301.12597}, Figure~1.}
+      \end{figure}
+  \end{columns}
+\end{frame}
+% ---- sections/multimodal-nlp/modern-landscape ----
+\begin{frame}[plain]
+  \vfill
+  \centering
+  \Huge Multimodal LLMs in 2025--2026
+  \vfill
+\end{frame}
+
+\begin{frame}{Open-Weight Flagships: Qwen-VL and InternVL}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Qwen2.5-VL} (Feb 2025): a dynamic-resolution ViT trained from
+      scratch with window attention; absolute time encoding gives hours-long video comprehension with
+      second-level event localization; grounding by bounding box or point; structured parsing of
+      invoices, forms and tables.
+    \item[{\color{red}\textbullet}] \textbf{Qwen3-VL} (Sep--Nov 2025): dense and MoE sizes from 2B to 235B,
+      each in Instruct and reasoning-focused Thinking editions; native 256K context, expandable to 1M;
+      operates PC and mobile GUIs as a visual agent; OCR in 32 languages.
+    \item[{\color{red}\textbullet}] \textbf{InternVL3 / InternVL3.5} (2025): \emph{native multimodal
+      pre-training}, one joint stage over text and multimodal corpora instead of retrofitting a finished
+      text LLM; InternVL3.5 adds Cascade RL and a Visual Resolution Router for a $4\times$ inference
+      speedup, reporting state of the art among open-source MLLMs.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Bai et al., \href{https://arxiv.org/abs/2502.13923}{arXiv:2502.13923};
+  Bai et al., \href{https://arxiv.org/abs/2511.21631}{arXiv:2511.21631};
+  Zhu et al., \href{https://arxiv.org/abs/2504.10479}{arXiv:2504.10479};
+  Wang et al., \href{https://arxiv.org/abs/2508.18265}{arXiv:2508.18265}.}
+\end{frame}
+
+\begin{frame}{Inside a 2025 Flagship: Qwen3-VL}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.94\textwidth, height=0.68\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_qwen3_vl_architecture.jpg}
+    \caption*{\scriptsize Native-resolution images and timestamped video frames enter one decoder as
+    interleaved tokens, so token count scales with input size: 11{,}427 tokens for a long webpage, 8 for a
+    small formula. DeepStack feeds multi-level ViT features into several LLM blocks. Source: Qwen team,
+    Qwen3-VL repository, \href{https://arxiv.org/abs/2511.21631}{arXiv:2511.21631}.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{How Modern MLLMs Are Trained}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Encoder first:} Qwen2.5-VL trains its ViT alone on 1.5T
+      tokens of captions, OCR and visual knowledge while the LLM stays frozen, then trains ViT and LLM
+      jointly on 2T mixed multimodal tokens.
+    \item[{\color{red}\textbullet}] \textbf{Then supervised fine-tuning} on multimodal instruction data,
+      exactly as for text LLMs.
+    \item[{\color{red}\textbullet}] \textbf{Then reinforcement learning:} InternVL3.5's Cascade RL runs an
+      offline preference stage (MPO) and then an online stage (GSPO). RL post-training algorithms are
+      covered later in the course.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.76\textwidth]{images/multimodal-nlp/multimodal_internvl35_training_pipeline.png}
+    \caption*{\scriptsize InternVL3.5's recipe: native pre-training, supervised fine-tuning, Cascade RL;
+    the final ViCO stage trains the Flash variant's resolution router. Source: Wang et al.,
+    \href{https://arxiv.org/abs/2508.18265}{arXiv:2508.18265}, Figure~3.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Frontier Systems Are Natively Multimodal}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{GPT-4o} (May 2024): ``a single new model end-to-end across text,
+      vision, and audio''; the same network reads and produces all of them.
+    \item[{\color{red}\textbullet}] \textbf{Gemini 2.5 Pro} (Mar 2025): text, audio, images, video and whole
+      code repositories in a 1M-token context window.
+    \item[{\color{red}\textbullet}] \textbf{GPT-5} (Aug 2025): one unified system that decides when to think
+      longer; 84.2\% on MMMU at launch.
+    \item[{\color{red}\textbullet}] \textbf{Gemini 3} (Nov 2025): launched as ``the best model in the world
+      for multimodal understanding'': 81\% on MMMU-Pro, 87.6\% on Video-MMMU.
+    \item[{\color{red}\textbullet}] \textbf{2026 so far:} new releases land every few months (GPT-5.4 through
+      5.6, Gemini 3.5 and 3.6, Claude Opus 4.7 and Fable 5); the best frontier MMMU-Pro score moved from
+      81\% to 83\% without tools (84.6\% with tools) in eight months.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Sources: OpenAI, Google and Anthropic release announcements, 2024--2026 (see references).}
+\end{frame}
+
+\begin{frame}{Thinking With Images}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{OpenAI o3 and o4-mini} (Apr 2025) were the first OpenAI models
+      that ``think with images in their chain-of-thought'' rather than merely looking at them.
+    \item[{\color{red}\textbullet}] During reasoning the model crops, zooms into and rotates the user's
+      image, natively and without separate specialist models, and can mix these steps with web search
+      and Python.
+    \item[{\color{red}\textbullet}] Result: state of the art at the time on MMMU, MathVista and chart
+      reasoning, and 95.7\% on the V* visual-search benchmark, ``largely solving'' it.
+    \item[{\color{red}\textbullet}] The pattern generalizes: perception becomes a sequence of
+      \emph{actions} on the input, interleaved with textual reasoning. How such reasoning is trained is
+      covered later in the course.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize OpenAI, ``Thinking with images'', April 2025,
+  \href{https://openai.com/index/thinking-with-images/}{openai.com/index/thinking-with-images}.}
+\end{frame}
+
+\begin{frame}{Native Multimodality: Early Fusion Returns}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] The projector recipe bolts vision onto a finished LLM. The native
+      alternative pretrains one transformer on every modality tokenized together: \textbf{Chameleon}
+      (Meta, 2024) maps a 512$\times$512 image to 1024 discrete tokens, and one autoregressive model
+      reads and writes both modalities.
+    \item[{\color{red}\textbullet}] \textbf{Llama 4} (Apr 2025): Meta's first open-weight family pretrained
+      with early fusion, jointly on text, image and video data.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.66\textwidth, height=0.31\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_chameleon_mixed_modal_tokens.png}
+    \caption*{\scriptsize Source: Chameleon Team, \href{https://arxiv.org/abs/2405.09818}{arXiv:2405.09818}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Unified Models: Understanding and Generation}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Transfusion} (ICLR 2025): one transformer, two losses:
+      next-token prediction on text tokens, a diffusion objective on continuous image patches in the
+      same sequence; scales better than quantizing images.
+    \item[{\color{red}\textbullet}] \textbf{Janus-Pro} (DeepSeek, Jan 2025): decoupled visual encoding:
+      SigLIP features for understanding, VQ tokens for generation, one shared autoregressive core.
+    \item[{\color{red}\textbullet}] \textbf{In production:} GPT-4o image generation (Mar 2025) and Gemini
+      2.5 Flash Image (``Nano Banana'', Aug 2025) put native image generation and editing in assistants;
+      Nano Banana Pro (Nov 2025) grounds generations in live search.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.72\textwidth]{images/multimodal-nlp/multimodal_transfusion_text_diffusion_one_transformer.png}
+    \caption*{\scriptsize One sequence mixes text tokens with continuous image patches between
+    \texttt{<BOI>}/\texttt{<EOI>}. Source: Zhou et al., ICLR 2025,
+    \href{https://arxiv.org/abs/2408.11039}{arXiv:2408.11039}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Omni Models: Speech In, Speech Out}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}
+        \item[{\color{red}\textbullet}] \textbf{GPT-4o} answers speech in 320\,ms on average; the cascaded
+          pipeline it replaced (transcription, text LLM, TTS) took 2.8--5.4\,s and lost tone, multiple
+          speakers and laughter.
+        \item[{\color{red}\textbullet}] \textbf{Qwen2.5-Omni} (Mar 2025): \textbf{Thinker-Talker}: the
+          Thinker LLM writes text while the Talker streams speech tokens from its hidden states; TMRoPE
+          keeps audio and video frames on one timeline.
+        \item[{\color{red}\textbullet}] \textbf{Qwen3-Omni} (Sep 2025): both parts become MoE; 234\,ms
+          theoretical first-packet latency; open-source state of the art on 32 of 36 audio and
+          audio-visual benchmarks. \textbf{Qwen3.5-Omni} (Apr 2026) scales to a 256K context and over
+          ten hours of audio input.
+        \item[{\color{red}\textbullet}] Speech and audio processing get their own treatment later in the
+          course.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth, height=0.7\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_qwen3_omni_thinker_talker.png}
+        \caption*{\scriptsize Source: Xu et al., ``Qwen3-Omni Technical Report'',
+        \href{https://arxiv.org/abs/2509.17765}{arXiv:2509.17765}, Figure~2.}
+      \end{figure}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Video Understanding}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] Video enters the model as resized frames plus timestamps. Gemini
+      spends roughly 300 tokens per second of video, so a 1M-token context holds about an hour.
+    \item[{\color{red}\textbullet}] Qwen2.5-VL's absolute time encoding localizes events to the second
+      inside hours-long video.
+    \item[{\color{red}\textbullet}] \textbf{Video-MME} (CVPR 2025): 900 videos totalling 254 hours with
+      2{,}700 expert QA pairs, durations from 11 seconds to an hour. Gemini 1.5 Pro led at release with
+      75\% (no subtitles), and every model degrades as the video gets longer.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.68\textwidth, height=0.36\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_video_mme_benchmark_composition.png}
+    \caption*{\scriptsize Source: Fu et al., ``Video-MME'', CVPR 2025,
+    \href{https://arxiv.org/abs/2405.21075}{arXiv:2405.21075}, Figure~2.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Documents: The Everyday Workload}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] Invoices, forms, tables, charts and scanned pages are where most users
+      meet these models. DocVQA and ChartQA (covered earlier) defined the tasks; document parsing is now
+      a headline capability of every flagship.
+    \item[{\color{red}\textbullet}] \textbf{Qwen2.5-VL} turns document pages into structured output and
+      analyzes charts, diagrams and layouts.
+    \item[{\color{red}\textbullet}] \textbf{OmniDocBench} (CVPR 2025) evaluates end-to-end document
+      parsing across nine source types, from academic papers and textbooks to handwriting and densely
+      typeset newspapers.
+    \item[{\color{red}\textbullet}] Frontier labs report against it: OpenAI cites GPT-5.4 cutting its
+      OmniDocBench error to 0.109 from GPT-5.2's 0.140.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Ouyang et al., \href{https://arxiv.org/abs/2412.07626}{arXiv:2412.07626};
+  OpenAI, ``Introducing GPT-5.4'', March 2026,
+  \href{https://openai.com/index/introducing-gpt-5-4/}{openai.com/index/introducing-gpt-5-4}.}
+\end{frame}
+
+\begin{frame}{Retrieval Without OCR: ColPali}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] Retrieval-augmented generation (covered earlier) assumes clean text.
+      Real corpora arrive as page images whose figures, tables and layout an OCR pipeline flattens or
+      loses.
+    \item[{\color{red}\textbullet}] \textbf{ColPali} (ICLR 2025) embeds the page image directly: a
+      vision-language model produces multi-vector embeddings, matched to the query with ColBERT-style
+      late interaction.
+    \item[{\color{red}\textbullet}] It outperforms the OCR pipelines while indexing pages an order of
+      magnitude faster: 0.39\,s against 7.22\,s per page in the paper's comparison.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.6\textwidth, height=0.44\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_colpali_late_interaction_retrieval.png}
+    \caption*{\scriptsize Source: Faysse et al., ``ColPali'', ICLR 2025,
+    \href{https://arxiv.org/abs/2407.01449}{arXiv:2407.01449}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{GUI Grounding and Computer Use}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{The perception task:} map an instruction to the right pixel.
+      ScreenSpot (ACL 2024) tests grounding on 600+ screenshots across mobile, desktop and web;
+      ScreenSpot-Pro moves to high-resolution professional software, where the best grounding model at
+      its release managed 18.9\%.
+    \item[{\color{red}\textbullet}] \textbf{The benchmark:} OSWorld (NeurIPS 2024): 369 real tasks in
+      real operating systems, scored by executing the resulting state.
+    \item[{\color{red}\textbullet}] \textbf{The products:} Claude computer use (Oct 2024, the first
+      frontier model to offer it), OpenAI Operator (Jan 2025) and Gemini 2.5 Computer Use (Oct 2025) all
+      run the same loop: screenshot in, click or keystroke out.
+    \item[{\color{red}\textbullet}] \textbf{The trajectory:} Anthropic reports its models moving from
+      under 15\% on OSWorld in late 2024 to 72.5\% by early 2026. The agent architectures around this
+      loop are covered later in the course.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Cheng et al., \href{https://arxiv.org/abs/2401.10935}{arXiv:2401.10935};
+  Li et al., \href{https://arxiv.org/abs/2504.07981}{arXiv:2504.07981};
+  Xie et al., \href{https://arxiv.org/abs/2404.07972}{arXiv:2404.07972};
+  Anthropic, Feb 2026, \href{https://www.anthropic.com/news/acquires-vercept}{anthropic.com/news/acquires-vercept}.}
+\end{frame}
+
+\begin{frame}{Vision-Language-Action: From Screens to Robots}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+      \begin{itemize}
+        \item[{\color{red}\textbullet}] \textbf{RT-2} (CoRL 2023): fine-tune a VLM on robot trajectories
+          with actions written as text tokens; web-scale knowledge transfers to manipulation.
+        \item[{\color{red}\textbullet}] \textbf{OpenVLA} (CoRL 2024): open 7B model trained on 970k
+          demonstrations; fused DINOv2 and SigLIP features into a Llama 2 backbone, 7-D actions out.
+        \item[{\color{red}\textbullet}] \textbf{$\pi_0$} (2024): a 300M flow-matching action expert on a
+          PaliGemma VLM emits continuous action chunks; $\pi_{0.5}$ (2025) generalizes to unseen homes.
+        \item[{\color{red}\textbullet}] \textbf{Gemini Robotics} (2025): Gemini 2.0 as a VLA; the 1.5
+          release pairs an embodied-reasoning VLM with a separate acting VLA it instructs.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth, height=0.62\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_openvla_architecture.png}
+        \caption*{\scriptsize Source: Kim et al., ``OpenVLA'', CoRL 2024,
+        \href{https://arxiv.org/abs/2406.09246}{arXiv:2406.09246}, Figure~1.}
+      \end{figure}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Small Models: Multimodal On-Device}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{SmolVLM} (2025): 256M, 500M and 2.2B models; the smallest
+      runs in under 1\,GB of GPU memory.
+    \item[{\color{red}\textbullet}] \textbf{PaliGemma 2} (2024) and \textbf{Gemma 3} (2025): SigLIP
+      encoders on Gemma LLMs; Gemma 3's 4B, 12B and 27B models share one frozen 417M-parameter encoder.
+    \item[{\color{red}\textbullet}] \textbf{Most visual tokens are wasted anyway:} FastV (ECCV 2024)
+      prunes half of them after layer 2, training-free, cutting FLOPs by 45\% with negligible loss.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.82\textwidth]{images/multimodal-nlp/multimodal_smolvlm_performance_vs_memory.png}
+    \caption*{\scriptsize Benchmark average against GPU memory. Source: Marafioti et al., ``SmolVLM'',
+    \href{https://arxiv.org/abs/2504.05299}{arXiv:2504.05299}, Figure~1.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Evaluating Multimodal LLMs}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+      \begin{itemize}
+        \item[{\color{red}\textbullet}] \textbf{MMMU} (CVPR 2024): 11.5K college-level questions across six
+          disciplines, 30 subjects and 30 image types, from charts and maps to music sheets and chemical
+          structures. GPT-4V managed 56\% at launch; the strongest human-expert baseline is 88.6\%.
+        \item[{\color{red}\textbullet}] \textbf{MMMU-Pro} (ACL 2025) filters out questions text-only models
+          can answer, widens choices to ten, and adds a vision-only setting where the question itself is
+          an image. Scores drop by 16.8 to 26.9 points.
+        \item[{\color{red}\textbullet}] By mid-2026 the best systems reach the mid-80s on MMMU and the
+          low-80s on MMMU-Pro, brushing the estimated 85.4\% human-expert baseline there.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth, height=0.66\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_mmmu_pro_vs_mmmu_scores.png}
+        \caption*{\scriptsize The same models on both benchmarks: every model loses ground on MMMU-Pro.
+        Source: Yue et al., ``MMMU-Pro'', ACL 2025, \href{https://arxiv.org/abs/2409.02813}{arXiv:2409.02813}
+        (v1), Figure~1.}
+      \end{figure}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{What Still Fails}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Object hallucination.} Multimodal LLMs describe objects that are
+      not in the image, especially objects that are frequent in, or co-occur with, what they saw in
+      training. POPE (EMNLP 2023) measures this with polling-style yes/no probes.
+    \item[{\color{red}\textbullet}] \textbf{Visual tokens are expensive.} A long webpage screenshot costs
+      11{,}427 tokens in Qwen3-VL's own example.
+    \item[{\color{red}\textbullet}] \textbf{Evaluation is fragile.} Benchmark questions leak into training
+      data, and multiple-choice scores overstate perception: MMMU-Pro's vision-only setting exists
+      because models were often reading the question, not the image.
+    \item[{\color{red}\textbullet}] \textbf{The attack surface grows with each modality:} instructions can
+      be embedded in images and audio where text-level filters never look. Safety for agentic systems is
+      covered later in the course.
+  \end{itemize}
+  \vspace{0.3em}
+  {\scriptsize Li et al., \href{https://arxiv.org/abs/2305.10355}{arXiv:2305.10355}.}
+\end{frame}
+
+\begin{frame}{Mitigating Hallucination}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{Fix the data:} RLHF-V (CVPR 2024) collects segment-level human
+      \emph{corrections} of hallucinated spans and trains on them with dense preference optimization;
+      1.4k fine-grained corrections already cut object hallucination sharply.
+    \item[{\color{red}\textbullet}] \textbf{Fix the decoding:} Visual Contrastive Decoding (CVPR 2024)
+      needs no training at all: contrast the token distribution given the real image against the one
+      given a noised copy, and the language prior's contribution cancels out.
+  \end{itemize}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.62\textwidth, height=0.38\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_vcd_contrastive_decoding_hallucination.png}
+    \caption*{\scriptsize Source: Leng et al., ``Visual Contrastive Decoding'', CVPR 2024,
+    \href{https://arxiv.org/abs/2311.16922}{arXiv:2311.16922}, Figure~1.}
+  \end{figure}
+  \vspace{0.1em}
+  {\scriptsize Yu et al., RLHF-V, \href{https://arxiv.org/abs/2312.00849}{arXiv:2312.00849}.}
+\end{frame}
+
+\begin{frame}{Multimodal Jailbreaks}
+  \begin{itemize}
+    \item[{\color{red}\textbullet}] \textbf{A single image can break alignment:} Qi et al. (AAAI 2024)
+      optimize one adversarial image that universally jailbreaks an aligned vision-language model,
+      eliciting harmful behavior far beyond the small corpus used to build the image.
+    \item[{\color{red}\textbullet}] \textbf{Injection hides in pixels and audio:} Bagdasaryan et al.
+      (2023) blend an instruction-carrying perturbation into an image or sound clip; when a user
+      innocently asks about the file, the model follows the hidden instruction.
+    \item[{\color{red}\textbullet}] \textbf{Why it works:} safety training lives largely in text space,
+      while the continuous, high-dimensional visual channel routes around it.
+    \item[{\color{red}\textbullet}] Defenses lag the attacks; a deployed multimodal system has to treat
+      every pixel as untrusted input.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize Qi et al., \href{https://arxiv.org/abs/2306.13213}{arXiv:2306.13213};
+  Bagdasaryan et al., \href{https://arxiv.org/abs/2307.10490}{arXiv:2307.10490}.}
+\end{frame}
+% ---- sections/multimodal-nlp/multimodal-architectures ----
+\begin{frame}[plain]
+  \vfill
+  \centering
+  \Huge Multimodal Architectures
+  \vfill
+\end{frame}
+
+\begin{frame}{Categories of Multimodal Architectures}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Early Fusion:} Combine the modalities at the input of a
+      single shared model.\\
+      \textit{Then: VisualBERT added detector regions as input tokens. Now: Chameleon and Llama 4
+      pretrain on mixed token sequences from the start.}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Late Fusion (dual encoder):} Process each modality
+      separately, then merge only at the output.\\
+      \textit{CLIP and SigLIP: right for retrieval and zero-shot scoring, too weak for generation.}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Middle Fusion / Cross-modal Attention:} Let the modalities
+      interact inside the stack.\\
+      \textit{Flamingo's gated cross-attention; the projector recipe merges at the token level instead,
+      early fusion around an unchanged LLM.}
+  \end{itemize}
+
+  \vspace{0.6em}
+  \textbf{Design Considerations:}
+  \begin{itemize}
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Alignment:} How to align representations across modalities.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Modality Dropout:} Handling missing or noisy modalities during training or inference.
+    \item[\textcolor{red}{$\triangleright$}] \textbf{Shared vs. Modality-Specific Layers:} Deciding which layers are shared and which are unique to each modality.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Where Fusion Happens}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_fusion_strategies_diagram.png}
+    \caption*{\scriptsize Orange is a modality, blue an intermediate layer, green the network output, and
+    $\oplus$ a fusion operation. Middle fusion is the general case: the hybrid, cross-modal-attention
+    designs sit here. Source: Feng et al., ``Deep Multi-modal Object Detection and Semantic Segmentation
+    for Autonomous Driving'', \href{https://arxiv.org/abs/1902.07830}{arXiv:1902.07830}, Figure~8.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{Challenges in Multimodal Integration}
+  \begin{figure}
+    \centering
+    \includegraphics[width=0.98\textwidth, height=0.78\textheight, keepaspectratio]{images/multimodal-nlp/multimodal_learning_challenges.png}
+    \caption*{\scriptsize Representation, fusion, alignment, translation and co-learning: the five-way
+    taxonomy of Baltru\v{s}aitis, Ahuja \& Morency, ``Multimodal Machine Learning: A Survey and Taxonomy'',
+    \href{https://arxiv.org/abs/1705.09406}{arXiv:1705.09406}. Object hallucination is an alignment
+    failure; omni models are translation at work; the taxonomy predates them all and still fits.}
+  \end{figure}
+\end{frame}
+% ---- sections/multimodal-nlp/summary ----
+\begin{frame}{Summary}
+  \small
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Contrastive alignment} (CLIP, then SigLIP) gives
+      encoders that score and retrieve; conversation took a decoder LLM behind a projector plus visual
+      instruction tuning.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The open recipe scaled} through LLaVA's successors
+      into today's flagships (Qwen3-VL, InternVL3.5): native resolution, grounding, documents, video.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Frontier systems are natively multimodal:} one
+      network reads and writes text, images and audio (GPT-4o onward), reasons by acting on images (o3),
+      and generates images mid-conversation (Nano Banana).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The same perception stack works beyond chat:}
+      retrieving page images, driving GUIs, controlling robots.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Where fusion happens} (early, middle, late) is
+      still the design axis, and early fusion is back in frontier models such as Llama 4.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Benchmarks brush the human-expert ceiling}
+      (MMMU-Pro in the low-80s); hallucination, token cost, jailbreaks and fragile evaluation stay open.
+    \item[\textcolor{red}{$\blacktriangleright$}] The agentic systems built on these models, their loops,
+      tools and safety questions, are covered later in the course.
+  \end{itemize}
+\end{frame}
+% ---- sections/multimodal-nlp/references ----
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{thebibliography}{99}
+    \bibitem{kiela2023multimodal}
+      Kiela, D. (2023). \\
+      \emph{Multimodal Deep Learning (with an NLP focus)}. Guest lecture, Stanford CS224n, Winter 2023.\\
+      \href{https://web.stanford.edu/class/archive/cs/cs224n/cs224n.1234/slides/Multimodal-Deep-Learning-CS224n-Kiela.pdf}{Slides (PDF)}
+
+    \bibitem{mcgurk1976}
+      McGurk, H., MacDonald, J. (1976). \\
+      \emph{Hearing lips and seeing voices}.\\
+      \emph{Nature} 264(5588):746--748. \href{https://doi.org/10.1038/264746a0}{doi:10.1038/264746a0}
+
+    \bibitem{harnad1990symbol}
+      Harnad, S. (1990). \\
+      \emph{The Symbol Grounding Problem}.\\
+      \emph{Physica D} 42:335--346. \href{https://arxiv.org/abs/cs/9906002}{arXiv:cs/9906002}
+
+    \bibitem{bender2020climbing}
+      Bender, E. M., Koller, A. (2020). \\
+      \emph{Climbing towards NLU: On Meaning, Form, and Understanding in the Age of Data}.\\
+      ACL 2020, pp. 5185--5198. \href{https://aclanthology.org/2020.acl-main.463/}{aclanthology.org/2020.acl-main.463}
+
+    \bibitem{vinyals2015showtell}
+      Vinyals, O., Toshev, A., Bengio, S., Erhan, D. (2015). \\
+      \emph{Show and Tell: A Neural Image Caption Generator}.\\
+      CVPR 2015. \href{https://arxiv.org/abs/1411.4555}{arXiv:1411.4555}
+
+    \bibitem{antol2015vqa}
+      Antol, S., Agrawal, A., Lu, J., et al. (2015). \\
+      \emph{VQA: Visual Question Answering}.\\
+      ICCV 2015. \href{https://arxiv.org/abs/1505.00468}{arXiv:1505.00468}
+
+    \bibitem{goyal2017vqav2}
+      Goyal, Y., et al. (2017). \\
+      \emph{Making the V in VQA Matter: Elevating the Role of Image Understanding in Visual Question Answering}.\\
+      CVPR 2017. \href{https://arxiv.org/abs/1612.00837}{arXiv:1612.00837}
+
+    \bibitem{chen2015coco}
+      Chen, X., et al. (2015). \\
+      \emph{Microsoft COCO Captions: Data Collection and Evaluation Server}.\\
+      \href{https://arxiv.org/abs/1504.00325}{arXiv:1504.00325}
+
+    \bibitem{yu2016refcoco}
+      Yu, L., et al. (2016). \\
+      \emph{Modeling Context in Referring Expressions}.\\
+      ECCV 2016. \href{https://arxiv.org/abs/1608.00272}{arXiv:1608.00272}
+
+    \bibitem{singh2019textvqa}
+      Singh, A., et al. (2019). \\
+      \emph{Towards VQA Models That Can Read}.\\
+      CVPR 2019. \href{https://arxiv.org/abs/1904.08920}{arXiv:1904.08920}
+
+    \bibitem{mathew2021docvqa}
+      Mathew, M., et al. (2021). \\
+      \emph{DocVQA: A Dataset for VQA on Document Images}.\\
+      WACV 2021. \href{https://arxiv.org/abs/2007.00398}{arXiv:2007.00398}
+
+    \bibitem{masry2022chartqa}
+      Masry, A., et al. (2022). \\
+      \emph{ChartQA: A Benchmark for Question Answering about Charts with Visual and Logical Reasoning}.\\
+      Findings of ACL 2022. \href{https://arxiv.org/abs/2203.10244}{arXiv:2203.10244}
+
+    \bibitem{radford2021clip}
+      Radford, A., Kim, J. W., Hallacy, C., et al. (2021). \\
+      \emph{Learning Transferable Visual Models From Natural Language Supervision}.\\
+      ICML 2021, PMLR 139:8748--8763. \href{https://arxiv.org/abs/2103.00020}{arXiv:2103.00020}
+
+    \bibitem{zhai2023siglip}
+      Zhai, X., Mustafa, B., Kolesnikov, A., Beyer, L. (2023). \\
+      \emph{Sigmoid Loss for Language Image Pre-Training}.\\
+      ICCV 2023. \href{https://arxiv.org/abs/2303.15343}{arXiv:2303.15343}
+
+    \bibitem{tschannen2025siglip2}
+      Tschannen, M., Gritsenko, A., Wang, X., et al. (2025). \\
+      \emph{SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features}.\\
+      \href{https://arxiv.org/abs/2502.14786}{arXiv:2502.14786}
+
+    \bibitem{li2019visualbert}
+      Li, L. H., Yatskar, M., Yin, D., Hsieh, C. J., Chang, K. W. (2019). \\
+      \emph{VisualBERT: A Simple and Performant Baseline for Vision and Language}.\\
+      \href{https://arxiv.org/abs/1908.03557}{arXiv:1908.03557}
+
+    \bibitem{lu2019vilbert}
+      Lu, J., Batra, D., Parikh, D., Lee, S. (2019). \\
+      \emph{ViLBERT: Pretraining Task-Agnostic Visiolinguistic Representations for Vision-and-Language Tasks}.\\
+      NeurIPS 2019. \href{https://arxiv.org/abs/1908.02265}{arXiv:1908.02265}
+
+    \bibitem{tan2019lxmert}
+      Tan, H., Bansal, M. (2019). \\
+      \emph{LXMERT: Learning Cross-Modality Encoder Representations from Transformers}.\\
+      EMNLP 2019. \href{https://arxiv.org/abs/1908.07490}{arXiv:1908.07490}
+
+    \bibitem{huang2020pixelbert}
+      Huang, Z., Zeng, Z., Liu, B., Fu, D., Fu, J. (2020). \\
+      \emph{Pixel-BERT: Aligning Image Pixels with Text by Deep Multi-Modal Transformers}.\\
+      \href{https://arxiv.org/abs/2004.00849}{arXiv:2004.00849}
+
+    \bibitem{singh2021flava}
+      Singh, A., Hu, R., Goswami, V., et al. (2021). \\
+      \emph{FLAVA: A Foundational Language and Vision Alignment Model}.\\
+      CVPR 2022. \href{https://arxiv.org/abs/2112.04482}{arXiv:2112.04482}
+
+    \bibitem{alayrac2022flamingo}
+      Alayrac, J.-B., Donahue, J., Luc, P., et al. (2022). \\
+      \emph{Flamingo: a Visual Language Model for Few-Shot Learning}.\\
+      NeurIPS 2022. \href{https://arxiv.org/abs/2204.14198}{arXiv:2204.14198}
+
+    \bibitem{li2023blip2}
+      Li, J., Li, D., Savarese, S., Hoi, S. (2023). \\
+      \emph{BLIP-2: Bootstrapping Language-Image Pre-training with Frozen Image Encoders and Large Language Models}.\\
+      ICML 2023, PMLR 202:19730--19742. \href{https://arxiv.org/abs/2301.12597}{arXiv:2301.12597}
+
+    \bibitem{liu2023llava}
+      Liu, H., Li, C., Wu, Q., Lee, Y. J. (2023). \\
+      \emph{Visual Instruction Tuning} (LLaVA).\\
+      NeurIPS 2023 (Oral). \href{https://arxiv.org/abs/2304.08485}{arXiv:2304.08485}
+
+    \bibitem{liu2024llava15}
+      Liu, H., Li, C., Li, Y., Lee, Y. J. (2024). \\
+      \emph{Improved Baselines with Visual Instruction Tuning} (LLaVA-1.5).\\
+      CVPR 2024. \href{https://arxiv.org/abs/2310.03744}{arXiv:2310.03744}
+
+    \bibitem{li2024onevision}
+      Li, B., Zhang, Y., et al. (2024). \\
+      \emph{LLaVA-OneVision: Easy Visual Task Transfer}.\\
+      \href{https://arxiv.org/abs/2408.03326}{arXiv:2408.03326}
+
+    \bibitem{deitke2024molmo}
+      Deitke, M., et al. (2024). \\
+      \emph{Molmo and PixMo: Open Weights and Open Data for State-of-the-Art Vision-Language Models}.\\
+      CVPR 2025. \href{https://arxiv.org/abs/2409.17146}{arXiv:2409.17146}
+
+    \bibitem{bai2025qwen25vl}
+      Bai, S., Chen, K., Liu, X., et al. (2025). \\
+      \emph{Qwen2.5-VL Technical Report}.\\
+      \href{https://arxiv.org/abs/2502.13923}{arXiv:2502.13923}
+
+    \bibitem{bai2025qwen3vl}
+      Bai, S., Cai, Y., Chen, R., et al. (2025). \\
+      \emph{Qwen3-VL Technical Report}.\\
+      \href{https://arxiv.org/abs/2511.21631}{arXiv:2511.21631}
+
+    \bibitem{zhu2025internvl3}
+      Zhu, J., et al. (2025). \\
+      \emph{InternVL3: Exploring Advanced Training and Test-Time Recipes for Open-Source Multimodal Models}.\\
+      \href{https://arxiv.org/abs/2504.10479}{arXiv:2504.10479}
+
+    \bibitem{wang2025internvl35}
+      Wang, W., Gao, Z., Gu, L., et al. (2025). \\
+      \emph{InternVL3.5: Advancing Open-Source Multimodal Models in Versatility, Reasoning, and Efficiency}.\\
+      \href{https://arxiv.org/abs/2508.18265}{arXiv:2508.18265}
+
+    \bibitem{wang2024mpo}
+      Wang, W., et al. (2024). \\
+      \emph{Enhancing the Reasoning Ability of Multimodal Large Language Models via Mixed Preference Optimization}.\\
+      \href{https://arxiv.org/abs/2411.10442}{arXiv:2411.10442}
+
+    \bibitem{chameleon2024}
+      Chameleon Team (2024). \\
+      \emph{Chameleon: Mixed-Modal Early-Fusion Foundation Models}.\\
+      \href{https://arxiv.org/abs/2405.09818}{arXiv:2405.09818}
+
+    \bibitem{zhou2024transfusion}
+      Zhou, C., et al. (2024). \\
+      \emph{Transfusion: Predict the Next Token and Diffuse Images with One Multi-Modal Model}.\\
+      ICLR 2025. \href{https://arxiv.org/abs/2408.11039}{arXiv:2408.11039}
+
+    \bibitem{chen2025januspro}
+      Chen, X., et al. (2025). \\
+      \emph{Janus-Pro: Unified Multimodal Understanding and Generation with Data and Model Scaling}.\\
+      \href{https://arxiv.org/abs/2501.17811}{arXiv:2501.17811}
+
+    \bibitem{meta2025llama4}
+      Meta AI (2025). \\
+      \emph{The Llama 4 herd: The beginning of a new era of natively multimodal AI innovation}.\\
+      \href{https://ai.meta.com/blog/llama-4-multimodal-intelligence/}{ai.meta.com/blog/llama-4-multimodal-intelligence}
+
+    \bibitem{xu2025qwen25omni}
+      Xu, J., et al. (2025). \\
+      \emph{Qwen2.5-Omni Technical Report}.\\
+      \href{https://arxiv.org/abs/2503.20215}{arXiv:2503.20215}
+
+    \bibitem{xu2025qwen3omni}
+      Xu, J., et al. (2025). \\
+      \emph{Qwen3-Omni Technical Report}.\\
+      \href{https://arxiv.org/abs/2509.17765}{arXiv:2509.17765}
+
+    \bibitem{qwen2026qwen35omni}
+      Qwen Team (2026). \\
+      \emph{Qwen3.5-Omni Technical Report}.\\
+      \href{https://arxiv.org/abs/2604.15804}{arXiv:2604.15804}
+
+    \bibitem{fu2025videomme}
+      Fu, C., et al. (2025). \\
+      \emph{Video-MME: The First-Ever Comprehensive Evaluation Benchmark of Multi-modal LLMs in Video Analysis}.\\
+      CVPR 2025. \href{https://arxiv.org/abs/2405.21075}{arXiv:2405.21075}
+
+    \bibitem{ouyang2025omnidocbench}
+      Ouyang, L., et al. (2025). \\
+      \emph{OmniDocBench: Benchmarking Diverse PDF Document Parsing with Comprehensive Annotations}.\\
+      CVPR 2025. \href{https://arxiv.org/abs/2412.07626}{arXiv:2412.07626}
+
+    \bibitem{faysse2025colpali}
+      Faysse, M., et al. (2025). \\
+      \emph{ColPali: Efficient Document Retrieval with Vision Language Models}.\\
+      ICLR 2025. \href{https://arxiv.org/abs/2407.01449}{arXiv:2407.01449}
+
+    \bibitem{cheng2024seeclick}
+      Cheng, K., et al. (2024). \\
+      \emph{SeeClick: Harnessing GUI Grounding for Advanced Visual GUI Agents}.\\
+      ACL 2024. \href{https://arxiv.org/abs/2401.10935}{arXiv:2401.10935}
+
+    \bibitem{li2025screenspotpro}
+      Li, K., et al. (2025). \\
+      \emph{ScreenSpot-Pro: GUI Grounding for Professional High-Resolution Computer Use}.\\
+      ACM Multimedia 2025. \href{https://arxiv.org/abs/2504.07981}{arXiv:2504.07981}
+
+    \bibitem{xie2024osworld}
+      Xie, T., et al. (2024). \\
+      \emph{OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments}.\\
+      NeurIPS 2024 Datasets and Benchmarks. \href{https://arxiv.org/abs/2404.07972}{arXiv:2404.07972}
+
+    \bibitem{brohan2023rt2}
+      Brohan, A., et al. (2023). \\
+      \emph{RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control}.\\
+      CoRL 2023. \href{https://arxiv.org/abs/2307.15818}{arXiv:2307.15818}
+
+    \bibitem{kim2024openvla}
+      Kim, M. J., et al. (2024). \\
+      \emph{OpenVLA: An Open-Source Vision-Language-Action Model}.\\
+      CoRL 2024. \href{https://arxiv.org/abs/2406.09246}{arXiv:2406.09246}
+
+    \bibitem{black2024pi0}
+      Black, K., et al. (2024). \\
+      \emph{$\pi_0$: A Vision-Language-Action Flow Model for General Robot Control}.\\
+      RSS 2025. \href{https://arxiv.org/abs/2410.24164}{arXiv:2410.24164}
+
+    \bibitem{geminirobotics2025}
+      Gemini Robotics Team, Google DeepMind (2025). \\
+      \emph{Gemini Robotics: Bringing AI into the Physical World}.\\
+      \href{https://arxiv.org/abs/2503.20020}{arXiv:2503.20020}
+
+    \bibitem{marafioti2025smolvlm}
+      Marafioti, A., et al. (2025). \\
+      \emph{SmolVLM: Redefining small and efficient multimodal models}.\\
+      \href{https://arxiv.org/abs/2504.05299}{arXiv:2504.05299}
+
+    \bibitem{steiner2024paligemma2}
+      Steiner, A., et al. (2024). \\
+      \emph{PaliGemma 2: A Family of Versatile VLMs for Transfer}.\\
+      \href{https://arxiv.org/abs/2412.03555}{arXiv:2412.03555}
+
+    \bibitem{gemmateam2025gemma3}
+      Gemma Team, Google DeepMind (2025). \\
+      \emph{Gemma 3 Technical Report}.\\
+      \href{https://arxiv.org/abs/2503.19786}{arXiv:2503.19786}
+
+    \bibitem{chen2024fastv}
+      Chen, L., et al. (2024). \\
+      \emph{An Image is Worth 1/2 Tokens After Layer 2: Plug-and-Play Inference Acceleration for Large Vision-Language Models} (FastV).\\
+      ECCV 2024. \href{https://arxiv.org/abs/2403.06764}{arXiv:2403.06764}
+
+    \bibitem{yue2024mmmu}
+      Yue, X., Ni, Y., Zhang, K., et al. (2024). \\
+      \emph{MMMU: A Massive Multi-discipline Multimodal Understanding and Reasoning Benchmark for Expert AGI}.\\
+      CVPR 2024. \href{https://arxiv.org/abs/2311.16502}{arXiv:2311.16502}
+
+    \bibitem{yue2025mmmupro}
+      Yue, X., Zheng, T., Ni, Y., et al. (2025). \\
+      \emph{MMMU-Pro: A More Robust Multi-discipline Multimodal Understanding Benchmark}.\\
+      ACL 2025. \href{https://arxiv.org/abs/2409.02813}{arXiv:2409.02813}
+
+    \bibitem{li2023pope}
+      Li, Y., Du, Y., Zhou, K., Wang, J., et al. (2023). \\
+      \emph{Evaluating Object Hallucination in Large Vision-Language Models} (POPE).\\
+      EMNLP 2023. \href{https://arxiv.org/abs/2305.10355}{arXiv:2305.10355}
+
+    \bibitem{yu2024rlhfv}
+      Yu, T., et al. (2024). \\
+      \emph{RLHF-V: Towards Trustworthy MLLMs via Behavior Alignment from Fine-grained Correctional Human Feedback}.\\
+      CVPR 2024. \href{https://arxiv.org/abs/2312.00849}{arXiv:2312.00849}
+
+    \bibitem{leng2024vcd}
+      Leng, S., et al. (2024). \\
+      \emph{Mitigating Object Hallucinations in Large Vision-Language Models through Visual Contrastive Decoding}.\\
+      CVPR 2024. \href{https://arxiv.org/abs/2311.16922}{arXiv:2311.16922}
+
+    \bibitem{qi2024visualadv}
+      Qi, X., et al. (2024). \\
+      \emph{Visual Adversarial Examples Jailbreak Aligned Large Language Models}.\\
+      AAAI 2024. \href{https://arxiv.org/abs/2306.13213}{arXiv:2306.13213}
+
+    \bibitem{bagdasaryan2023injection}
+      Bagdasaryan, E., Hsieh, T.-Y., Nassi, B., Shmatikov, V. (2023). \\
+      \emph{Abusing Images and Sounds for Indirect Instruction Injection in Multi-Modal LLMs}.\\
+      \href{https://arxiv.org/abs/2307.10490}{arXiv:2307.10490}
+
+    \bibitem{openai2024gpt4o}
+      OpenAI (2024). \\
+      \emph{Hello GPT-4o}.\\
+      \href{https://openai.com/index/hello-gpt-4o/}{openai.com/index/hello-gpt-4o}
+
+    \bibitem{openai2023gpt4v}
+      OpenAI (2023). \\
+      \emph{GPT-4V(ision) system card}.\\
+      \href{https://openai.com/index/gpt-4v-system-card/}{openai.com/index/gpt-4v-system-card}
+
+    \bibitem{openai2025thinking}
+      OpenAI (2025). \\
+      \emph{Thinking with images}.\\
+      \href{https://openai.com/index/thinking-with-images/}{openai.com/index/thinking-with-images}
+
+    \bibitem{openai2025gpt5}
+      OpenAI (2025). \\
+      \emph{Introducing GPT-5}.\\
+      \href{https://openai.com/index/introducing-gpt-5/}{openai.com/index/introducing-gpt-5}
+
+    \bibitem{google2025gemini3}
+      Google (2025). \\
+      \emph{A new era of intelligence with Gemini 3}.\\
+      \href{https://blog.google/products/gemini/gemini-3/}{blog.google/products/gemini/gemini-3}
+
+    \bibitem{google2025flashimage}
+      Google (2025). \\
+      \emph{Introducing Gemini 2.5 Flash Image}.\\
+      \href{https://developers.googleblog.com/en/introducing-gemini-2-5-flash-image/}{developers.googleblog.com/en/introducing-gemini-2-5-flash-image}
+
+    \bibitem{baltrusaitis2019survey}
+      Baltru\v{s}aitis, T., Ahuja, C., Morency, L.-P. (2019). \\
+      \emph{Multimodal Machine Learning: A Survey and Taxonomy}.\\
+      IEEE TPAMI 41(2):423--443. \href{https://arxiv.org/abs/1705.09406}{arXiv:1705.09406}
+
+    \bibitem{feng2021fusion}
+      Feng, D., et al. (2021). \\
+      \emph{Deep Multi-Modal Object Detection and Semantic Segmentation for Autonomous Driving}.\\
+      IEEE T-ITS 22(3):1341--1360. \href{https://arxiv.org/abs/1902.07830}{arXiv:1902.07830}
+  \end{thebibliography}
+\end{frame}
+
+\end{document}

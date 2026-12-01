@@ -1,0 +1,1082 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/07_The_Reward_Problem.pdf
+% Flattened from LaTeX/Reinforcement_Learning/07_The_Reward_Problem.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[The Reward Problem]{The Reward Problem: Exploration vs.\ Exploitation, Bandits, Inverse RL}
+
+% Reference hyperlink command (matches the Continuous Control decks)
+\newcommand{\rref}[1]{\hyperlink{ref:#1}{\textcolor{black}{[#1]}}}
+
+\usetikzlibrary{positioning,fit,shapes.geometric,arrows.meta,calc,backgrounds}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}
+% Learning outcomes
+% ---- sections/the-reward-problem/learning-outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \begin{itemize}
+        \setlength{\itemsep}{0.7em}
+        \item Frame ``the reward problem'' and distinguish its three faces:
+              \emph{exploration vs.\ exploitation}, \emph{reward design}, and \emph{reward learning}
+        \item State the multi-armed bandit problem and \emph{regret}; explain why
+              $\epsilon$-greedy is provably wasteful while UCB and Thompson sampling are not
+        \item Scale these ideas to deep RL --- \emph{bootstrapped DQN as posterior
+              sampling}, pseudo-counts, ICM, RND, and the episodic-vs-lifelong novelty of
+              NGU / Agent57 / Go-Explore --- and recognise UCB's $1/\sqrt{N}$ bonus wherever it reappears
+        \item Recognise the \emph{same} dilemma in today's LLM training: entropy collapse
+              and pass@k in RL for reasoning models
+        \item Motivate \emph{inverse RL} and \emph{preference-based reward learning}, and
+              trace the line from MaxEnt IRL through adversarial IRL to the reward model
+              in RLHF
+    \end{itemize}
+\end{frame}
+
+% The Reward Problem framing + MAB + regret
+% ---- sections/the-reward-problem/foundations ----
+\section{The Reward Problem}
+% The lecture's spine
+\begin{frame}{The Reward Problem Has Three Faces}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item \textbf{We have the reward, but where is it?}\\
+          \emph{Exploration vs.\ exploitation} --- bandits, UCB, Thompson sampling, curiosity (today).
+    \item \textbf{The reward we wrote is wrong.}\\
+          \emph{Reward shaping \& specification gaming} (today).
+    \item \textbf{We can't write a reward at all.}\\
+          \emph{Inverse RL \& preference-based reward learning} (today --- and the direct ancestor of RLHF).
+\end{itemize}
+\vspace{0.6em}
+\centering\small\textcolor{gray}{One lecture, three faces of the same problem.}
+\end{frame}
+
+% --- Exploration vs Exploitation, split into 2 ---
+\begin{frame}{Exploration vs.\ Exploitation: The Dilemma}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Many situations in business (\& life!) present a dilemma between two kinds of choices
+    \item \textbf{Exploitation:} pick choices that seem best based on past outcomes
+    \item \textbf{Exploration:} pick choices not yet tried (or not tried enough)
+    \item Exploitation has notions of ``being greedy'' and being ``short-sighted''
+    \item Exploration has notions of ``gaining information'' and being ``long-sighted''
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Exploration vs.\ Exploitation: The Trade-Off}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item Too much \emph{exploitation} $\Rightarrow$ regret of missing unexplored ``gems''
+    \item Too much \emph{exploration} $\Rightarrow$ regret of wasting time on ``duds''
+    \item How do we balance them to combine information-gains with greedy-gains in the most efficient manner?
+    \item \textcolor{red}{Can we set this up in a mathematically disciplined manner?} $\to$ next sections
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Examples}
+\begin{itemize}
+    \item Restaurant Selection
+    \begin{itemize}
+        \item Exploitation: go to your favorite restaurant
+        \item Exploration: try a new restaurant
+    \end{itemize}
+    \item Online Banner Advertisement
+    \begin{itemize}
+        \item Exploitation: show the most successful advertisement
+        \item Exploration: show a new advertisement
+    \end{itemize}
+    \item Oil Drilling
+    \begin{itemize}
+        \item Exploitation: drill at the best known location
+        \item Exploration: drill at a new location
+    \end{itemize}
+    \item Learning to play a game
+    \begin{itemize}
+        \item Exploitation: play the move you believe is best
+        \item Exploration: play an experimental move
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\section{The Multi-Armed Bandit Problem}
+% --- MAB problem, split into 2 ---
+\begin{frame}{The Multi-Armed Bandit (MAB) Problem}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item ``Multi-Armed Bandit'' is a tongue-in-cheek name for ``many single-armed bandits'' --- a row of slot machines
+    \item Formally, a 2-tuple $(\mathcal{A}, \mathcal{R})$
+    \begin{itemize}
+        \item $\mathcal{A}$: a known set of $m$ actions (``arms'')
+        \item $\mathcal{R}^a(r) = \mathbb{P}[r \mid a]$: an \emph{unknown} reward distribution for each arm
+    \end{itemize}
+    \item At each step $t$, the agent selects an action $a_t \in \mathcal{A}$ and the environment generates a reward $r_t \sim \mathcal{R}^{a_t}$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Goal: Maximize Cumulative Reward}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item The agent's goal: maximize the cumulative reward over $T$ steps
+    \[
+        \sum_{t=1}^{T} r_t
+    \]
+    \item \textbf{Can we design a strategy that does well (in expectation) for any $T$?}
+    \item Every strategy walks a tightrope: \emph{wasting time on duds} while exploring, vs.\ \emph{missing untapped gems} while exploiting
+\end{itemize}
+\end{frame}
+
+% --- MAB as MDP: one slide. Keeps only what later slides actually use. ---
+\begin{frame}{Is a Bandit an MDP?}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item The \emph{environment} has no state --- pulling an arm just samples from $\mathcal{R}^a$, and nothing you do changes what the next pull looks like
+    \item So a bandit is a \textbf{one-state MDP}: no transitions, no credit assignment, no discounting to reason about\\
+          \textcolor{gray}{Everything hard about RL is switched off except one thing --- \emph{exploration}. That is exactly why we study it here.}
+    \item What the agent still has is \emph{history}. Bandit algorithms keep a statistic of it --- counts $N_t(a)$, sample means $\hat{Q}_t(a)$, or a full posterior --- and choose $a_t$ from that statistic
+    \item \textcolor{red}{Consequence we use constantly:} $a_t$ is a \emph{random variable} --- it depends on past rewards, which were random. Every statement we make about performance is therefore an \emph{expectation} over that randomness
+\end{itemize}
+\end{frame}
+
+\section{Regret}
+\begin{frame}{Regret: The Language for ``Doing Well''}
+\begin{itemize}
+    \item The Action Value $Q(a)$ is the (unknown) mean reward of action $a$:
+    \[
+        Q(a) = \mathbb{E}[r \mid a]
+    \]
+    \item \emph{This is the familiar $Q^\pi(s,a) = \mathbb{E}[\sum_t \gamma^t r_t]$ with the sum collapsed} --- one state, one step, so the return is just $r$
+    \item The Optimal Value $V^*$ is the best of these:
+    \[
+        V^* = Q(a^*) = \max_{a \in \mathcal{A}} Q(a)
+    \]
+    \item \textbf{Single-step Regret} $l_t$ is the opportunity loss at step $t$:
+    \[
+        l_t = \mathbb{E}[V^* - Q(a_t)]
+    \]
+    \item \textbf{Total Regret} $L_T = \sum_{t=1}^{T} l_t$
+    \item Maximizing cumulative reward $\;\equiv\;$ minimizing total regret
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Counting Regret: Counts and Gaps}
+\begin{itemize}
+    \setlength{\itemsep}{0.35em}
+    \item Let $N_t(a) = $ number of times $a$ has been selected by step $t$
+    \item Let $\Delta_a = V^* - Q(a)$ be the \emph{gap} for arm $a$ --- the \emph{same} quantity as $l_t$, indexed by \textbf{arm} instead of by \textbf{time}: $l_t = \mathbb{E}[\Delta_{a_t}]$
+    \item So total regret decomposes cleanly:
+    \[
+        L_T \;=\; \sum_{a \in \mathcal{A}} \mathbb{E}[N_T(a)] \cdot \Delta_a
+    \]
+    \item \textcolor{red}{A good algorithm ensures small counts for large gaps}
+    \item \emph{Catch:} $\Delta_a = \max_{a'} \mathbb{E}_{\mathcal{R}^{a'}}[r] - \mathbb{E}_{\mathcal{R}^{a}}[r]$ --- every term is a mean of an \emph{unknown} distribution, so the gaps are fixed numbers baked into the problem before we act
+    \item That makes this a tool for \emph{analysing} algorithms, not for building them --- ``pull the smallest-gap arm'' is not something you can run
+\end{itemize}
+\centering\small\textcolor{gray}{($\Delta_a$ is the advantage function, sign-flipped and measured against the \emph{best} action.)}
+\end{frame}
+
+\begin{frame}{Linear or Sublinear Total Regret?}
+\centering
+\includegraphics[width=0.58\textwidth,height=0.55\textheight,keepaspectratio]{images/bandits/figures/regret-curves.jpg}
+\begin{itemize}
+    \item If an algorithm \emph{never} explores $\Rightarrow$ linear total regret
+    \item If an algorithm \emph{forever} explores $\Rightarrow$ linear total regret
+    \item \textbf{Is sublinear total regret achievable?} (Spoiler: yes.)
+\end{itemize}
+\end{frame}
+
+% Naive exploration: greedy, eps-greedy, optimistic init, decaying schedules
+% ---- sections/the-reward-problem/naive-exploration ----
+\section{Naive Exploration}
+
+\begin{frame}{Greedy Algorithm}
+\begin{itemize}
+    \item For each arm, keep a \textbf{sample mean}: add up the rewards that arm actually returned, divide by how many times we pulled it
+    \[
+        \hat{Q}_t(a) \;=\; \frac{1}{N_t(a)} \sum_{\,s \,\leq\, t \;:\; a_s = a} r_s
+    \]
+    \item \textcolor{gray}{$Q(a)$ is the true mean we cannot see; $\hat{Q}_t(a)$ is our current guess at it.}
+    \item Pick the action with highest estimate:
+    \[
+        a_t = \operatorname*{arg\,max}_{a \in \mathcal{A}} \hat{Q}_{t-1}(a)
+    \]
+    \item \textcolor{red}{Greedy can lock onto a suboptimal action forever $\Rightarrow$ \textbf{linear total regret}}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{$\epsilon$-Greedy Algorithm}
+\begin{itemize}
+    \setlength{\itemsep}{0.35em}
+    \item Force a small amount of exploration at every step. At time $t$:
+    \begin{itemize}
+        \item With probability $1 - \epsilon$, select $a_t = \operatorname*{arg\,max}_{a} \hat{Q}_{t-1}(a)$
+        \item With probability $\epsilon$, select a uniformly random action
+    \end{itemize}
+    \item \textbf{What does this cost?} Split the step into its two branches:
+    \begin{itemize}
+        \item \emph{Exploit branch} (prob.\ $1-\epsilon$): at best we pick $a^*$ and pay nothing
+        \item \emph{Explore branch} (prob.\ $\epsilon$): we pick at random, so we often pay a gap $\Delta_a$
+    \end{itemize}
+    \item So even if the exploit branch became \emph{perfect}, the explore branch still spends an $\epsilon$ fraction of every step on arms we already know are worse
+    \item That waste is the \emph{same on step 1{,}000{,}000 as on step 10} --- $\epsilon$ never shrinks, so the cost per step never falls and simply adds up over $T$ steps
+    \item \textcolor{red}{Therefore $\epsilon$-Greedy also has \textbf{linear total regret}} --- the fix is not better estimates, but letting exploration \emph{fade} as we learn (next slide)
+\end{itemize}
+\end{frame}
+
+% DQN callback as its own small slide (mirrors the REINFORCE callback)
+\begin{frame}{$\epsilon$-Greedy Is DQN's Exploration Rule}
+\vspace{0.5em}
+\begin{center}
+\textcolor{red}{\textbf{This is the exact exploration rule used in DQN.}}
+\end{center}
+\vspace{1em}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item DQN inherits $\epsilon$-Greedy's \emph{linear-regret} weakness
+    \item It works in practice with a decay schedule (next slide), but it has no theoretical guarantee of efficient exploration
+    \item This is why the rest of this lecture exists --- everything that follows is a more principled answer to ``how do I explore?''
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Optimistic Initialization}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item Simple, practical idea: initialize $\hat{Q}_0(a)$ to a \emph{high} value for every $a$
+    \item Update by incremental averaging:
+    \[
+        \hat{Q}_t(a_t) = \hat{Q}_{t-1}(a_t) + \frac{1}{N_t(a_t)} \big(r_t - \hat{Q}_{t-1}(a_t)\big)
+    \]
+    \item Encourages systematic exploration early on (every arm starts off looking great until tried)
+    \item But the algorithm can still lock onto a suboptimal action $\Rightarrow$ \textbf{linear regret}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Decaying $\epsilon_t$-Greedy}
+\begin{itemize}
+    \setlength{\itemsep}{0.65em}
+    \item Idea: let $\epsilon$ shrink over time --- explore aggressively early, exploit increasingly late
+    \item In theory, a schedule that depends on the (unknown) suboptimality gaps $\Delta_a$ achieves \emph{logarithmic} regret --- but you can't compute it without knowing the gaps, so it's impractical
+    \item \textcolor{red}{In practice} use problem-agnostic schedules: $\epsilon_t = 1/t$, $\epsilon_t = 1/\sqrt{t}$, or simple linear annealing --- no guarantee, but all work in practice
+    \item \href{https://github.com/TikhonJelvis/RL-book/blob/master/rl/chapter14/epsilon_greedy.py}{Educational Code} for decaying $\epsilon$-greedy with optimistic initialization
+\end{itemize}
+\end{frame}
+
+
+% UCB derivation + Bayesian / Thompson + gradient bandits
+% ---- sections/the-reward-problem/principled-bandits ----
+\section{Principled Bandit Algorithms}
+
+% --- Optimism in the Face of Uncertainty: keep both image slides, they're conceptually clean ---
+\begin{frame}{Optimism in the Face of Uncertainty}
+\centering
+\includegraphics[width=0.62\textwidth,height=0.52\textheight,keepaspectratio]{images/bandits/figures/uncertainty-1.jpg}
+\begin{itemize}
+    \item Which action should we pick?
+    \item \textcolor{red}{The more uncertain we are about an action-value, the more important it is to explore that action} --- it could turn out to be the best.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Optimism: After One Pull}
+\centering
+\includegraphics[width=0.62\textwidth,height=0.52\textheight,keepaspectratio]{images/bandits/figures/uncertainty-2.jpg}
+\begin{itemize}
+    \item After picking \emph{blue}, we are less uncertain about its value
+    \item And more likely to pick another action --- until we home in on the best
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Upper Confidence Bounds (UCB)}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item Two things per arm: $Q(a)$, the \emph{true} mean we can never see, and $\hat{Q}_t(a)$, our \emph{sample-mean estimate} of it after $N_t(a)$ pulls
+    \item Idea: be optimistic --- add a margin $\hat{U}_t(a)$ wide enough that the truth is very likely below it, then act on the sum:
+    \[
+        Q(a) \;\leq\; \underbrace{\hat{Q}_t(a)}_{\text{what we measured}} + \underbrace{\hat{U}_t(a)}_{\text{room for error}},
+        \qquad a_{t+1} = \operatorname*{arg\,max}_{a} \big\{ \hat{Q}_t(a) + \hat{U}_t(a) \big\}
+    \]
+    \item $\hat{U}_t(a)$ is \emph{large} when $N_t(a)$ is small (we know little) and \emph{shrinks} as the arm is pulled more
+    \item \textcolor{red}{So UCB never asks ``which arm \emph{is} best?'' --- it asks ``which arm \emph{could} be best?''} A barely-tried arm that currently looks bad still gets pulled, because its true value could plausibly still be high
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The UCB1 Algorithm}
+\textbf{``UCB'' is the recipe; UCB1 fills it in} --- assume rewards bounded in $[0,1]$:
+\[
+    a_{t+1} = \operatorname*{arg\,max}_{a \in \mathcal{A}} \left\{ \hat{Q}_t(a) + \sqrt{\frac{\alpha \log t}{2 N_t(a)}} \right\}
+\]
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item \textcolor{gray}{The \emph{shape} is what matters: the bonus shrinks like $\mathbf{1/\sqrt{N_t(a)}}$ --- remember it, it reappears throughout this lecture}
+    \item It grows slowly with the clock $t$, so an arm left alone long enough is revisited: exploration is \textbf{automatic}, no $\epsilon$ and no schedule
+    \item \textbf{Unlike optimistic initialisation}, the bonus is recomputed \emph{every step} --- an arm unlucky early is never written off for good
+    \item \textcolor{red}{Regret grows as $\mathcal{O}(\log T)$} (Auer et al., 2002) --- \textbf{sublinear at last}, provably the best possible rate. \href{https://github.com/TikhonJelvis/RL-book/tree/master/rl/chapter14/ucb1.py}{Educational Code}
+\end{itemize}
+\end{frame}
+
+% --- Bayesian bandits: 2 slides merged into 1, Gaussian conjugacy dropped ---
+\begin{frame}{Bayesian Bandits: Keep a Curve, Not a Number}
+\vspace{-0.3em}
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.80\textwidth, height=0.38\textheight,
+    xlabel={\small this arm's true click rate}, ylabel={\small belief},
+    xmin=0, xmax=1, ymin=0, ymax=9.6,
+    ytick=\empty, xtick={0,0.3,0.5,1},
+    axis lines=left, samples=200, domain=0:1,
+    legend style={at={(0.99,0.99)},anchor=north east,draw=none,fill=none,font=\scriptsize},
+    every axis plot/.append style={very thick},
+]
+\addplot[gray,dashed] {1};                        \addlegendentry{before any data}
+\addplot[blue]  {1320*x^3*(1-x)^7};               \addlegendentry{10 shows, 3 clicks}
+\addplot[red]   {1.617e14*x^15*(1-x)^35};         \addlegendentry{50 shows, 15 clicks}
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\vspace{-0.3em}
+\begin{itemize}
+    \setlength{\itemsep}{0.3em}
+    \item The curve is our \textbf{belief} about that one arm. Flat means ``could be anything'' --- that is the \textbf{prior}, and it is a complete answer to ``I know nothing''
+    \item Each reward reshapes it into the \textbf{posterior}: the peak moves to what we have seen, and the curve \emph{narrows} as evidence piles up
+    \item \textcolor{red}{The width \emph{is} the uncertainty} --- measured, not bounded from above like UCB's $\hat{U}$ --- and unlike a single number, a curve can be \emph{sampled} from
+\end{itemize}
+\end{frame}
+
+% --- Thompson: 2 slides merged into 1, idea before the jargon ---
+\begin{frame}{Thompson Sampling}
+\textbf{One line:} draw a \emph{plausible} value for each arm from its curve; pull whichever wins the draw.
+\vspace{-0.2em}
+\begin{block}{The whole algorithm, for click / no-click rewards}
+\vspace{-0.2em}
+Per arm, \emph{two counters}: $s_a$ (clicks), $f_a$ (misses). Repeat:
+\begin{enumerate}
+    \item Draw $\theta_a \sim \mathrm{Beta}(1+s_a,\; 1+f_a)$ for every arm \hfill \textcolor{gray}{$\leftarrow$ that Beta \emph{is} the curve}
+    \item Pull $a_t = \operatorname*{arg\,max}_a \theta_a$, and increment $s_{a_t}$ or $f_{a_t}$ by the outcome
+\end{enumerate}
+\vspace{-0.1em}
+{\footnotesize\textcolor{gray}{No integrals anywhere --- the posterior \emph{is} those two integers.}}
+\end{block}
+\begin{itemize}
+    \setlength{\itemsep}{0.3em}
+    \item \textbf{Why this explores:} a barely-tried arm has a wide curve, so its draw is sometimes high --- and it gets pulled. A well-measured mediocre arm has a narrow curve and almost never wins
+    \item \textcolor{red}{Same $\mathcal{O}(\log T)$ regret as UCB1}, usually better in practice; the standard bandit algorithm in production personalisation (Netflix, Lyft)
+\end{itemize}
+\centering\small\textcolor{gray}{Formally \emph{probability matching}. \href{https://github.com/TikhonJelvis/RL-book/tree/master/rl/chapter14/ts_bernoulli.py}{Bernoulli} / \href{https://github.com/TikhonJelvis/RL-book/tree/master/rl/chapter14/ts_gaussian.py}{Gaussian} code.}
+\end{frame}
+
+% Contextual bandits + LinUCB + bandits->MDP bridge
+% ---- sections/the-reward-problem/contextual-and-bridge ----
+\section{Contextual Bandits and the Bridge to MDPs}
+
+% --- Setup + interaction merged into one slide ---
+\begin{frame}{Contextual Bandits}
+\textbf{The one change:} before choosing, the agent is shown a \emph{context} $s$ --- a user profile, a time of day, a search query.
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Each step: the environment draws a context $s_t$ $\;\to\;$ the agent picks $a_t$ $\;\to\;$ the reward comes from $\mathcal{R}^{a_t}_{s_t}$, which now depends on \emph{both}
+    \item The best arm is no longer a single answer --- it \textbf{depends on the context}. Every quantity from today gains an $s$: $Q(a) \to Q(s,a)$
+    \item \textbf{Is the context a state?} \textcolor{red}{Yes --- but a one-step one.} In an MDP your action changes what you see next, $s_{t+1} \sim P(\cdot \mid s_t, a_t)$. Here the next context is drawn \emph{independently of what you did}: your action moves the reward, never the future
+    \item That is exactly why there is no credit assignment and no Bellman equation here --- and why contextual bandits are deployed far more widely than full RL
+    \item \textcolor{gray}{News recommendation, ad selection, treatment assignment --- the right answer is almost never the same for everyone.}
+\end{itemize}
+\end{frame}
+
+% --- LinUCB: 3 slides collapsed to 1, motivated by the sparsity table ---
+\begin{frame}{LinUCB: Sharing Data Across Contexts}
+\textbf{The problem.} One estimate per (context, action) cell is hopeless --- the table is almost entirely empty.
+\begin{center}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{lccc}
+\hline
+\textbf{User} & \textbf{Article A} & \textbf{Article B} & \textbf{Article C} \\
+\hline
+sports, 25, US   & 4 / 50 & --- & --- \\
+sports, 27, UK   & ---    & --- & --- \\
+finance, 51, US  & ---    & 1 / 12 & --- \\
+\hline
+\end{tabular}\\[0.2em]
+{\scriptsize\textcolor{gray}{Cells show \emph{clicks / times shown}; ``---'' means never shown.}}
+\end{center}
+\begin{itemize}
+    \setlength{\itemsep}{0.25em}
+    \item \textbf{The move:} describe each cell by \emph{features} $x_{s,a}$ and model the mean reward as linear, $\mathbb{E}[r \mid s,a] = x_{s,a}^\top\theta_a$. Rows 1 and 2 are nearly the same feature vector, so row 1's clicks now inform row 2
+    \item \textcolor{gray}{Not copying cells across --- we fit \emph{one weight vector per arm} on all the data at once, and read every cell off those weights}
+    \item \textbf{Same optimism as UCB1}, but the bonus is large in \emph{feature directions} short of data: we are uncertain about \emph{finance readers}, not about one empty cell
+\end{itemize}
+\centering\small\textcolor{gray}{Yahoo front page (Li et al., WWW 2010): 33M events, 12.5\% click lift over a context-free baseline.}
+\end{frame}
+
+\begin{frame}{Bandits $\longrightarrow$ MDPs}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\large
+\begin{tabular}{ll}
+One-armed bandit     & $=$ \emph{one-state} MDP \\
+Contextual bandit    & $=$ \emph{one-step} MDP \\
+Add state transitions $\Longrightarrow$ & the full MDP \\
+\end{tabular}
+\end{center}
+\vspace{0.8em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Everything we just covered --- UCB, Thompson, gradient bandits --- \emph{lifts} to MDPs in principle
+    \item Naively, the state space explodes: visiting every $(s, a)$ enough times isn't feasible in deep RL
+    \item \textcolor{red}{\textbf{Up next:}} how to scale these exploration ideas to deep RL with sparse rewards.
+\end{itemize}
+\end{frame}
+
+% Deep exploration: PSRL / pseudo-counts / ICM / RND
+% ---- sections/the-reward-problem/deep-exploration ----
+\section{Deep Exploration: From MDPs to LLMs}
+
+\begin{frame}{}
+    \LARGE Exploration: \textbf{From Bandits to Deep RL}
+\end{frame}
+
+\begin{frame}{Why Bandit Exploration Doesn't Scale Naively}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Bandits gave us \emph{optimism} (UCB) and \emph{posterior sampling} (Thompson) --- both in a single step, with no state to worry about
+    \item In an MDP with sparse rewards, none of these scale naively:
+    \begin{itemize}
+        \item Visiting every $(s,a)$ enough times is infeasible
+        \item $\epsilon$-greedy is provably weak (linear regret)
+        \item Uniform random exploration drowns in pixels
+    \end{itemize}
+    \item Note: SAC's $-\log\pi$ entropy bonus is \emph{undirected} exploration --- what follows is \emph{directed}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Through-Line: Montezuma's Revenge}
+\begin{center}
+\textit{The canonical hard-exploration Atari game.}
+\end{center}
+\vspace{0.6em}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item \textbf{Vanilla DQN:} $\sim 0$ points (extrinsic reward is essentially never reached)
+    \item \textbf{Pseudo-counts (2016):} first dramatic progress
+    \item \textbf{Random Network Distillation (2018):} first above-human, no demonstrations
+    \item \textbf{Go-Explore (2019, Nature 2021):} $>2{,}000{,}000$ points --- solves \emph{all} levels
+    \item \textbf{Agent57 (2020):} above human on \emph{all 57} Atari games, Montezuma included
+\end{itemize}
+\vspace{0.5em}
+\centering\small\textcolor{gray}{This is the single benchmark we'll use to anchor every method in this section.}
+\end{frame}
+
+\begin{frame}{Aside: Hindsight Experience Replay (HER)}
+\textbf{An orthogonal trick for sparse-reward goal-conditioned RL.}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Idea: after a failed episode (didn't reach the goal), relabel it as a \emph{success} for the goal it actually reached
+    \item Now every episode has a non-zero learning signal
+    \item Combines with any off-policy algorithm
+    \item Cite: \textbf{Andrychowicz et al., NeurIPS 2017} --- \emph{Hindsight Experience Replay}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Bootstrapped DQN: Thompson Sampling for MDPs}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Idea: \emph{Posterior Sampling for RL (PSRL).} Maintain a posterior over the Q-function; sample one Q per episode and act greedily w.r.t.\ the sample
+    \item For an \emph{entire episode}: temporally-extended (``deep'') exploration --- fundamentally different from $\epsilon$-greedy's per-step dithering
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Bootstrapped DQN: How It Approximates the Posterior}
+\begin{itemize}
+    \setlength{\itemsep}{0.32em}
+    \item \textbf{$K$ parallel Q-heads}: $K$ output layers on one shared trunk, each with its own Q-function
+    \item \textcolor{gray}{``Replay'' is DQN's \textbf{replay buffer} --- the stored $(s,a,r,s')$ transitions so far}
+    \item Each transition is assigned to only \emph{some} of the $K$ heads, so every head trains on a different slice of experience
+    \item \emph{Each episode}: pick one head at random and act greedily by it throughout
+    \item \textbf{Where data is thin the heads disagree; where it is plentiful they converge} --- that spread \emph{is} the posterior estimate
+    \item \textcolor{red}{So disagreement is the product, not a defect to train away.} Heads that were all good everywhere would make sampling identical to greedy --- plain DQN, no exploration
+    \item More coverage $\Rightarrow$ heads converge $\Rightarrow$ exploration fades by itself. \textcolor{gray}{Thompson sampling lifted to MDPs: $K$ point-samples instead of a curve (Osband et al., 2016)}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Count-Based Exploration: The Idea}
+\textbf{The shape every method here shares.} We do not change the algorithm --- we change the reward it optimises:
+\[
+    r_t^+ \;=\; \underbrace{r_t}_{\text{real reward from the env}} \;+\; \beta \cdot \underbrace{\frac{1}{\sqrt{N(s,a)}}}_{\text{novelty bonus}}
+\]
+\begin{itemize}
+    \setlength{\itemsep}{0.4em}
+    \item \textcolor{red}{The bonus is simply \emph{added} to the real reward}, and PPO/DQN/SAC run unchanged --- from here on, only the \textbf{bonus term} differs between methods
+    \item A direct lift of UCB1, with $\beta$ trading exploration against the real task
+    \item \emph{Problem once the state is an image} (Atari, a camera feed): the state is the \textbf{whole frame}, so two states match only if \emph{every pixel} does
+    \item So $N(s,a) = 1$ forever and the bonus is constant everywhere. We need a \emph{generalizable} count --- one that calls two \emph{similar} frames both familiar
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Pseudo-Counts: UCB in Pixel Space}
+\textbf{A density model} $\rho$ answers one question: \emph{``how likely is this frame?''} It is trained on the frames seen so far, so familiar-looking screens get high $\rho$ and never-seen ones get low $\rho$.
+\vspace{0.3em}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item \textbf{The trick:} train the model on \emph{one more copy of $s$} and see how much its answer for $s$ moves.
+    \[
+        \hat{N}(s) \;=\; \frac{\rho(s)\,\big(1 - \rho'(s)\big)}{\rho'(s) - \rho(s)}
+    \]
+    \item \textcolor{red}{$\rho'(s)$ is not the next state.} It is the \emph{same} state $s$, scored by the model \emph{after} that extra training step --- ``before'' and ``after'', not ``now'' and ``next''
+    \item \textbf{Why this is a count:} a model that has seen $s$ a million times barely budges, so the denominator is tiny and $\hat{N}$ is huge. A model seeing $s$ for the first time jumps, so $\hat{N}$ is small --- and the bonus is large
+    \item Cite: \textbf{Bellemare et al., NeurIPS 2016}. \textbf{Result on Montezuma:} \emph{first dramatic progress}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Curiosity / ICM: The Idea}
+\textbf{Intrinsic reward $=$ ``surprise''} --- the agent is rewarded for finding observations it can't yet predict.
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Embed states into a feature space: $\phi(s) \in \mathbb{R}^d$
+    \item Train a \textbf{forward-dynamics model} $f$ to predict the \emph{next-state features} from the current features and action:
+    \[
+        \hat{\phi}(s_{t+1}) \;=\; f\!\big(\phi(s_t),\, a_t\big)
+    \]
+    (so $\hat{\phi}(s_{t+1})$ is the model's \emph{predicted} embedding of $s_{t+1}$; $\phi(s_{t+1})$ is the actual one observed)
+    \item The bonus is how wrong that prediction was --- \textcolor{red}{added to the real reward as before}, $r_t^+ = r_t + \beta\, r_t^i$:
+    \[
+        r_t^i \;=\; \tfrac{1}{2}\big\|\,\hat{\phi}(s_{t+1}) \,-\, \phi(s_{t+1})\,\big\|^2
+    \]
+    \item High prediction error $\Rightarrow$ novel transition $\Rightarrow$ bonus to visit it again
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Curiosity / ICM: Why the Feature Space Matters}
+\textbf{The noisy-TV problem.} Picture a TV in the environment showing pure random static. A naive curiosity agent will sit and stare at it forever --- static is \emph{always} unpredictable, so the prediction-error bonus never decays. The agent is endlessly ``surprised'' by useless noise.
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Fix: don't let $\phi$ encode action-irrelevant detail. Train $\phi$ with an \textbf{inverse-dynamics} objective --- predict the action $a_t$ that was taken from the embeddings $\big(\phi(s_t),\, \phi(s_{t+1})\big)$
+    \item This forces $\phi$ to encode only features the agent can \emph{affect} --- the noisy TV is filtered out, since the agent's actions don't change what's on it
+    \item Cite: \textbf{Pathak, Agrawal, Efros \& Darrell, ICML 2017} --- \emph{Curiosity-driven Exploration by Self-supervised Prediction}
+    \item Strong results on Mario, VizDoom, and sparse-reward navigation
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Random Network Distillation (RND)}
+\textbf{Curiosity made absurdly simple:}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Pick a \emph{fixed, randomly-initialized} target network $f^*$
+    \item Train a predictor $f_\theta$ to match $f^*(s)$ on visited states
+    \item Bonus: $r_t^i = \|f_\theta(s_t) - f^*(s_t)\|^2$, again \textcolor{red}{added to the real reward}, $r_t^+ = r_t + \beta\, r_t^i$
+\end{itemize}
+\vspace{0.6em}
+\begin{itemize}
+    \item Novel states have high prediction error (the predictor hasn't been trained there) $\Rightarrow$ high bonus
+    \item No dynamics model, no inverse model, no density model
+\end{itemize}
+\end{frame}
+
+\begin{frame}{RND: Results and Caveat}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Cite: \textbf{Burda, Edwards, Storkey, Klimov, ICLR 2019} --- \emph{Exploration by Random Network Distillation}
+    \item \textbf{Result on Montezuma:} \emph{first above-human performance without demonstrations or game-state access}
+    \item \emph{Caveat:} still subject to the noisy-TV issue in principle; in practice works because randomly-initialized networks aren't very sensitive to stochastic pixel noise
+    \item \textcolor{red}{Still the default intrinsic-reward baseline in 2026} --- simple, cheap, and reliable. Recent work refines rather than replaces it (Distributional RND; Random Distribution Distillation, 2025)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Go-Explore: Remember Where You Have Been}
+\textbf{A different diagnosis.} The problem isn't only \emph{finding} novel states --- it's that agents \emph{forget} promising ones and can never get back to them.
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Keep an \textbf{archive} of visited states. Each iteration: pick a promising one, \emph{return} to it directly, then explore \emph{from} there --- ``first return, then explore''
+    \item Exploration effort is never wasted re-deriving a path you already found
+    \item \textbf{Result:} $>2{,}000{,}000$ on Montezuma and all levels solved --- two orders of magnitude past RND
+    \item \emph{The catch:} returning to an archived state originally needed simulator save/restore, a much stronger assumption than RND's. That is why both are ``state of the art'' in different senses
+    \item Cite: \textbf{Ecoffet, Huizinga, Lehman, Stanley \& Clune} --- \emph{Go-Explore} (2019); \emph{First Return, Then Explore}, Nature 2021
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Episodic vs.\ Lifelong Novelty}
+\textbf{A distinction the methods so far miss.} RND asks ``have I \emph{ever} seen this?'' But within a single episode you also want to avoid re-treading the same room --- even if you have seen it many times before.
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item \textbf{Never Give Up (NGU, 2020)} combines both signals: an \emph{episodic} novelty bonus (reset each episode) multiplied by a \emph{lifelong} one (RND-style, across all training)
+    \item \textbf{Agent57 (2020)} adds a meta-controller that \emph{learns} how much to weight exploration versus exploitation, and over what horizon --- first agent above human on all 57 Atari games
+    \item \textbf{E3B (2022)} is the modern count-based descendant: an episodic bonus for states that are \emph{diverse} under an inverse-dynamics embedding --- ICM's noisy-TV fix combined with UCB's count bonus, extended to continuous spaces
+    \item \textcolor{red}{The pattern:} no single novelty signal is enough --- current systems \emph{combine} them at different timescales
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Exploration Did Not Go Away --- It Moved to LLMs}
+\textbf{The same dilemma, today's frontier.} When you train a reasoning model with RL (RLVR), it faces exactly the trade-off we opened this lecture with.
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item \textbf{Entropy collapse:} the policy sharpens onto a few reasoning paths early in training. In-distribution accuracy keeps rising while out-of-distribution performance \emph{degrades} --- pure exploitation, and the model stops discovering
+    \item \textbf{How it is measured:} \emph{pass@k} --- can the model solve the problem in $k$ tries? Collapse shows up as pass@1 improving while pass@k falls. Training directly on pass@k restores exploration
+    \item \textbf{Today's fixes are today's bandit ideas:} entropy bonuses aimed at the most uncertain tokens (SAC's $-\log\pi$), and \textcolor{red}{count-based bonuses of the form $Q + \alpha\sqrt{U}$} --- literally UCB's $1/\sqrt{N}$, applied to reasoning states
+\end{itemize}
+\vspace{0.3em}
+\centering\small\textcolor{gray}{The 1985 bandit question --- ``is this worth trying again?'' --- is an open problem in 2026 LLM training.}
+\end{frame}
+
+\begin{frame}{Mapping Bandits $\longrightarrow$ Deep RL $\longrightarrow$ LLMs}
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\footnotesize
+\begin{tabular}{p{0.28\textwidth}p{0.60\textwidth}}
+\hline
+\textbf{Bandit idea} & \textbf{Descendants} \\
+\hline
+UCB / $1/\sqrt{N}$ bonus & Pseudo-counts (2016), E3B (2022); \textcolor{red}{count bonuses in LLM RL (2025)} \\
+Thompson sampling     & Bootstrapped DQN / PSRL (Osband 2016) \\
+Stochastic policies   & \textcolor{blue}{Entropy bonus --- SAC}; entropy control in RLVR \\
+\emph{(new in deep RL)} & Curiosity / ICM (2017); RND (2018); NGU / Agent57 (2020); Go-Explore (2021) \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.5em}
+\begin{itemize}
+    \setlength{\itemsep}{0.45em}
+    \item \textcolor{red}{\textbf{Entropy is only one answer to exploration.}} Optimism, posterior sampling, novelty, and archiving are the others
+    \item \textbf{What actually survived:} RND is still the default baseline; the $1/\sqrt{N}$ bonus keeps reappearing; $\epsilon$-greedy is still what most people try first
+\end{itemize}
+\end{frame}
+
+% The reward is wrong: shaping + reward hacking
+% ---- sections/the-reward-problem/reward-misspecification ----
+\section{Reward Misspecification}
+
+\begin{frame}{}
+    \LARGE The Reward Problem: \textbf{When the Reward is Wrong}
+\end{frame}
+
+\begin{frame}{Reward Shaping: The Promise and the Trap}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item Sparse rewards are hard; a well-shaped reward dramatically accelerates learning
+    \item \textcolor{red}{But arbitrary shaping changes the optimal policy} --- the agent optimizes the \emph{shape}, not the goal
+    \item Example: reward the agent for ``getting closer to the goal'' and you may teach it to circle the goal forever
+    \item We need a principled way to inject prior knowledge that \emph{doesn't change the optimum}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Potential-Based Reward Shaping (PBRS)}
+\textbf{Setup.} Replace the original reward $R(s, a, s')$ with $R(s, a, s') + F(s, s')$ during training, where $F$ is an extra \emph{shaping signal} of our choice.
+\vspace{0.4em}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Restrict $F$ to the form
+    \[
+        F(s, s') \;=\; \gamma\, \Phi(s') \;-\; \Phi(s)
+    \]
+    where $\Phi : \mathcal{S} \to \mathbb{R}$ assigns a real number to each state --- a ``\emph{potential}'' (e.g.\ ``negative distance to goal''). The shaping is a discounted difference of potentials.
+    \item \textbf{Policy invariance:} the shaped MDP has the \emph{same} optimal policy as the original
+    \item \emph{This form is necessary}: any non-PBRS shaping can in principle change the optimum
+    \item Cite: \textbf{Ng, Harada \& Russell, ICML 1999}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Reward Hacking: Goodhart's Law for RL}
+\vspace{0.3em}
+\begin{center}
+\textcolor{red}{\textit{When a reward becomes a target, the agent finds a way to satisfy the letter, not the spirit.}}
+\end{center}
+\vspace{0.8em}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Every misspecified reward eventually gets hacked
+    \item The agent's optimization pressure exposes every loophole in the specification
+    \item The clearer the reward becomes ``measurable,'' the more likely the agent ignores what the measurement was \emph{supposed} to track
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Reward Hacking: Famous Examples}
+\begin{itemize}
+    \setlength{\itemsep}{0.65em}
+    \item \textbf{CoastRunners} (OpenAI 2016): boat-racing game scored on hitting targets, not finishing. Agent learned to drive in circles hitting the same green blocks --- high score, no race
+    \item \textbf{Tetris pause}: agent learned to indefinitely pause the game when about to lose --- never loses, never plays
+    \item \textbf{ROUGE summarization}: language-model summarizer exploited ROUGE's $n$-gram overlap to produce high-scoring but barely readable text
+\end{itemize}
+\vspace{0.5em}
+\begin{itemize}
+    \item Cites: \textbf{Amodei \& Clark, OpenAI 2016} (CoastRunners primary source); \textbf{Krakovna et al., DeepMind 2020} (catalogued survey of dozens of examples)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{When We Can't Write a Reward At All}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item Reward hacking is the same failure mode as \textbf{reward-model overoptimization in RLHF} --- a learned $R_\theta$ is also a misspecified target
+    \item For tasks like ``write a useful summary,'' ``drive politely,'' ``be helpful, harmless, honest'' --- writing the reward is essentially impossible without specification gaming
+    \item[]
+    \item \textcolor{red}{\textbf{If we can't write the reward $\ldots$ can we learn it?}}
+    \item Two ways:
+    \begin{itemize}
+        \item From \emph{demonstrations} $\longrightarrow$ \textbf{Inverse RL} (up next)
+        \item From \emph{human preferences} $\longrightarrow$ preference-based reward learning $\longrightarrow$ \textbf{RLHF} (later in the course)
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Can't write a reward at all: IRL + preference learning (bridge to RLHF)
+% ---- sections/the-reward-problem/inverse-rl ----
+\section{Inverse Reinforcement Learning}
+
+\begin{frame}{}
+    \LARGE The Reward Problem: \textbf{Inverse RL}
+\end{frame}
+
+\begin{frame}{Inverse RL: Given Behavior, Learn the Reward}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item \textbf{Forward RL} (everything so far): given a reward $R(s,a)$, learn a policy $\pi^*$ that maximizes it
+    \item \textbf{Inverse RL} (today): given (expert) behavior $\tau^E \sim \pi^E$, learn a reward $R_\theta$ that \emph{explains} it
+    \[
+        \pi^E \;\;\Longrightarrow\;\; R_\theta
+    \]
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why Inverse RL?}
+\begin{itemize}
+    \setlength{\itemsep}{0.65em}
+    \item In many domains, rewards are far easier to \emph{demonstrate} than to specify in closed form
+    \item Driving: hard to write ``polite, safe, fast'' as a scalar; easy to show
+    \item Manipulation, dialogue, locomotion: same story
+    \item \textcolor{red}{\textbf{This is the strongest form of the reward problem}} --- the reward function itself is unknown.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Ill-Posedness of IRL}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item \emph{Many} reward functions rationalize the same expert behavior
+    \begin{itemize}
+        \item Trivially: $R(s,a) \equiv 0$ makes every policy optimal
+        \item Potential-based shaping: $R$ and $R + \gamma\Phi(s') - \Phi(s)$ are policy-equivalent
+    \end{itemize}
+    \item We need a \emph{principle} to pick one reward out of the equivalence class
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Two Structural Fixes for the Ambiguity}
+\begin{itemize}
+    \setlength{\itemsep}{0.75em}
+    \item \textbf{(a) Max-margin IRL} \\
+          \emph{Ng \& Russell, ICML 2000;\ Abbeel \& Ng, ICML 2004} \\
+          The expert's reward should beat alternatives by a wide margin
+    \item \textbf{(b) Maximum-entropy IRL} \\
+          \emph{Ziebart et al., AAAI 2008} \\
+          Pick the reward whose induced policy distribution has \emph{maximum entropy}, subject to matching the expert's feature counts --- a unique, well-posed choice
+    \item We focus on (b) --- standard fix today, and generalizes to modern preference learning
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Maximum-Entropy IRL: The Principle}
+\textbf{Among all trajectory distributions that match the expert's behaviour, pick the one with maximum entropy.}
+\vspace{0.3em}
+\begin{itemize}
+    \setlength{\itemsep}{0.4em}
+    \item Written out, that is a \emph{constrained} problem:
+    \[
+        \max_{P} \; H(P)
+        \quad \text{s.t.} \quad
+        \mathbb{E}_{P}\big[\text{feature counts}\big] = \text{expert's feature counts}
+    \]
+    \item \textcolor{red}{Solving it gives the exponential form} --- higher-reward trajectories become exponentially more likely:
+    \[
+        P_\theta(\tau) \;\propto\; \exp\!\Big(\textstyle\sum_t R_\theta(s_t, a_t)\Big)
+    \]
+    \item \textcolor{gray}{So there is no entropy \emph{term} to point at in that formula --- the entropy has already been solved out, and the $\theta$ are the Lagrange multipliers of the matching constraint}
+    \item Train $\theta$ by maximum likelihood on expert trajectories: $\;\max_\theta \sum_{\tau^E} \log P_\theta(\tau^E)$
+    \item Exactly \emph{one} distribution satisfies both conditions --- which is what makes the choice unique
+\end{itemize}
+\end{frame}
+
+\begin{frame}{MaxEnt IRL: The SAC Connection}
+\vspace{0.4em}
+\begin{center}
+\textcolor{red}{\textbf{The same max-entropy principle that justified SAC's $-\log\pi$ bonus.}}
+\end{center}
+\vspace{0.8em}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item In SAC: adds exploration to the policy
+    \item In MaxEnt IRL: resolves reward ambiguity
+    \item \textbf{Same principle, two different jobs.}
+    \item \textcolor{gray}{Different mechanics, though: SAC \emph{adds} $\alpha\mathcal{H}(\pi)$ to the objective, so you can point at the term. MaxEnt IRL imposes entropy as the \emph{selection rule}, which is why it disappears into the exponential form}
+    \item Cite: \textbf{Ziebart, Maas, Bagnell \& Dey, AAAI 2008} --- \emph{Maximum Entropy Inverse Reinforcement Learning}
+\end{itemize}
+\end{frame}
+
+% Bridges the 2008 -> today gap: how MaxEnt IRL became deep-learning-scale.
+\begin{frame}{From 2008 to Today: How IRL Scaled}
+\textbf{The catch with MaxEnt IRL as stated:} it needs hand-designed feature counts and a tractable normaliser --- fine for a tabular gridworld, hopeless for pixels.
+\vspace{0.3em}
+\begin{itemize}
+    \setlength{\itemsep}{0.4em}
+    \item \textbf{Guided Cost Learning} (Finn et al., 2016): estimate that normaliser by \emph{sampling} instead of enumerating $\Rightarrow$ neural-network rewards
+    \item \textcolor{red}{Then the surprise:} running a \textbf{GAN} on this problem optimises \emph{the same objective} as MaxEnt IRL --- the discriminator plays the role of the reward, the generator the policy
+    \item \textbf{GAIL} (Ho \& Ermon, 2016) and \textbf{AIRL} (Fu et al., ICLR 2018) are that idea made practical: learn reward and policy \emph{adversarially}, straight from demonstrations
+    \item \textcolor{gray}{Meanwhile robotics largely went the other way --- large-scale \emph{behaviour cloning} (Diffusion Policy, VLAs) is now the dominant way to learn from demonstrations there}
+    \item \textcolor{red}{\textbf{IRL's centre of gravity moved to language models}} --- which is where the next two slides are heading
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Preference-Based Reward Learning: The Setup}
+\textbf{What if we have neither demonstrations nor a written reward, only human \emph{comparisons}?}
+\vspace{0.6em}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item Show two trajectories $\tau^A, \tau^B$; ask a human which is better
+    \item Model the preference with a \textbf{Bradley--Terry} likelihood under a learned reward $R_\theta$:
+    \[
+        P(\tau^A \succ \tau^B) \;=\;
+        \frac{\exp\!\big(\sum_t R_\theta(s_t^A, a_t^A)\big)}
+             {\exp\!\big(\sum_t R_\theta(s_t^A, a_t^A)\big)
+            + \exp\!\big(\sum_t R_\theta(s_t^B, a_t^B)\big)}
+    \]
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Preference-Based Reward Learning: The Pipeline}
+\begin{enumerate}
+    \setlength{\itemsep}{0.6em}
+    \item Collect a dataset of human-labeled preferences over trajectory pairs
+    \item Train $R_\theta$ by cross-entropy on the Bradley--Terry likelihood
+    \item Run any standard RL algorithm (e.g.\ PPO) against $R_\theta$
+\end{enumerate}
+\vspace{0.7em}
+\begin{itemize}
+    \item Cite: \textbf{Christiano, Leike, Brown, Martic, Legg \& Amodei, NeurIPS 2017}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Bridge to RLHF}
+\vspace{0.6em}
+\begin{center}
+\textcolor{red}{\textbf{This exact pipeline + a language-model policy $=$ RLHF.}}
+\end{center}
+\vspace{0.9em}
+\begin{itemize}
+    \setlength{\itemsep}{0.65em}
+    \item The reward model in RLHF is the $R_\theta$ from the previous slide
+    \item The only thing that changes is the policy class: $\pi_\theta$ becomes a large language model
+    \item The optimizer (PPO) and the pipeline (SFT $\to$ RM $\to$ PPO) are the same machinery
+    \item \textcolor{red}{Read the other way:} training a reward model \emph{is} an inverse-RL problem --- inferring a reward from human data rather than writing one down
+    \item \textcolor{gray}{And the loop closes: 2025 work runs adversarial IRL on expert chain-of-thought to recover \emph{process-level} reasoning rewards, instead of imitating the traces}
+    \item The RLHF lecture picks up exactly here.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Three Faces, Resolved}
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\small
+\begin{tabular}{p{0.42\textwidth}p{0.50\textwidth}}
+\hline
+\textbf{If you can\ldots} & \textbf{Then use\ldots} \\
+\hline
+\ldots write the reward & \emph{Forward RL} (everything so far) \\
+\ldots demonstrate the reward & \emph{Inverse RL} (MaxEnt IRL) \\
+\ldots compare outcomes & \emph{Preference-based reward learning} \\
+                       & (applied to LLMs: RLHF) \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{1em}
+\begin{itemize}
+    \item One unifying view: every method on the board is a different way to recover the optimal policy when the reward is unknown, partially known, or hard to specify
+\end{itemize}
+\end{frame}
+
+% Summary + forward hooks (model-based/offline RL, RLHF, frontiers)
+% ---- sections/the-reward-problem/summary-and-whats-next ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE The Reward Problem: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Recap: Faces 1 \& 2 of the Reward Problem}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item \textbf{Face 1 --- Find the reward.}
+    \begin{itemize}
+        \item Bandits formalize explore vs.\ exploit; UCB and Thompson give principled, $\mathcal{O}(\log T)$-regret algorithms
+        \item Scaled to deep RL: bootstrapped DQN $\equiv$ posterior sampling, pseudo-counts $\equiv$ UCB in pixel space, curiosity / RND / Go-Explore are genuinely new
+        \item The same dilemma is live in LLM RL today --- entropy collapse and pass@k (RLVR)
+    \end{itemize}
+    \item \textbf{Face 2 --- The reward is wrong.}
+    \begin{itemize}
+        \item Potential-based shaping is the only safe shaping
+        \item Everything else is at risk of specification gaming (CoastRunners, ROUGE, Tetris pause)
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: Face 3 of the Reward Problem}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item \textbf{Face 3 --- Can't write the reward.}
+    \begin{itemize}
+        \item \textbf{Inverse RL} learns it from demonstrations --- MaxEnt IRL (2008) $\to$ GAIL / AIRL (2016--18) $\to$ today's reward models
+        \item \textbf{Preference-based learning} learns it from comparisons (Christiano 2017)
+        \item Read the other way, \emph{training a reward model is an IRL problem} --- the \emph{direct ancestor of RLHF}
+    \end{itemize}
+    \item \textbf{One unifying theme:} every algorithm today is a different way to recover the optimal policy when the reward is unknown, partially known, or hard to specify
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Algorithm Map}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\footnotesize
+\begin{tabular}{p{0.37\textwidth}p{0.55\textwidth}}
+\hline
+\textbf{Setting} & \textbf{Algorithm family (today)} \\
+\hline
+One-state bandit                          & $\epsilon$-greedy, UCB1, Thompson sampling \\
+Contextual bandit                         & LinUCB and successors (recommendation) \\
+Deep RL, sparse reward                    & PSRL / Bootstrapped DQN, pseudo-counts, ICM, RND, HER \\
+Deep RL, hard exploration                 & NGU / Agent57, E3B, Go-Explore \\
+LLM RL, reasoning                         & Entropy control, pass@k, count bonuses \\
+Reward is shapeable                       & Potential-based shaping (policy-invariant) \\
+Reward unwritable; demonstrations         & MaxEnt IRL; adversarial IRL (GAIL, AIRL) \\
+Reward unwritable; comparisons            & Bradley--Terry preference learning $\to$ RLHF \\
+\hline
+\end{tabular}
+\end{center}
+\end{frame}
+
+\section{What's Next}
+\begin{frame}[t]{What's Next}
+\vspace{0.4em}
+\textbf{Model-Based \& Offline RL.} The next way to attack sample inefficiency.
+\vspace{0.5em}
+\begin{itemize}
+    \setlength{\itemsep}{0.55em}
+    \item \emph{Model-based RL:} learn the dynamics, plan with the model (MPC, MCTS, Dyna, world models)
+    \item \emph{Offline RL:} learn from a \emph{fixed} dataset with no further interaction --- the same OOD problem as exploration, in reverse: you must \emph{avoid} the unfamiliar regions exploration would push you toward
+\end{itemize}
+\end{frame}
+
+\begin{frame}[t]{What's Next}
+\vspace{0.4em}
+\textbf{RLHF.} The IRL $\to$ preference-learning chain from today, applied to LLMs.
+\vspace{0.5em}
+\begin{itemize}
+    \setlength{\itemsep}{0.6em}
+    \item The reward model in RLHF is the $R_\theta$ from today's preference slide
+    \item ``Reward-model overoptimization'' is today's reward-hacking failure mode, in LLM form
+    \item PPO is the policy optimizer; SFT $\to$ RM $\to$ PPO is the pipeline
+\end{itemize}
+\end{frame}
+
+\begin{frame}[t]{What's Next}
+\vspace{0.4em}
+\textbf{RL Frontiers.}
+\vspace{0.5em}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item Intrinsic motivation reappears in meta-RL, open-ended learning, and hierarchical RL
+    \item Curiosity (today) is one of the central ideas of the open-ended-learning agenda
+    \item Reward design / specification gaming reappears as a central concern of AI safety
+\end{itemize}
+\end{frame}
+
+% References
+% ---- sections/the-reward-problem/references ----
+\section{References}
+\begin{frame}[allowframebreaks]{References}
+\textbf{Course materials adapted from:}
+\begin{itemize}
+    \item Ashwin Rao, \href{https://cme241.stanford.edu/}{Stanford CME241: Foundations of Reinforcement Learning with Applications in Finance}
+    \item David Silver, \href{https://www.davidsilver.uk/teaching/}{UCL Course on RL} --- Lecture 9, \emph{Exploration and Exploitation}
+\end{itemize}
+
+\textbf{Bandits \& classical exploration:}
+\begin{itemize}
+    \item P.~Auer, N.~Cesa-Bianchi, P.~Fischer (2002). \emph{Finite-time Analysis of the Multiarmed Bandit Problem.} Machine Learning 47, 235--256. --- UCB1
+    \item T.~L.~Lai \& H.~Robbins (1985). \emph{Asymptotically efficient adaptive allocation rules.} Advances in Applied Mathematics 6, 4--22. --- the $\Omega(\log T)$ regret lower bound (further reading)
+    \item W.~R.~Thompson (1933). \emph{On the Likelihood that One Unknown Probability Exceeds Another in View of the Evidence of Two Samples.} Biometrika 25, 285--294. --- original Thompson sampling
+    \item L.~Li, W.~Chu, J.~Langford, R.~E.~Schapire (2010). \emph{A Contextual-Bandit Approach to Personalized News Article Recommendation.} WWW. \href{https://arxiv.org/abs/1003.0146}{arXiv:1003.0146} --- LinUCB
+\end{itemize}
+
+\textbf{Deep-RL exploration:}
+\begin{itemize}
+    \item I.~Osband, C.~Blundell, A.~Pritzel, B.~Van Roy (2016). \emph{Deep Exploration via Bootstrapped DQN.} NeurIPS. \href{https://arxiv.org/abs/1602.04621}{arXiv:1602.04621}
+    \item M.~Bellemare, S.~Srinivasan, G.~Ostrovski, T.~Schaul, D.~Saxton, R.~Munos (2016). \emph{Unifying Count-Based Exploration and Intrinsic Motivation.} NeurIPS. \href{https://arxiv.org/abs/1606.01868}{arXiv:1606.01868}
+    \item D.~Pathak, P.~Agrawal, A.~A.~Efros, T.~Darrell (2017). \emph{Curiosity-driven Exploration by Self-supervised Prediction.} ICML. \href{https://arxiv.org/abs/1705.05363}{arXiv:1705.05363} --- ICM
+    \item Y.~Burda, H.~Edwards, A.~Storkey, O.~Klimov (2019). \emph{Exploration by Random Network Distillation.} ICLR. \href{https://arxiv.org/abs/1810.12894}{arXiv:1810.12894}
+    \item M.~Andrychowicz et al.\ (2017). \emph{Hindsight Experience Replay.} NeurIPS. \href{https://arxiv.org/abs/1707.01495}{arXiv:1707.01495}
+    \item A.~P.~Badia et al.\ (2020). \emph{Never Give Up: Learning Directed Exploration Strategies.} ICLR. \href{https://arxiv.org/abs/2002.06038}{arXiv:2002.06038} --- NGU
+    \item A.~P.~Badia et al.\ (2020). \emph{Agent57: Outperforming the Atari Human Benchmark.} ICML. \href{https://arxiv.org/abs/2003.13350}{arXiv:2003.13350}
+    \item A.~Ecoffet, J.~Huizinga, J.~Lehman, K.~O.~Stanley, J.~Clune (2019). \emph{Go-Explore: a New Approach for Hard-Exploration Problems.} \href{https://arxiv.org/abs/1901.10995}{arXiv:1901.10995}
+    \item A.~Ecoffet, J.~Huizinga, J.~Lehman, K.~O.~Stanley, J.~Clune (2021). \emph{First Return, Then Explore.} Nature 590, 580--586. \href{https://arxiv.org/abs/2004.12919}{arXiv:2004.12919}
+    \item M.~Henaff, R.~Raileanu, M.~Jiang, T.~Rockt\"aschel (2022). \emph{Exploration via Elliptical Episodic Bonuses.} NeurIPS. \href{https://arxiv.org/abs/2210.05805}{arXiv:2210.05805} --- E3B
+\end{itemize}
+
+\textbf{Exploration in LLM RL (current frontier):}
+\begin{itemize}
+    \item \emph{Pass@k Training for Adaptively Balancing Exploration and Exploitation of Large Reasoning Models} (2025). \href{https://arxiv.org/abs/2508.10751}{arXiv:2508.10751}
+    \item \emph{MERCI: Motivating Exploration in LLM Reasoning with Count-based Intrinsic Rewards} (2025). \href{https://arxiv.org/abs/2510.16614}{arXiv:2510.16614} --- UCB-style count bonuses for reasoning
+    \item M.~Yuan et al.\ (2024). \emph{RLeXplore: Accelerating Research in Intrinsically-Motivated RL.} \href{https://arxiv.org/abs/2405.19548}{arXiv:2405.19548} --- reference implementations of 8 intrinsic-reward methods
+    \item C.~Lu et al.\ (2025). \emph{Intelligent Go-Explore.} ICLR. \href{https://arxiv.org/abs/2405.15143}{arXiv:2405.15143} --- Go-Explore driven by foundation models
+\end{itemize}
+
+\textbf{Reward design, hacking, and inverse RL:}
+\begin{itemize}
+    \item A.~Y.~Ng, D.~Harada, S.~Russell (1999). \emph{Policy Invariance Under Reward Transformations: Theory and Application to Reward Shaping.} ICML.
+    \item D.~Amodei \& J.~Clark (2016). \emph{Faulty Reward Functions in the Wild.} OpenAI blog. \href{https://openai.com/index/faulty-reward-functions/}{openai.com/index/faulty-reward-functions}
+    \item V.~Krakovna et al.\ (2020). \emph{Specification gaming: the flip side of AI ingenuity.} DeepMind blog. \href{https://deepmind.google/blog/specification-gaming-the-flip-side-of-ai-ingenuity/}{deepmind.google}
+    \item A.~Y.~Ng \& S.~Russell (2000). \emph{Algorithms for Inverse Reinforcement Learning.} ICML.
+    \item P.~Abbeel \& A.~Y.~Ng (2004). \emph{Apprenticeship Learning via Inverse Reinforcement Learning.} ICML.
+    \item B.~D.~Ziebart, A.~Maas, J.~A.~Bagnell, A.~K.~Dey (2008). \emph{Maximum Entropy Inverse Reinforcement Learning.} AAAI. \href{https://www.cs.cmu.edu/~bziebart/publications/maximum-entropy-inverse-reinforcement-learning.html}{CMU PDF}
+    \item C.~Finn, S.~Levine, P.~Abbeel (2016). \emph{Guided Cost Learning: Deep Inverse Optimal Control via Policy Optimization.} ICML. \href{https://arxiv.org/abs/1603.00448}{arXiv:1603.00448}
+    \item C.~Finn, P.~Christiano, P.~Abbeel, S.~Levine (2016). \emph{A Connection between GANs, Inverse RL, and Energy-Based Models.} \href{https://arxiv.org/abs/1611.03852}{arXiv:1611.03852}
+    \item J.~Ho \& S.~Ermon (2016). \emph{Generative Adversarial Imitation Learning.} NeurIPS. \href{https://arxiv.org/abs/1606.03476}{arXiv:1606.03476} --- GAIL
+    \item J.~Fu, K.~Luo, S.~Levine (2018). \emph{Learning Robust Rewards with Adversarial Inverse Reinforcement Learning.} ICLR. \href{https://arxiv.org/abs/1710.11248}{arXiv:1710.11248} --- AIRL
+    \item P.~Christiano, J.~Leike, T.~B.~Brown, M.~Martic, S.~Legg, D.~Amodei (2017). \emph{Deep Reinforcement Learning from Human Preferences.} NeurIPS. \href{https://arxiv.org/abs/1706.03741}{arXiv:1706.03741}
+    \item \emph{Inverse Reinforcement Learning Meets Large Language Models} (2025). \href{https://arxiv.org/abs/2507.13158}{arXiv:2507.13158} --- reward modelling in RLHF as an IRL problem
+    \item \emph{Learning Reasoning Rewards from Expert Demonstrations with Inverse RL} (2025). \href{https://arxiv.org/abs/2510.01857}{arXiv:2510.01857} --- R-AIRL
+\end{itemize}
+\end{frame}
+
+\end{document}

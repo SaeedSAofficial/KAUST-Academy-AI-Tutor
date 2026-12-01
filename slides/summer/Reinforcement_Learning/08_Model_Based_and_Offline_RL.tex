@@ -1,0 +1,2030 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/08_Model_Based_and_Offline_RL.pdf
+% Flattened from LaTeX/Reinforcement_Learning/08_Model_Based_and_Offline_RL.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Model-Based \& Offline RL]{Data \& Planning: Model-Based \& Offline RL}
+
+\usetikzlibrary{positioning,fit,shapes.geometric,arrows.meta,calc,backgrounds,decorations.pathreplacing}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% Recap of the previous lecture (TRPO/PPO)
+% ---- sections/model-based-rl/recap ----
+\section{Recap}
+% Slide 2: threads from The Reward Problem (with exploration folded in)
+% into today's two halves.
+\begin{frame}{Recap \& Today}
+\begin{itemize}
+    \item \emph{The Reward Problem} was about getting a \emph{good signal}
+          from the world: exploration (optimism, posterior sampling, curiosity)
+          and designing or learning the reward
+    \item One theme ran through it: what happens \textbf{off the data
+          distribution}, where the agent has not been
+    \item Today is about what to \emph{do} with the data you have:
+    \begin{itemize}
+        \item \textbf{Model-based RL}: learn a model of the world, plan with it,
+              and fix mistakes by collecting more data where the model is wrong
+        \item \textbf{Offline RL}: learn from a \emph{fixed} batch with no new
+              interaction (the same off-distribution problem, with that fix
+              \emph{forbidden})
+    \end{itemize}
+    \item Two halves, one spine: distribution shift, and what you are allowed to
+          do about it
+\end{itemize}
+\end{frame}
+
+% Model-Based vs Model-Free RL
+% ---- sections/model-based-rl/model-based-vs-free ----
+\section{Model-Based vs Model-Free RL}
+% Slide 3
+\begin{frame}{Model-Based and Model-Free RL}
+\begin{itemize}
+    \item Model-Free RL
+    \begin{itemize}
+        \item No model
+        \item Learn value function (and/or policy) from experience
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 4
+\begin{frame}{Model-Based and Model-Free RL}
+\begin{itemize}
+    \item Model-Free RL
+    \begin{itemize}
+        \item No model
+        \item Learn value function (and/or policy) from experience
+    \end{itemize}
+    \item Model-Based RL
+    \begin{itemize}
+        \item Learn a model from experience
+        \item Plan value function (and/or policy) from model
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 5
+\begin{frame}{Model-Based and Model-Free RL}
+\begin{itemize}
+    \item Model-Free RL
+    \begin{itemize}
+        \item No model
+        \item Learn value function (and/or policy) from experience
+    \end{itemize}
+    \item Model-Based RL
+    \begin{itemize}
+        \item Learn a model from experience
+        \item Plan value function (and/or policy) from model
+    \end{itemize}
+    \item[]
+    \item So far, we have only looked at model-free reinforcement learning
+\end{itemize}
+\end{frame}
+
+% What is a model
+% ---- sections/model-based-rl/what-is-a-model ----
+\section{What is a Model?}
+% Slide 6: the intuitive answer FIRST: what a model actually is.
+\begin{frame}{What is a Model?}
+\begin{itemize}
+    \item A model is a \textbf{learned simulator of the environment}
+    \item It is \emph{not} a state, and \emph{not} the real environment itself:
+          it is a \emph{function} (e.g.\ a neural network) that \emph{imitates}
+          how the environment behaves
+\end{itemize}
+\end{frame}
+
+\begin{frame}{What is a Model?}
+\begin{itemize}
+    \item A model is a \textbf{learned simulator of the environment}
+    \item It is \emph{not} a state, and \emph{not} the real environment itself:
+          it is a \emph{function} (e.g.\ a neural network) that \emph{imitates}
+          how the environment behaves
+    \item You ask it: \emph{``if I take action $a$ in state $s$, what happens
+          next?''}
+    \item It answers with a predicted \textbf{next state} $s'$ and \textbf{reward}
+          $r$, just like the real environment would, but without having to
+          actually be there
+\end{itemize}
+\end{frame}
+
+% Slide: the picture: model stands in for the environment.
+\begin{frame}{What is a Model?}
+\definecolor{mbgreen}{RGB}{122,173,75}
+\definecolor{mborange}{RGB}{237,148,72}
+\definecolor{mbblue}{RGB}{79,129,189}
+\centering
+\begin{tikzpicture}[font=\small, >={Stealth[length=2.6mm]},
+    blk/.style={rounded corners=4pt, draw, thick, align=center,
+                minimum width=2.6cm, minimum height=1.0cm}]
+    % real environment
+    \node[blk, draw=mbgreen, fill=mbgreen!12] (env) at (0,1.4) {real\\environment};
+    \node[blk, draw=mbblue, fill=mbblue!12]   (mod) at (0,-1.0) {model $f_\phi$\\(a neural net)};
+    \node[left=1.9cm of env, align=center] (in1) {state $s$\\action $a$};
+    \node[left=1.9cm of mod, align=center] (in2) {state $s$\\action $a$};
+    \node[right=1.9cm of env, align=center] (out1) {next state $s'$\\reward $r$};
+    \node[right=1.9cm of mod, align=center] (out2) {\emph{predicted} $s'$\\\emph{predicted} $r$};
+    \draw[->, thick] (in1) -- (env);
+    \draw[->, thick] (env) -- (out1);
+    \draw[->, thick] (in2) -- (mod);
+    \draw[->, thick] (mod) -- (out2);
+    \node[mbblue!70!black, font=\footnotesize] at (0,-2.2)
+        {the model \emph{imitates} the environment};
+\end{tikzpicture}
+\begin{itemize}
+    \item Same inputs, same kind of outputs: the model is a stand-in we can
+          query as often as we like, for free
+\end{itemize}
+\end{frame}
+
+% Slide 7: now the formalism, tied back to the picture.
+\begin{frame}{What is a Model? (Formally)}
+\begin{itemize}
+    \item The environment is a Markov Decision Process
+          $\langle \mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R} \rangle$:
+    \begin{itemize}
+        \item $\mathcal{P}$: the true transition dynamics (next-state rule),
+              \emph{unknown}
+        \item $\mathcal{R}$: the true reward function, \emph{unknown}
+    \end{itemize}
+    \item We assume the states $\mathcal{S}$ and actions $\mathcal{A}$ are known
+    \item The model $\mathcal{M}_\phi = \langle \mathcal{P}_\phi, \mathcal{R}_\phi \rangle$
+          \emph{learns} to approximate the unknown parts:
+          $\mathcal{P}_\phi \approx \mathcal{P}$ and $\mathcal{R}_\phi \approx \mathcal{R}$
+    \item Here $\phi$ are the model's \textbf{parameters}: the weights we train
+          from data
+    \item When the model predicts the next state directly we write
+          $s' = f_\phi(s, a)$, the same $f_\phi$ from the diagram, used in the
+          algorithm shortly
+\end{itemize}
+\[
+    \underbrace{s_{t+1}}_{\text{next state}} \sim
+    \underbrace{\mathcal{P}_\phi(s_{t+1} \mid s_t, a_t)}_{\text{predicted from current state \& action}},
+    \qquad
+    \underbrace{r_{t+1}}_{\text{reward}} \sim
+    \mathcal{R}_\phi(r_{t+1} \mid s_t, a_t)
+\]
+\end{frame}
+
+% Slide: only one of the two is fine.
+\begin{frame}{What is a Model? (Formally)}
+\begin{itemize}
+    \item The environment is a Markov Decision Process
+          $\langle \mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R} \rangle$:
+    \begin{itemize}
+        \item $\mathcal{P}$: the true transition dynamics (next-state rule),
+              \emph{unknown}
+        \item $\mathcal{R}$: the true reward function, \emph{unknown}
+    \end{itemize}
+    \item We assume the states $\mathcal{S}$ and actions $\mathcal{A}$ are known
+    \item The model $\mathcal{M}_\phi = \langle \mathcal{P}_\phi, \mathcal{R}_\phi \rangle$
+          \emph{learns} to approximate the unknown parts:
+          $\mathcal{P}_\phi \approx \mathcal{P}$ and $\mathcal{R}_\phi \approx \mathcal{R}$
+    \item Here $\phi$ are the model's \textbf{parameters}: the weights we train
+          from data
+    \item When the model predicts the next state directly we write
+          $s' = f_\phi(s, a)$, the same $f_\phi$ from the diagram, used in the
+          algorithm shortly
+    \item We can also learn just \emph{one} of the two (only dynamics, or only
+          reward); often the dynamics $\mathcal{P}_\phi$ is the hard part
+\end{itemize}
+\end{frame}
+
+% Why build a model at all? (motivation, after defining what a model is)
+% ---- sections/model-based-rl/why-model ----
+\section{Why Build a Model?}
+% Motivation FIRST: why approximate the environment when we already have it?
+
+\begin{frame}{Why Build a Model of the Environment?}
+\begin{itemize}
+    \item A fair objection: if we can already \emph{act} in the environment, why
+          bother building an approximate \emph{copy} of it?
+\end{itemize}
+\end{frame}
+
+% === What the real environment won't let you do =========================
+\begin{frame}{The Catch with the Real Environment}
+\begin{itemize}
+    \item The real environment offers only \emph{one} operation: \textbf{take an
+          action, see what happens} (once, forwards, at a cost)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Catch with the Real Environment}
+\begin{itemize}
+    \item The real environment offers only \emph{one} operation: \textbf{take an
+          action, see what happens} (once, forwards, at a cost)
+    \item You \emph{cannot} ask ``what would have happened if I had done something
+          else?'' (no what-ifs)
+    \item You \emph{cannot} reset it to any state you like
+    \item You \emph{cannot} look ahead without actually committing to the action
+    \item Every single query costs a \textbf{real step}: time, money, wear,
+          risk (a real robot can break; a real patient can be harmed)
+\end{itemize}
+\end{frame}
+
+% === What a model gives you =============================================
+\begin{frame}{What a Model Gives You}
+\begin{itemize}
+    \item A learned model is a \textbf{cheap, fast, safe simulator} you can query
+          as often as you like
+\end{itemize}
+\end{frame}
+
+\begin{frame}{What a Model Gives You}
+\begin{itemize}
+    \item A learned model is a \textbf{cheap, fast, safe simulator} you can query
+          as often as you like
+    \item \textbf{Sample efficiency}: turn a little real data into (almost)
+          unlimited synthetic experience
+    \item \textbf{Planning}: imagine the consequences of actions \emph{before}
+          committing to them
+    \item Superpowers the real world denies you: ask counterfactuals, reset to
+          any state, even differentiate through it
+    \item It is trained by cheap \textbf{supervised learning}, and is somewhat
+          task-agnostic (reusable across different rewards)
+\end{itemize}
+\end{frame}
+
+% === The honest trade-off (foreshadows the cliff) =======================
+\begin{frame}{The Trade-off}
+\begin{itemize}
+    \item No free lunch: the model is only an \emph{approximation} of the real
+          environment
+    \item A \emph{wrong} model can confidently mislead you. We will see exactly
+          this failure (the ``cliff'') shortly
+    \item Model-based RL trades \emph{real-world cost} for \emph{model error}:
+          worth it when the model is easier to get right than the policy itself
+\end{itemize}
+\end{frame}
+
+% How to learn the model
+% ---- sections/model-based-rl/model-learning ----
+\section{Model Learning}
+% Slide 8
+\begin{frame}{Model Learning}
+\begin{itemize}
+    \item Goal: estimate the model $\mathcal{M}_\phi$ from logged experience
+          $s_1, a_1, r_1, \cdots, s_T$
+\end{itemize}
+\end{frame}
+
+% Slide 9
+\begin{frame}{Model Learning}
+\begin{itemize}
+    \item Goal: estimate the model $\mathcal{M}_\phi$ from logged experience
+          $s_1, a_1, r_1, \cdots, s_T$
+    \item This is a \textbf{supervised learning} problem: each transition gives us
+          an input $(s, a)$ and the targets to predict ($r$ and $s'$)
+\end{itemize}
+\end{frame}
+
+% Slide 10: predict the reward (regression)
+\begin{frame}{Model Learning: Two Things to Predict}
+\begin{itemize}
+    \item \textbf{Predict the reward}: \;$s, a \rightarrow r$
+    \begin{itemize}
+        \item the reward is just a \emph{number}: the model outputs one value
+              and we fit it to the observed reward
+        \item predicting a number is a \textbf{regression} problem
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 11: predict the next state (density estimation)
+\begin{frame}{Model Learning: Two Things to Predict}
+\begin{itemize}
+    \item \textbf{Predict the reward}: \;$s, a \rightarrow r$
+    \begin{itemize}
+        \item the reward is just a \emph{number}: the model outputs one value
+              and we fit it to the observed reward
+        \item predicting a number is a \textbf{regression} problem
+    \end{itemize}
+    \item \textbf{Predict the next state}: \;$s, a \rightarrow s'$
+    \begin{itemize}
+        \item the \emph{same} action can lead to \emph{different} next states:
+              the environment is often random (stochastic)
+        \item so a single guess is not enough; we want the whole \emph{distribution}
+              $p(s' \mid s, a)$ over where we might land
+        \item learning a distribution is \textbf{density estimation}
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 12: losses + the deterministic shortcut
+\begin{frame}{Model Learning: Picking a Loss}
+\begin{itemize}
+    \item Each task comes with a matching loss:
+    \begin{itemize}
+        \item regression (reward) $\rightarrow$ mean-squared error (MSE)
+        \item density estimation (next state) $\rightarrow$ maximum likelihood /
+              KL divergence
+    \end{itemize}
+    \item Common shortcut: if we \emph{assume} the dynamics are deterministic
+          (one action $\Rightarrow$ one next state), predicting $s'$ collapses to
+          plain regression too
+    \item That is the $f_\phi$ trained with MSE,
+          $\min_\phi \sum_i \lVert f_\phi(s_i, a_i) - s'_i \rVert^2$, that we use in
+          the algorithm next
+\end{itemize}
+\end{frame}
+
+% Model-Based RL: idea, the basic algorithm, and how it fails
+% ---- sections/model-based-rl/mbrl-overview ----
+\section{Model-Based RL}
+% Bridge: we now know WHY and WHAT a model is. This frame sets up HOW we use it
+% and previews the two-pronged structure of the rest of the lecture.
+\begin{frame}{Model-Based RL: How We Use the Model}
+\begin{itemize}
+    \item We have the \emph{what} (a learned simulator $f_\phi$), the \emph{why}
+          (cheap, safe, plan-able experience), and \emph{how to learn it}. Now:
+          how to \textbf{use} it
+    \item Two uses, and they organize the rest of today:
+    \begin{itemize}
+        \item \textbf{Plan} with the model: pick good actions by looking ahead
+        \item \textbf{Optimize a policy} with the model: train a policy on
+              simulated experience
+    \end{itemize}
+    \item One perk we will lean on later: a model lets us \emph{reason about its
+          own uncertainty} (ensembles)
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/mbrl-diagram ----
+% Slide 15: the model-based RL loop diagram (recreated in TikZ; equations in LaTeX)
+\begin{frame}{Model-Based RL: The Shared Loop}
+\definecolor{mbgreen}{RGB}{122,173,75}
+\definecolor{mborange}{RGB}{237,148,72}
+\definecolor{mbblue}{RGB}{79,129,189}
+\begin{itemize}
+    \item Both uses run the same outer loop: collect data, fit the model,
+          act better, repeat:
+\end{itemize}
+\centering
+\vspace{0.4em}
+\begin{tikzpicture}[
+    >={Stealth[length=3mm,width=3mm]},
+    box/.style={rounded corners=4pt, text width=2.4cm, align=center,
+                minimum height=0.95cm, text=white, font=\scriptsize, inner sep=3pt},
+    flow/.style={mbblue, line width=3pt, ->, rounded corners=6pt}
+]
+  \node[box, fill=mbgreen]  (fit)  at (0,0)        {fit a model to estimate return};
+  \node[box, fill=mborange] (gen)  at (-3.4,-1.6)  {generate samples (i.e.\ run the policy)};
+  \node[box, fill=mbblue]   (imp)  at (0,-3.2)      {improve the policy};
+
+  \draw[flow] (imp.west) -| (gen.south);
+  \draw[flow] (gen.north) |- (fit.west);
+  \draw[flow] (fit.south) -- (imp.north);
+
+  % Right-hand annotations / equations
+  \node[anchor=west, font=\normalsize] at (2.0, 0.0)
+        {estimate $p(\mathbf{s}'\mid\mathbf{s},\mathbf{a})$ (model-based)};
+  \node[anchor=west, font=\normalsize\bfseries, text=mbgreen] at (3.0, -0.7)
+        {supervised learning};
+  \node[anchor=west, font=\normalsize] at (2.4, -1.6)
+        {$\displaystyle \min_{\phi}\sum_i \lVert f_\phi(\mathbf{s}_i,\mathbf{a}_i)-\mathbf{s}'_i\rVert^2$};
+  \node[anchor=west, font=\normalsize] at (2.0, -3.2)
+        {optimize $\pi_\theta(\mathbf{a}\mid\mathbf{s})$ (model-based)};
+\end{tikzpicture}
+\vspace{0.4em}
+\begin{flushleft}\small
+The bottom step (``improve the policy'') is exactly where the two uses
+\emph{differ}: \emph{plan} good actions directly (next), or \emph{train} a policy
+$\pi_\theta$ on model-generated data (later).
+\end{flushleft}
+\end{frame}
+% ---- sections/model-based-rl/mbrl-algorithm ----
+% Slide 16
+\begin{frame}{A First Algorithm: Planning}
+\begin{itemize}
+    \item We take the first option \textbf{(planning)}: use the model to choose
+          good actions directly, with no separate policy yet. The simplest version:
+    \begin{enumerate}
+        \item Run some policy (e.g.\ random policy) to collect data
+              $D = \{(s, a, r, s')_i\}$
+        \item Learn the model $f_\phi(s, a)$ (weights $\phi$) to minimize
+              $\sum_i \lVert f_\phi(s_i, a_i) - s'_i \rVert$
+        \item Iteratively sample action sequences, run through model $f_\phi(s, a)$ to
+              choose actions
+    \end{enumerate}
+\end{itemize}
+\end{frame}
+
+% Slide 17
+\begin{frame}{A First Algorithm: Planning}
+\begin{itemize}
+    \item We take the first option \textbf{(planning)}: use the model to choose
+          good actions directly, with no separate policy yet. The simplest version:
+    \begin{enumerate}
+        \item Run some policy (e.g.\ random policy) to collect data
+              $D = \{(s, a, r, s')_i\}$
+        \item Learn the model $f_\phi(s, a)$ (weights $\phi$) to minimize
+              $\sum_i \lVert f_\phi(s_i, a_i) - s'_i \rVert$
+        \item Iteratively sample action sequences, run through model $f_\phi(s, a)$ to
+              choose actions
+    \end{enumerate}
+    \item Step 3 is doing the real work, but \emph{how} do we use the model to
+          ``choose actions''? Let us unpack it
+\end{itemize}
+\end{frame}
+
+% How planning actually works (mechanism) -- BEFORE the cliff relies on it
+% ---- sections/model-based-rl/how-to-plan ----
+\section{Planning with a Model}
+% The MECHANISM of planning: comes right after the first algorithm (step 3),
+% BEFORE the cliff, so the reader knows what "plan through the model" means
+% before the failure depends on it. Search methods + MPC come later.
+
+% === Intuition ==========================================================
+\begin{frame}{How Does the Policy ``Plan'' with the Model?}
+\begin{itemize}
+    \item Step 3 said to \emph{``sample action sequences, run through the model
+          to choose actions''}. What does that actually mean?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{How Does the Policy ``Plan'' with the Model?}
+\begin{itemize}
+    \item Step 3 said to \emph{``sample action sequences, run through the model
+          to choose actions''}. What does that actually mean?
+    \item \textbf{Planning}: imagine candidate action sequences, use the model to
+          predict what each one leads to, and pick the one with the most reward
+    \item No real environment needed: the model does the imagining. Let us
+          build up the notation, one symbol at a time
+\end{itemize}
+\end{frame}
+
+% === The symbols ========================================================
+\begin{frame}{Planning: The Symbols}
+\begin{itemize}
+    \item $t$: the \textbf{current} time step (where the agent is right now)
+    \item $H$: the \textbf{planning horizon} (how many steps ahead we look)
+    \item $a_{t:t+H}$: a whole \textbf{sequence} of actions
+          $(a_t,\, a_{t+1},\, \dots,\, a_{t+H})$; the ``$:$'' just means
+          ``from $t$ through $t+H$''
+    \item $k$: a counter for steps into the future, $k = 0, 1, \dots, H$,
+          so $s_{t+k}$ is ``the state $k$ steps from now''
+\end{itemize}
+\end{frame}
+
+% === The rollout figure =================================================
+\begin{frame}{Planning: Rolling the Model Forward}
+\definecolor{mbgreen}{RGB}{122,173,75}
+\definecolor{mborange}{RGB}{237,148,72}
+\definecolor{mbblue}{RGB}{79,129,189}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]},
+    st/.style={circle, draw=mbblue, fill=mbblue!12, thick, minimum size=0.85cm}]
+    \node[st] (s0) at (0,0)   {$s_t$};
+    \node[st] (s1) at (2.5,0) {$s_{t+1}$};
+    \node[st] (s2) at (5.0,0) {$s_{t+2}$};
+    \node      (sd) at (6.7,0) {$\cdots$};
+    \node[st] (sH) at (8.4,0) {$s_{t+H}$};
+    \draw[->, thick, mborange] (s0) -- node[above]{$a_t$} node[below=1pt, mbgreen!50!black]{$f_\phi$} (s1);
+    \draw[->, thick, mborange] (s1) -- node[above]{$a_{t+1}$} node[below=1pt, mbgreen!50!black]{$f_\phi$} (s2);
+    \draw[->, thick, mborange] (s2) -- node[above]{$a_{t+2}$} (sd);
+    \draw[->, thick, mborange] (sd) -- (sH);
+    \node[mbblue!70!black] at (0,-1.05)   {$r(s_t,a_t)$};
+    \node[mbblue!70!black] at (2.5,-1.05) {$r(s_{t+1},a_{t+1})$};
+    \node[mbblue!70!black] at (5.0,-1.05) {$r(s_{t+2},a_{t+2})$};
+    \draw[decorate, decoration={brace, amplitude=4pt, mirror}, thick]
+        (0,-1.55) -- (8.4,-1.55)
+        node[midway, below=5pt]{horizon $H$: add up these predicted rewards};
+\end{tikzpicture}
+\begin{itemize}
+    \item Start from now ($s_t$). Feed each state and a chosen action into the
+          model $f_\phi$ to get the next state. This is ``rolling out'' the
+          model $H$ steps
+    \item Each step earns a predicted reward $r(s_{t+k}, a_{t+k})$; we add them up
+\end{itemize}
+\end{frame}
+
+% === The objective, annotated ===========================================
+\begin{frame}{Planning: The Objective}
+\begin{itemize}
+    \item Try this for many candidate sequences; keep the one whose roll-out
+          scores highest:
+\end{itemize}
+\[
+    a_{t:t+H}^\star \;=\;
+    \underbrace{\arg\max_{a_{t:t+H}}}_{\text{choose the sequence\ldots}}
+    \;\;
+    \underbrace{\sum_{k=0}^{H} r(s_{t+k},\, a_{t+k})}_{\text{\ldots with the most predicted reward}}
+\]
+\[
+    \text{rolling the model forward:}\quad
+    \underbrace{s_{t+k+1} = f_\phi(s_{t+k},\, a_{t+k})}_{\text{each next state comes from the model}}
+\]
+\begin{itemize}
+    \item $a_{t:t+H}^\star$ is the \emph{best} sequence; we assume the reward
+          $r(s,a)$ is known (or use the learned $\mathcal{R}_\phi$)
+    \item The hard part is the $\arg\max$: searching over many sequences. We
+          will see practical search methods shortly
+\end{itemize}
+\end{frame}
+
+% === Transition into the algorithm/cliff ================================
+\begin{frame}{Planning: Putting It Together}
+\begin{itemize}
+    \item That is how a policy ``plans through the model'': imagine action
+          sequences, roll them forward with $f_\phi$, and pick the best-scoring one
+    \item This is exactly what step 3 does, so we now have a complete algorithm
+    \item But will planning with a \emph{learned} model actually work? Let us see
+          how it can break\ldots
+\end{itemize}
+\end{frame}
+
+% ---- sections/model-based-rl/failure ----
+\section{Failure \& Data Distribution Mismatch}
+% Slide 18
+\begin{frame}{How can this approach fail?}
+\centering
+\includegraphics[width=0.42\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\end{frame}
+
+% Slide 19
+\begin{frame}{How can this approach fail?}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\begin{itemize}
+    \item In the first step, when we sample using random policy we may get
+          get trajectories like the red line.
+\end{itemize}
+\end{frame}
+
+% Slide 20
+\begin{frame}{How can this approach fail?}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\begin{itemize}
+    \item In the first step, when we sample using random policy we may get
+          get trajectories like the red line.
+    \item The agent may learn that going right means that we can go higher!
+\end{itemize}
+\end{frame}
+
+% Slide 21
+\begin{frame}{How can this approach fail?}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\begin{itemize}
+    \item In the first step, when we sample using random policy we may get
+          get trajectories like the red line.
+    \item The agent may learn that going right means that we can go higher!
+    \item Thus, it will learn an incomplete policy and fall at the top.
+\end{itemize}
+\end{frame}
+
+% Slide 22
+\begin{frame}{How can this approach fail?}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\begin{itemize}
+    \item In the first step, when we sample using random policy we may get
+          get trajectories like the red line.
+    \item The agent may learn that going right means that we can go higher!
+    \item Thus, it will learn an incomplete policy and fall at the top.
+    \item The model was only trained where the \emph{random} policy went, but the
+          planner now wants to go somewhere the model has never seen
+\end{itemize}
+\end{frame}
+
+% Define the mismatch precisely.
+\begin{frame}{Why? A Distribution Mismatch}
+\begin{itemize}
+    \item Write $p_\pi(s)$ for \textbf{how often the agent visits state $s$ when
+          it follows policy $\pi$} (its distribution over states)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why? A Distribution Mismatch}
+\begin{itemize}
+    \item Write $p_\pi(s)$ for \textbf{how often the agent visits state $s$ when
+          it follows policy $\pi$} (its distribution over states)
+    \item $\pi_0$ (the policy that \textbf{collected the data}, e.g.\ the random
+          policy) spends its time near the \emph{bottom} of the cliff
+    \item $\pi_f$ (the \textbf{final} policy after planning) wants to climb to the
+          \emph{top}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why? A Distribution Mismatch}
+\begin{itemize}
+    \item Write $p_\pi(s)$ for \textbf{how often the agent visits state $s$ when
+          it follows policy $\pi$} (its distribution over states)
+    \item $\pi_0$ (the policy that \textbf{collected the data}, e.g.\ the random
+          policy) spends its time near the \emph{bottom} of the cliff
+    \item $\pi_f$ (the \textbf{final} policy after planning) wants to climb to the
+          \emph{top}
+    \item So the states shift from the \emph{data} distribution to the
+          \emph{learned-policy} distribution:
+    \[ \underbrace{p_{\pi_0}(s)}_{\text{where we trained}} \;\neq\;
+       \underbrace{p_{\pi_f}(s)}_{\text{where we now act}} \]
+    \item The model is accurate on $p_{\pi_0}$ but gets asked to predict on
+          $p_{\pi_f}$, exactly where it never saw data
+    \item Remember this picture; we return to it for \emph{offline RL}
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/alleviating ----
+% Slide 23
+\begin{frame}{Model-Based RL}
+\begin{itemize}
+    \item How might we alleviate this issue?
+\end{itemize}
+\end{frame}
+
+% Slide 24
+\begin{frame}{Model-Based RL}
+\begin{itemize}
+    \item How might we alleviate this issue?
+    \item Let's modify the algorithm a bit
+    \begin{enumerate}
+        \item Run some policy (e.g.\ random policy) to collect data
+              $D = \{(s, a, r, s')_i\}$
+        \item Learn the model $f_\phi(s, a)$ (weights $\phi$) to minimize
+              $\sum_i \lVert f_\phi(s_i, a_i) - s'_i \rVert$
+        \item Iteratively sample action sequences, run through model $f_\phi(s, a)$ to
+              choose actions
+    \end{enumerate}
+\end{itemize}
+\end{frame}
+
+% Slide 25
+\begin{frame}{Model-Based RL}
+\begin{itemize}
+    \item How might we alleviate this issue?
+    \item Let's modify the algorithm a bit
+    \begin{enumerate}
+        \item Run some policy (e.g.\ random policy) to collect data
+              $D = \{(s, a, r, s')_i\}$
+        \item Learn the model $f_\phi(s, a)$ (weights $\phi$) to minimize
+              $\sum_i \lVert f_\phi(s_i, a_i) - s'_i \rVert$
+        \item Iteratively sample action sequences, run through model $f_\phi(s, a)$ to
+              choose actions
+        \item Execute planned actions, appending visiting tuples $(s, a, r, s')$ to $D$
+        \item Go to step 2
+    \end{enumerate}
+\end{itemize}
+\end{frame}
+
+% Slide 26
+\begin{frame}{Model-Based RL}
+\begin{itemize}
+    \item How might we alleviate this issue?
+    \item Let's modify the algorithm a bit
+    \begin{enumerate}
+        \item Run some policy (e.g.\ random policy) to collect data
+              $D = \{(s, a, r, s')_i\}$
+        \item Learn the model $f_\phi(s, a)$ (weights $\phi$) to minimize
+              $\sum_i \lVert f_\phi(s_i, a_i) - s'_i \rVert$
+        \item Iteratively sample action sequences, run through model $f_\phi(s, a)$ to
+              choose actions
+        \item Execute planned actions, appending visiting tuples $(s, a, r, s')$ to $D$
+        \item Go to step 2
+    \end{enumerate}
+    \item Now, we update the model using data collected with planning
+    \item Then, replan periodically to help account for mistakes.
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/revisiting-cliff ----
+% Slide 27
+\begin{frame}{Revisiting the Cliff}
+\centering
+\includegraphics[width=0.42\textwidth]{images/model-based-rl/figures/cliff-revisit.jpg}
+\end{frame}
+
+% Slide 28
+\begin{frame}{Revisiting the Cliff}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-revisit.jpg}
+\begin{itemize}
+    \item Initially, its still the same. The agent learns that going right means
+          that we can go higher!
+\end{itemize}
+\end{frame}
+
+% Slide 29
+\begin{frame}{Revisiting the Cliff}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-revisit.jpg}
+\begin{itemize}
+    \item Initially, its still the same. The agent learns that going right means
+          that we can go higher!
+    \item Then we re-train the model using the new observations
+\end{itemize}
+\end{frame}
+
+% Slide 30
+\begin{frame}{Revisiting the Cliff}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-revisit.jpg}
+\begin{itemize}
+    \item Initially, its still the same. The agent learns that going right means
+          that we can go higher!
+    \item Then we re-train the model using the new observations
+    \item The final policy is different now. It learns to go to the top and stop.
+\end{itemize}
+\end{frame}
+
+% Planning search methods (random shooting, CEM) + naming the replan loop (MPC)
+% ---- sections/model-based-rl/planning ----
+\section{Planning: Searching for the Best Plan}
+% The "how to search" methods + MPC. Comes AFTER the cliff arc: the mechanism
+% (how-to-plan.tex) was already shown before the cliff; here we make the search
+% practical and finally name the replan loop as MPC.
+
+\begin{frame}{Back to Planning: How to Search?}
+\begin{itemize}
+    \item Recall: planning = pick the action sequence whose model roll-out scores
+          highest. The hard part was the $\arg\max$ over sequences
+    \item The fix we just used (replan + collect data) also relied on this search
+    \item Two separate questions: first, how to \emph{search} for a plan (random
+          shooting, CEM); then, how often to \emph{replan} (MPC)
+\end{itemize}
+\end{frame}
+
+% === Random shooting ====================================================
+\begin{frame}{How to Search? Random Shooting}
+\begin{itemize}
+    \item Simplest idea (no gradients, just guess):
+    \begin{enumerate}
+        \item Sample $N$ action sequences $a_{t:t+H}^{(1)}, \dots, a_{t:t+H}^{(N)}$
+              from some distribution
+        \item Roll each one through the model $f_\phi$, sum the predicted rewards
+        \item Keep the sequence with the highest predicted return
+    \end{enumerate}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{How to Search? Random Shooting}
+\begin{itemize}
+    \item Simplest idea (no gradients, just guess):
+    \begin{enumerate}
+        \item Sample $N$ action sequences $a_{t:t+H}^{(1)}, \dots, a_{t:t+H}^{(N)}$
+              from some distribution
+        \item Roll each one through the model $f_\phi$, sum the predicted rewards
+        \item Keep the sequence with the highest predicted return
+    \end{enumerate}
+    \item Derivative-free and trivially parallel
+    \item This is the planner in \textbf{Nagabandi et al.}: ``random shooting'',
+          no ensembles
+    \item Weakness: most samples land in low-reward regions, wasteful
+\end{itemize}
+\end{frame}
+
+% === CEM ================================================================
+\begin{frame}{Cross-Entropy Method (CEM)}
+\begin{itemize}
+    \item Fix random shooting's waste: \emph{refit} the sampling distribution
+          toward the good sequences
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Cross-Entropy Method (CEM)}
+\begin{itemize}
+    \item Fix random shooting's waste: \emph{refit} the sampling distribution
+          toward the good sequences
+    \begin{enumerate}
+        \item Sample $N$ sequences from a Gaussian $\mathcal{N}(\mu, \Sigma)$
+        \item Evaluate under the model; keep the top-$k$ \emph{elites}
+        \item Refit $\mu, \Sigma$ to the elites
+        \item Repeat for a few iterations
+    \end{enumerate}
+    \item The distribution concentrates on high-return plans
+    \item This is the optimizer hiding inside step 3 of our algorithm
+\end{itemize}
+\end{frame}
+
+% === MPC: a different question, NOT a search method =====================
+\section{Planning: When to Replan?}
+\begin{frame}{A Different Question: When to Replan?}
+\begin{itemize}
+    \item Random shooting and CEM answered \emph{how to find} a good plan
+    \item MPC answers a \emph{different} question: not how to \emph{search},
+          but \textbf{how much of a plan to trust before re-deciding}
+    \item It is a planning \emph{technique}, not another search method
+\end{itemize}
+\end{frame}
+
+% === MPC ================================================================
+\begin{frame}{Model Predictive Control (MPC)}
+\begin{itemize}
+    \item A full open-loop plan is fragile: model errors compound over the
+          horizon $H$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Model Predictive Control (MPC)}
+\definecolor{mbgreen}{RGB}{122,173,75}
+\definecolor{mborange}{RGB}{237,148,72}
+\definecolor{mbblue}{RGB}{79,129,189}
+\begin{itemize}
+    \item A full open-loop plan is fragile: model errors compound over the
+          horizon $H$
+    \item \textbf{MPC}: plan a horizon, but \emph{execute only the first action},
+          then re-plan from the state you actually land in
+\end{itemize}
+\vspace{0.5em}
+\centering
+\begin{tikzpicture}[>={Stealth[length=2.4mm]}, font=\scriptsize]
+    \foreach \i in {0,1,2,3}{
+        \fill[mbblue] (1.7*\i,0) circle (2.4pt);
+    }
+    \node[below] at (0,-0.15) {$s_t$};
+    \node[below] at (1.7,-0.15) {$s_{t+1}$};
+    \node[below] at (3.4,-0.15) {$s_{t+2}$};
+    \node[below] at (5.1,-0.15) {$s_{t+3}$};
+    % planned (faded) horizon from s_t
+    \draw[mborange!55, dashed, ->] (0,0) .. controls (0.8,0.9) and (1.4,0.9) .. (1.7,0);
+    \draw[mborange!35, dashed] (1.7,0) .. controls (2.5,0.8) .. (3.4,0.2);
+    \draw[mborange!25, dashed] (3.4,0.2) .. controls (4.2,0.8) .. (5.1,0.1);
+    % executed (solid) first step
+    \draw[mbgreen, very thick, ->] (0,0) .. controls (0.8,-0.7) and (1.4,-0.7) .. (1.7,0);
+    \node[mbgreen!60!black] at (0.85,-0.95) {execute 1st action};
+    \node[mborange!70!black] at (3.4,1.0) {planned horizon (discarded)};
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Model Predictive Control (MPC)}
+\begin{itemize}
+    \item A full open-loop plan is fragile: model errors compound over the
+          horizon $H$
+    \item \textbf{MPC}: plan a horizon, but \emph{execute only the first action},
+          then re-plan from the state you actually land in
+    \item This \emph{is} the ``execute, then re-plan'' loop we used to fix the
+          cliff, now it has a name
+    \item Next: combine a CEM planner with an \emph{ensemble} model
+          $\Rightarrow$ \textbf{PETS}
+\end{itemize}
+\end{frame}
+
+% Model uncertainty / ensembles (PETS, PSRL)
+% ---- sections/model-based-rl/uncertainty ----
+\section{Model Uncertainty \& Ensembles}
+% Pays off the slide-13 "can reason about model uncertainty" promise and
+% makes the PETS / Nagabandi legend on the case-study slide legible.
+
+\begin{frame}{Why Model Uncertainty Matters}
+\begin{itemize}
+    \item Recall the cliff: the model was \emph{confidently wrong} off the data
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why Model Uncertainty Matters}
+\definecolor{mbgreen}{RGB}{122,173,75}
+\definecolor{mborange}{RGB}{237,148,72}
+\definecolor{mbblue}{RGB}{79,129,189}
+\begin{itemize}
+    \item Recall the cliff: the model was \emph{confidently wrong} off the data
+    \item A single model gives one point prediction, no signal that it is guessing
+\end{itemize}
+\vspace{0.3em}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.2mm]}]
+    \fill[mbblue!12] (0,-0.05) rectangle (2.6,2.0);
+    \node[mbblue!60!black] at (1.3,1.85) {seen data};
+    \foreach \x/\y in {0.4/0.7, 0.8/0.95, 1.2/1.1, 1.6/1.0, 2.0/1.2, 2.4/1.05}
+        \fill[mbblue] (\x,\y) circle (1.3pt);
+    % predictions agree on-data, fan out off-data
+    \draw[mbgreen, thick] (2.6,1.1) .. controls (3.6,1.2) .. (5.4,1.6);
+    \draw[mborange, thick] (2.6,1.1) .. controls (3.6,1.0) .. (5.4,0.3);
+    \draw[mbblue, thick] (2.6,1.1) .. controls (3.6,1.1) .. (5.4,2.0);
+    \draw[densely dashed] (2.6,-0.05) -- (2.6,2.0);
+    \node[align=center] at (4.2,-0.45) {off-data: the models \emph{disagree}};
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Ensembles: Disagreement as Uncertainty}
+\begin{itemize}
+    \item Train an \textbf{ensemble} of $N$ models (different initializations,
+          bootstrapped data)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Ensembles: Disagreement as Uncertainty}
+\begin{itemize}
+    \item Train an \textbf{ensemble} of $N$ models (different initializations,
+          bootstrapped data)
+    \item On data they \emph{agree}; off data they \emph{disagree}
+    \item That disagreement measures \textbf{epistemic uncertainty} $u(s,a)$: a
+          per state--action score for uncertainty due to \emph{not having seen
+          enough data}. It is high off-data, and it \emph{shrinks} as you collect
+          more (unlike the environment's inherent noise, which never does)
+    \item Plan conservatively where $u(s,a)$ is high: don't trust a plan that
+          exploits one model's fantasy
+\end{itemize}
+\end{frame}
+
+\begin{frame}{PETS: Planning with an Ensemble}
+\begin{itemize}
+    \item Put the two pieces together:
+    \begin{itemize}
+        \item \textbf{Planner}: CEM (from the previous section)
+        \item \textbf{Model}: an ensemble of probabilistic dynamics models
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{PETS: Planning with an Ensemble}
+\begin{itemize}
+    \item Put the two pieces together:
+    \begin{itemize}
+        \item \textbf{Planner}: CEM (from the previous section)
+        \item \textbf{Model}: an ensemble of probabilistic dynamics models
+    \end{itemize}
+    \item Evaluate each candidate plan by propagating it through \emph{sampled}
+          models and averaging the return
+    \item \textbf{PETS} (Chua et al., 2018): this is the ``CEM-based planner''
+          in the case study; Nagabandi's method is the same idea \emph{without}
+          the ensemble
+\end{itemize}
+\end{frame}
+
+% Model-Based Policy Optimization
+% ---- sections/model-based-rl/policy-optimization ----
+\section{Model-Based Policy Optimization}
+% Slide 31
+\begin{frame}{Model-Based Policy Optimization}
+\begin{itemize}
+    \item We can also use model-based RL for policy optimization
+\end{itemize}
+\end{frame}
+
+% Slide 32
+\begin{frame}{Model-Based Policy Optimization}
+\begin{itemize}
+    \item We can also use model-based RL for policy optimization
+    \item Key Idea:
+    \begin{itemize}
+        \item Augment data with model-simulated roll-outs
+        \item This family (real data $+$ model roll-outs) is
+              \textbf{Dyna-style} (Sutton, 1991)
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 33
+\begin{frame}{Model-Based Policy Optimization}
+\begin{itemize}
+    \item We can also use model-based RL for policy optimization
+    \item Key Idea:
+    \begin{itemize}
+        \item Augment data with model-simulated roll-outs
+    \end{itemize}
+    \item Algorithm (\textbf{MBPO}; Janner et al., 2019):
+    \begin{enumerate}
+        \item Collect data using current policy $\pi_\theta$, add to $D_{\text{env}}$
+        \item Update model $p_\phi(s' \mid s, a)$ using $D_{\text{env}}$
+        \item Collect synthetic roll-outs using $\pi_\theta$ in model $p_\phi$ from states in $D_{\text{env}}$;
+              add to $D_{\text{model}}$
+        \item Update policy $\pi_\theta$ (and critic $Q$) using $D_{\text{model}}$
+        \item Go to step 1
+    \end{enumerate}
+\end{itemize}
+\end{frame}
+
+% Slide 34
+\begin{frame}{Model-Based Policy Optimization}
+\begin{itemize}
+    \item We can also use model-based RL for policy optimization
+    \item Key Idea:
+    \begin{itemize}
+        \item Augment data with model-simulated roll-outs
+    \end{itemize}
+    \item Algorithm (\textbf{MBPO}; Janner et al., 2019):
+    \begin{enumerate}
+        \item Collect data using current policy $\pi_\theta$, add to $D_{\text{env}}$
+        \item Update model $p_\phi(s' \mid s, a)$ using $D_{\text{env}}$
+        \item Collect synthetic roll-outs using $\pi_\theta$ in model $p_\phi$ from states in $D_{\text{env}}$;
+              add to $D_{\text{model}}$
+        \item Update policy $\pi_\theta$ (and critic $Q$) using $D_{\text{model}}$
+        \item Go to step 1
+    \end{enumerate}
+    \item Compatible with variety of model-free RL methods
+    \item MBPO's design: \emph{short, branched} roll-outs from \emph{real} states
+          keep model error from compounding
+\end{itemize}
+\end{frame}
+
+% === Why not just use the env? (motivation the algorithm assumes) ========
+\begin{frame}{But We Go Back to the Env Anyway --- Why Bother?}
+\begin{itemize}
+    \item Fair question: step 1 still collects real data. So why not skip the
+          model and just take \emph{more gradient steps} on the real replay
+          buffer? Those are free too
+\end{itemize}
+\end{frame}
+
+\begin{frame}{But We Go Back to the Env Anyway --- Why Bother?}
+\begin{itemize}
+    \item Fair question: step 1 still collects real data. So why not skip the
+          model and just take \emph{more gradient steps} on the real replay
+          buffer? Those are free too
+    \item Because the buffer only holds actions the \emph{old} policy took
+    \item A changing $\pi_\theta$ needs $Q(s,a)$ at the \emph{new} actions
+          $a \sim \pi_\theta$ --- and there is no data there. The critic must
+          extrapolate (we will name this failure in Part 2)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{But We Go Back to the Env Anyway --- Why Bother?}
+\begin{itemize}
+    \item Fair question: step 1 still collects real data. So why not skip the
+          model and just take \emph{more gradient steps} on the real replay
+          buffer? Those are free too
+    \item Because the buffer only holds actions the \emph{old} policy took
+    \item A changing $\pi_\theta$ needs $Q(s,a)$ at the \emph{new} actions
+          $a \sim \pi_\theta$ --- and there is no data there. The critic must
+          extrapolate (we will name this failure in Part 2)
+    \item A buffer can only be \textbf{replayed}. A model can be
+          \textbf{queried}: hand it $(s, a_{\text{new}})$, it hands back
+          $(r, s')$
+\end{itemize}
+\vspace{0.2em}
+\begin{center}
+\emph{The model answers counterfactuals --- ``what if I had done \emph{this}
+instead?'' --- which logged data cannot.}
+\end{center}
+\begin{itemize}
+    \item The env visit is only to keep the model honest \emph{where the policy
+          now goes}; the model does the rest
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/how-to-augment ----
+% Slide 35
+\begin{frame}{Model-Based Policy Optimization}
+\vspace{1em}
+How to augment?
+\begin{itemize}
+    \item Generate full trajectories from initial states?
+\end{itemize}
+\end{frame}
+
+% Slide 36
+\begin{frame}{Model-Based Policy Optimization}
+\vspace{1em}
+How to augment?
+\begin{itemize}
+    \item Generate full trajectories from initial states?
+    \begin{itemize}
+        \item Model may not be accurate for long horizons
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 37
+\begin{frame}{Model-Based Policy Optimization}
+\vspace{1em}
+How to augment?
+\begin{itemize}
+    \item Generate full trajectories from initial states?
+    \begin{itemize}
+        \item Model may not be accurate for long horizons
+    \end{itemize}
+    \item Generate partial trajectories from initial states?
+\end{itemize}
+\end{frame}
+
+% Slide 38
+\begin{frame}{Model-Based Policy Optimization}
+\vspace{1em}
+How to augment?
+\begin{itemize}
+    \item Generate full trajectories from initial states?
+    \begin{itemize}
+        \item Model may not be accurate for long horizons
+    \end{itemize}
+    \item Generate partial trajectories from initial states?
+    \begin{itemize}
+        \item May not get good coverage of later states
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 39
+\begin{frame}{Model-Based Policy Optimization}
+\vspace{1em}
+How to augment?
+\begin{itemize}
+    \item Generate full trajectories from initial states?
+    \begin{itemize}
+        \item Model may not be accurate for long horizons
+    \end{itemize}
+    \item Generate partial trajectories from initial states?
+    \begin{itemize}
+        \item May not get good coverage of later states
+    \end{itemize}
+    \item Generate partial trajectories from all states in the data
+\end{itemize}
+\end{frame}
+
+% Slide 40: same content + the real-vs-augmented trajectory diagram
+\begin{frame}{Model-Based Policy Optimization}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\vspace{1em}
+How to augment?
+\begin{itemize}
+    \item Generate full trajectories from initial states?
+    \begin{itemize}
+        \item Model may not be accurate for long horizons
+    \end{itemize}
+    \item Generate partial trajectories from initial states?
+    \begin{itemize}
+        \item May not get good coverage of later states
+    \end{itemize}
+    \item Generate partial trajectories from all states in the data
+\end{itemize}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{images/model-based-rl/figures/augment-trajectory.jpg}
+\end{column}
+\end{columns}
+\end{frame}
+
+% Modern model-based landscape (MuZero, Dreamer pointer)
+% ---- sections/model-based-rl/modern-landscape ----
+\section{Modern Model-Based RL}
+% Overview depth: position the methods on a map, no derivations.
+
+\begin{frame}{Modern Model-Based RL: Two Families}
+\begin{itemize}
+    \item Everything so far used the model to \emph{plan}. Modern methods split
+          along one axis:
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Modern Model-Based RL: Two Families}
+\definecolor{mbgreen}{RGB}{122,173,75}
+\definecolor{mborange}{RGB}{237,148,72}
+\definecolor{mbblue}{RGB}{79,129,189}
+\begin{itemize}
+    \item Everything so far used the model to \emph{plan}. Modern methods split
+          along one axis:
+\end{itemize}
+\vspace{0.4em}
+\centering
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=2.6mm]},
+    node distance=3mm,
+    box/.style={rounded corners=3pt, draw, align=center, inner sep=4pt,
+                minimum height=0.8cm, font=\scriptsize}]
+    \node[box, draw=mbblue, fill=mbblue!10] (root) {learned model};
+    \node[box, draw=mbgreen, fill=mbgreen!12, below left=0.9cm and 0.4cm of root] (plan)
+        {\textbf{Plan with the model}\\(search at decision time)};
+    \node[box, draw=mborange, fill=mborange!12, below right=0.9cm and 0.4cm of root] (imag)
+        {\textbf{Learn a policy in the model}\\(latent imagination)};
+    \node[box, draw=mbgreen, fill=mbgreen!6, below=0.7cm of plan] (mz)
+        {MCTS $\to$ AlphaZero $\to$ \textbf{MuZero}};
+    \node[box, draw=mborange, fill=mborange!6, below=0.7cm of imag] (dr)
+        {World Models $\to$ \textbf{Dreamer}};
+    \node[below=2mm of mz, align=center, font=\tiny, mbgreen!50!black] (mzc)
+        {model used at \emph{act} time\\[-1pt]expensive per decision};
+    \node[below=2mm of dr, align=center, font=\tiny, mborange!60!black] (drc)
+        {model used at \emph{train} time\\[-1pt]cheap per decision};
+    \draw[->] (root) -- (plan);
+    \draw[->] (root) -- (imag);
+    \draw[->] (plan) -- (mz);
+    \draw[->] (imag) -- (dr);
+\end{tikzpicture}
+\end{frame}
+
+% === MuZero (single high-level slide) ===================================
+\begin{frame}{Planning with a Learned Model: AlphaZero \& MuZero}
+\begin{itemize}
+    \item Both \emph{plan} by \textbf{tree search} (MCTS), the discrete-move
+          cousin of our CEM planner: grow a tree of moves, search the promising
+          branches
+    \item \textbf{AlphaZero}: MCTS $+$ a \emph{known} model, the rules of
+          Go / chess handed to it for free
+    \item \textbf{MuZero}: \emph{learns} the model instead, and the clever part is
+          \emph{what} it learns: a model that predicts only \textbf{reward,
+          value, and the best move}, never the raw pixels (a model of \emph{what
+          matters}, not what the world looks like)
+    \item So the same search works \emph{without being told the rules}: one
+          architecture mastered Go, chess, shogi, \emph{and} Atari
+          (Schrittwieser et al., 2020)
+\end{itemize}
+\end{frame}
+
+% === Dreamer pointer (demoted to one-line pointer) ======================
+\begin{frame}{Learning a Policy in the Model: Dreamer}
+\begin{itemize}
+    \item The other family learns a policy entirely \emph{inside} a learned world
+          model: ``imagined'' roll-outs, no real interaction per update
+    \item Its model is trained to \textbf{reconstruct what the world looks like}
+          (predict the next observation), the opposite choice from MuZero's
+          ``predict only what matters''
+    \item \textbf{Dreamer / DreamerV3}: one fixed configuration solves 150+ tasks
+          across Atari, continuous control, and Minecraft, with no per-task tuning
+\end{itemize}
+\vspace{0.3em}
+\begin{center}
+\emph{Two opposite bets on what a model is \emph{for}: MuZero --- don't waste
+capacity on pixels. Dreamer --- pixels are a free, task-agnostic training
+signal. Both won.}
+\end{center}
+\end{frame}
+
+% When to use model-based RL
+% ---- sections/model-based-rl/when-to-use ----
+\section{When to Use Model-Based RL}
+% Slide 41
+\begin{frame}{When to use model-based RL?}
+\begin{itemize}
+    \item Advantages:
+    \begin{itemize}
+        \item Models are immensely useful if easy to learn
+        \item Model can be trained without reward labels (self-supervised)
+        \item Model is somewhat task-agnostic (can sometimes be transferred
+              across rewards)
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 42
+\begin{frame}{When to use model-based RL?}
+\begin{itemize}
+    \item Advantages:
+    \begin{itemize}
+        \item Models are immensely useful if easy to learn
+        \item Model can be trained without reward labels (self-supervised)
+        \item Model is somewhat task-agnostic (can sometimes be transferred
+              across rewards)
+    \end{itemize}
+    \item Disadvantages:
+    \begin{itemize}
+        \item Models don't optimize for task performance
+        \item Sometimes harder to learn than a policy
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+% Slide 43
+\begin{frame}{When to use model-based RL?}
+\begin{itemize}
+    \item Advantages:
+    \begin{itemize}
+        \item Models are immensely useful if easy to learn
+        \item Model can be trained without reward labels (self-supervised)
+        \item Model is somewhat task-agnostic (can sometimes be transferred
+              across rewards)
+    \end{itemize}
+    \item Disadvantages:
+    \begin{itemize}
+        \item Models don't optimize for task performance
+        \item Sometimes harder to learn than a policy
+    \end{itemize}
+\end{itemize}
+\vspace{1.5em}
+\begin{center}
+\textcolor{red}{Whether to use a model depends on how hard it is to learn!}
+\end{center}
+\end{frame}
+
+% Case study
+% ---- sections/model-based-rl/case-study ----
+\section{Case Study}
+% Split into setup (photos + methods) and results (plots, shown large). The
+% original single slide crammed a 4-panel composite into 2/3 of the width, so
+% the plot legends/axes were unreadable; the plots now get a full slide.
+
+% === Setup: the tasks and the methods compared =========================
+\begin{frame}{Case study: Model-Based RL for dexterous manipulation}
+\definecolor{csblue}{RGB}{40,90,200}
+\definecolor{csred}{RGB}{200,40,40}
+\definecolor{csgreen}{RGB}{40,150,70}
+\definecolor{csorange}{RGB}{230,140,40}
+\definecolor{cscyan}{RGB}{60,160,200}
+\centering
+\includegraphics[width=0.9\linewidth]{images/model-based-rl/figures/case-study-photos.jpg}\\
+{\scriptsize Tasks: Baoding balls (left) and handwriting (right) on a simulated dexterous hand}
+\vspace{0.4em}
+\begin{columns}[t]
+\begin{column}{0.48\textwidth}
+\footnotesize
+\textbf{Model-free methods:}
+\begin{itemize}
+    \item[] {\color{csblue}\textbf{SAC}}: actor--critic method
+    \item[] {\color{csred}\textbf{NPG}}: policy gradient method
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\footnotesize
+\textbf{Model-based methods:}
+\begin{itemize}
+    \item[] {\color{csgreen}\textbf{PDDM}}: proposed method
+    \item[] {\color{csorange}\textbf{MBPO}}: RL with model-generated data
+    \item[] {\color{cscyan}\textbf{PETS}}: CEM-based planner
+    \item[] {\color{csorange}\textbf{Nagabandi et al.}}: random shooting, no ensembles
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% === Results: the plots, shown large ===================================
+\begin{frame}{Case study: Results}
+\definecolor{csgreen}{RGB}{40,150,70}
+\centering
+\includegraphics[width=0.86\linewidth]{images/model-based-rl/figures/case-study-plots.jpg}
+\vspace{0.2em}
+\begin{itemize}
+    \item Model-based {\color{csgreen}\textbf{PDDM}} (green) reaches higher reward
+          and lower tracking error with \emph{far less data} than the model-free
+          baselines (SAC, NPG)
+\end{itemize}
+\vspace{0.2em}
+{\centering\tiny Nagabandi et al., \emph{Deep Dynamics Models for Learning Dexterous Manipulation}\par}
+\end{frame}
+
+% ===== Part 2: Offline RL =====
+% ---- sections/model-based-rl/offline/setup ----
+\section{Offline RL}
+% Part 2 of the lecture. Style matches the rest of the deck: build-up frames,
+% no \pause, colors defined inline inside each TikZ frame.
+
+% === A hidden assumption ================================================
+\begin{frame}{A Hidden Assumption}
+\begin{itemize}
+    \item Every algorithm in this course has shared one quiet privilege:
+          \textbf{if the agent acts badly, it can simply try again}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{A Hidden Assumption}
+\begin{itemize}
+    \item Every algorithm in this course has shared one quiet privilege:
+          \textbf{if the agent acts badly, it can simply try again}
+    \item DQN, PPO, DDPG, SAC, MBPO: all interleave \emph{learning} with
+          \emph{acting}
+    \item Even model-based RL fixed its early mistakes by going back out and
+          collecting more data
+    \item What if there is no ``going back out''?
+\end{itemize}
+\end{frame}
+
+% === The setting (figure) ===============================================
+\begin{frame}{Offline RL: The Setting}
+\definecolor{oblue}{RGB}{16,53,103}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{oorange}{RGB}{230,145,56}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{ogray}{RGB}{125,125,125}
+\centering
+\begin{tikzpicture}[font=\small, >={Stealth[length=2.6mm]}]
+    \node[draw=oblue, fill=oblue!10, rounded corners, minimum width=2.4cm,
+          minimum height=0.95cm, thick] (agent) {Agent};
+    \node[draw=ogreen, fill=ogreen!12, rounded corners, minimum width=2.8cm,
+          minimum height=0.95cm, thick, right=4.6cm of agent] (env) {Environment};
+    \draw[->, thick, oblue] (env.north) to[bend right=30]
+      node[above]{$s_{t+1},\,r_{t+1}$} (agent.north);
+    \draw[->, thick, ogray, dashed] (agent.south) to[bend right=30]
+      node[pos=0.5](mid){} node[below=2pt]{$a_t$} (env.south);
+    \node[ored, font=\LARGE\bfseries] at ($(mid)+(0,0.08)$) {$\times$};
+    \node[ored, font=\scriptsize\bfseries] at ($(mid)+(0,-0.62)$) {no new interaction};
+    \node[cylinder, shape border rotate=90, draw=oorange, fill=oorange!15,
+          aspect=0.22, minimum width=1.9cm, minimum height=1.5cm, thick,
+          below=1.05cm of agent] (data) {$\mathcal{D}$};
+    \draw[->, very thick, oorange] (data) -- (agent)
+      node[midway, left=2pt, font=\scriptsize]{logged $(s,a,r,s')$};
+\end{tikzpicture}
+\begin{itemize}
+    \item Given: a \textbf{fixed} dataset $\mathcal{D} = \{(s_i, a_i, r_i, s'_i)\}$,
+          collected by an unknown \emph{behavior policy} $\pi_\beta$
+    \item Goal: the best possible policy, \textbf{without a single new interaction}
+\end{itemize}
+\end{frame}
+
+% === Why bother =========================================================
+\begin{frame}{Why Would We Tie Our Own Hands?}
+\begin{itemize}
+    \item Healthcare: we cannot experiment on patients
+    \item Autonomous driving: we cannot crash in order to learn
+    \item Recommenders, industrial control: years of logs, no appetite for live
+          exploration
+    \item The situation of modern machine learning: \textbf{mountains of logged
+          data, zero permission to explore}
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/offline/the-cliff-again ----
+% The cliff callback + the conflation fix (dynamics error vs value extrapolation).
+% Reuses the same cliff image as the model-based failure section.
+
+\begin{frame}{The Cliff, One Last Time}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\begin{itemize}
+    \item Part 1's fix for distribution mismatch was to \emph{execute, observe,
+          re-train}: go collect data where the model was wrong
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Cliff, One Last Time}
+\centering
+\includegraphics[width=0.36\textwidth]{images/model-based-rl/figures/cliff-fail.jpg}
+\begin{itemize}
+    \item Part 1's fix for distribution mismatch was to \emph{execute, observe,
+          re-train}: go collect data where the model was wrong
+    \item Offline RL is \textbf{exactly this problem, with the fix forbidden}
+\end{itemize}
+\end{frame}
+
+% === Same disease, different organ (the conflation fix) =================
+\begin{frame}{Same Disease, Different Organ}
+\definecolor{oblue}{RGB}{16,53,103}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{ored}{RGB}{158,28,38}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]},
+    obox/.style={rounded corners, align=center, thick, inner sep=4pt}]
+    % model-based pipeline
+    \node[obox, draw=oblue, fill=oblue!12]                     (m1) {model wrong\\off-distribution};
+    \node[obox, draw=ogreen, fill=ogreen!12, right=0.7cm of m1] (m2) {collect data there,\\re-train};
+    \draw[->, thick] (m1) -- (m2);
+    \draw[->, thick, ogreen!70!black] (m2.north) to[bend right=45] (m1.north);
+    \node[oblue, font=\scriptsize\bfseries]
+      at ($(m1.north)!0.5!(m2.north)+(0,0.95)$) {Model-based (part 1)};
+    % offline pipeline
+    \node[obox, draw=oblue, fill=oblue!12, right=1.7cm of m2]  (o1) {$Q$ wrong\\off-distribution};
+    \node[obox, draw=ored,  fill=ored!12,  right=0.7cm of o1]  (o2) {collect\\more data};
+    \draw[->, thick] (o1) -- (o2);
+    \draw[ored, very thick] (o2.south west) -- (o2.north east);
+    \node[oblue, font=\scriptsize\bfseries]
+      at ($(o1.north)!0.5!(o2.north)+(0,0.95)$) {Offline (part 2)};
+\end{tikzpicture}
+\begin{itemize}
+    \item Careful, the failure \emph{mechanisms} differ:
+    \item The cliff was a \textbf{dynamics-model} error: $f_\phi$ predicted the
+          wrong next state
+    \item Offline RL's core failure is \textbf{value extrapolation}: $Q$ invents
+          values for actions the data never contains; it bites \emph{even
+          with perfect dynamics}
+    \item Same disease (distribution shift), different organ (the model vs.\ the
+          value function)
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/offline/behavior-cloning ----
+% Behavior cloning: the naive baseline, its ceiling, and the stitching promise.
+
+\begin{frame}{Why Not Just Copy the Data?}
+\begin{itemize}
+    \item Simplest possible idea: treat $\mathcal{D}$ as a supervised dataset and
+          \emph{imitate} it
+    \item \textbf{Behavior cloning} (BC): train a policy $\pi_\theta$ to
+          reproduce the data's actions:
+          \[ \min_\theta\; -\,\mathbb{E}_{(s,a)\sim\mathcal{D}}
+             \big[\log \pi_\theta(a\mid s)\big] \]
+    \item In words: at each state in $\mathcal{D}$, push $\pi_\theta$ to put
+          \emph{high probability on the action the data actually took}, i.e.\
+          $\max_\theta \mathbb{E}[\log \pi_\theta]$. Papers write this as
+          ``$\min$ of $-\log$'' (the standard \emph{negative log-likelihood loss}),
+          since optimizers minimize losses
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why Not Just Copy the Data?}
+\begin{itemize}
+    \item Simplest possible idea: treat $\mathcal{D}$ as a supervised dataset and
+          \emph{imitate} it
+    \item \textbf{Behavior cloning} (BC): train a policy $\pi_\theta$ to
+          reproduce the data's actions:
+          \[ \min_\theta\; -\,\mathbb{E}_{(s,a)\sim\mathcal{D}}
+             \big[\log \pi_\theta(a\mid s)\big] \]
+    \item In words: at each state in $\mathcal{D}$, push $\pi_\theta$ to put
+          \emph{high probability on the action the data actually took}, i.e.\
+          $\max_\theta \mathbb{E}[\log \pi_\theta]$. Papers write this as
+          ``$\min$ of $-\log$'' (the standard \emph{negative log-likelihood loss}),
+          since optimizers minimize losses
+    \item Plain supervised learning (like model learning, but for the policy):
+          input $s$, target $a$, with no rewards, no Bellman, no bootstrapping.
+          What could go wrong?
+\end{itemize}
+\end{frame}
+
+% === Ceiling and drift (figure) =========================================
+\begin{frame}{Behavior Cloning: The Ceiling and the Drift}
+\definecolor{oteal}{RGB}{0,141,160}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{ogray}{RGB}{125,125,125}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \fill[oteal!14]
+      (0,0.35) .. controls (2,1.35) and (4,0.55) .. (7,1.45) --
+      (7,2.45) .. controls (4,1.55) and (2,2.35) .. (0,1.35) -- cycle;
+    \node[oteal!60!black] at (5.7,2.5) {data support};
+    \draw[ogreen!70!black, very thick]
+      (0,0.85) .. controls (2,1.85) and (4,1.05) .. (7,1.95)
+      node[right=-2pt, font=\scriptsize]{$\pi_\beta$};
+    \draw[ored, very thick, dashed, ->]
+      (0,0.85) .. controls (1.8,1.75) and (3.2,0.95) ..
+      (4.6,0.45) .. controls (5.6,0.1) .. (6.6,-0.3)
+      node[below left=-1pt, font=\scriptsize]{$\pi_{\mathrm{BC}}$};
+    \draw[->, ored] (2.6,1.42) -- (2.6,1.12)
+      node[midway, left, font=\scriptsize]{$\varepsilon$};
+    \node[ogray, font=\scriptsize] at (2.0,-0.25) {never-seen states};
+\end{tikzpicture}
+\begin{itemize}
+    \item $\pi_\beta$ = the (unknown) policy that \emph{collected} the data
+          ($\beta$ for ``behavior''); $\pi_{\mathrm{BC}}$ = the clone we train
+    \item Ceiling: at best $\pi_{\mathrm{BC}}$ \emph{matches} $\pi_\beta$, copying
+          its mistakes too
+    \item Drift: each step the clone has a small chance $\varepsilon$ of a wrong
+          action $\to$ a slightly unfamiliar state $\to$ a bigger error $\to$ off
+          the data entirely
+    \item These errors \emph{compound}: total error grows like
+          $O(\varepsilon T^2)$ over a horizon of $T$ steps (Ross \& Bagnell, 2010)
+\end{itemize}
+\end{frame}
+
+% === Stitching (figure) =================================================
+\begin{frame}{The Promise: Stitching}
+\definecolor{oteal}{RGB}{0,141,160}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{oorange}{RGB}{230,145,56}
+\definecolor{oblue}{RGB}{16,53,103}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \coordinate (A) at (0,0);
+    \coordinate (B) at (0.4,2.6);
+    \coordinate (M) at (3,1.2);
+    \coordinate (G) at (6.4,0.6);
+    \draw[ogreen, line width=4.5pt, opacity=0.35]
+      (A) .. controls (1.2,1.0) and (2.0,1.3) .. (M)
+          .. controls (4.2,0.9) and (5.4,0.2) .. (G);
+    \draw[->, oorange, very thick]
+      (A) .. controls (1.2,1.0) and (2.0,1.3) .. (M)
+          .. controls (3.8,1.9) .. (4.8,2.4);
+    \node[oorange!80!black, font=\scriptsize] at (5.3,2.55) {wanders off};
+    \draw[->, oteal, very thick]
+      (B) .. controls (1.2,2.2) and (2.2,1.7) .. (M)
+          .. controls (4.2,0.9) and (5.4,0.2) .. (G);
+    \fill[oblue] (M) circle (2.2pt);
+    \node[oblue, font=\scriptsize, below=2pt of M] {shared state};
+    \node[font=\scriptsize, left=1pt] at (A) {traj.\ A};
+    \node[font=\scriptsize, left=1pt] at (B) {traj.\ B};
+    \node[ogreen!60!black, font=\scriptsize\bfseries] at (6.4,1.25) {goal};
+    \node[ogreen!60!black, font=\Large] at (G) {$\star$};
+    \node[ogreen!60!black, font=\scriptsize] at (2.0,0.25) {stitched policy};
+\end{tikzpicture}
+\begin{itemize}
+    \item $\mathcal{D}$ may contain \textbf{no good trajectory}, yet contain
+          all the \emph{pieces} of one
+    \item Trajectories cross at a shared state: dynamic programming can
+          \textbf{stitch} the good halves together
+    \item The stitched policy is \emph{better than anything in the data};
+          BC can never do this
+    \item And we already own an off-policy algorithm: Q-learning learns from
+          \emph{any} data\ldots{} right?
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/offline/extrapolation-error ----
+% The core slide of the block: why value-based offline RL breaks.
+% Deliberate contrast with the cliff: this failure needs no dynamics model.
+
+% Goal/lead-in: WHY does running Q-learning on the fixed dataset break?
+\begin{frame}{The Core Failure: Extrapolation Error}
+\begin{itemize}
+    \item Stitching needs \textbf{Q-learning}, so just run it on the fixed
+          dataset. Look at its update target, which bootstraps from a $\max$ over
+          actions:
+          \[ y = r + \gamma\,\max_{a'} Q_\theta(s', a') \]
+    \item That $\max$ ranges over \textbf{all} actions, including ones the
+          dataset \emph{never tried} (\emph{out-of-distribution}, or \textbf{OOD}).
+          Why is that fatal?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Core Failure: Extrapolation Error}
+\definecolor{oteal}{RGB}{0,141,160}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{oblue}{RGB}{16,53,103}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \draw[->] (0,0) -- (8.0,0) node[below left]{$a$};
+    \draw[->] (0,0) -- (0,3.3);
+    \node[rotate=90] at (-0.35,1.6) {$Q(s,\cdot)$};
+    \fill[oteal!12] (0.8,0.02) rectangle (3.6,3.0);
+    \node[oteal!60!black] at (2.2,2.8) {data support};
+    \draw[ogreen!70!black, thick] plot[smooth] coordinates
+      {(0.3,0.9) (1.2,1.5) (2.2,1.9) (3.2,1.7) (4.5,1.2) (6.0,0.85) (7.4,0.6)};
+    \node[ogreen!60!black, font=\scriptsize] at (7.3,0.95) {true $Q$};
+    \draw[ored, very thick, dashed] plot[smooth] coordinates
+      {(0.3,1.0) (1.2,1.45) (2.2,1.95) (3.2,1.75) (4.4,1.9) (5.6,2.5) (7.0,3.05)};
+    \node[ored, font=\scriptsize] at (7.45,2.75) {learned $\hat Q$};
+    \foreach \x/\y in {1.0/1.42, 1.5/1.66, 1.9/1.84, 2.4/1.92, 2.8/1.85, 3.3/1.66}
+      \fill[oblue] (\x,\y) circle (1.6pt);
+    \node[ored, font=\scriptsize\bfseries] (ph) at (5.2,3.15) {phantom peak};
+    \draw[->, ored] (ph.east) -- (6.85,3.0);
+    \draw[->, ored, thick] (7.0,-0.5) -- (7.0,-0.08);
+    \node[ored, font=\scriptsize] at (5.7,-0.5)
+      {$\arg\max_a \hat Q$: the policy goes here};
+\end{tikzpicture}
+\begin{itemize}
+    \item $Q_\theta$ is a neural net: feed it \emph{any} action and it returns a
+          number, even where there is \textbf{no data}; there the value is not
+          learned, only \emph{extrapolated} (``invented'')
+    \item The $\max$ seeks the \emph{largest} invented value $\Rightarrow$
+          \textbf{overestimation}; the policy $\arg\max_a \hat Q$ chases that
+          \emph{phantom}, and bootstrapping spreads the inflated value onward
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why Online RL Never Noticed}
+\begin{itemize}
+    \item Online, an overestimated action gets \emph{tried}, disappoints, and is
+          corrected; overestimation is self-erasing
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why Online RL Never Noticed}
+\begin{itemize}
+    \item Online, an overestimated action gets \emph{tried}, disappoints, and is
+          corrected; overestimation is self-erasing
+    \item Offline, the policy can chase the phantom forever: no data will ever
+          contradict it
+    \item More gradient steps make it \textbf{worse}, not better: we optimize
+          against the fantasy (Fujimoto et al., 2019: \emph{extrapolation error})
+\end{itemize}
+\vspace{0.8em}
+\begin{center}
+\textcolor{red}{Online, hype meets reality. Offline, it never does.}
+\end{center}
+\end{frame}
+% ---- sections/model-based-rl/offline/conservatism ----
+% Pessimism principle -> CQL -> BCQ/IQL. The optimism/pessimism mirror reuses
+% the UCB optimism idea from exploration, flipped in sign.
+
+\begin{frame}{The Fix: Optimism's Mirror Twin}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{oblue}{RGB}{16,53,103}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \draw[very thick] (4,0.4) -- (4,2.6);
+    \draw[very thick] (3.85,0.4) -- (4.15,0.4);
+    \draw[very thick] (3.85,2.6) -- (4.15,2.6);
+    \fill[oblue] (4,1.5) circle (2.2pt);
+    \node[right=3pt, font=\scriptsize] at (4,1.5) {$\hat Q(s,a)$};
+    \node[right=3pt, font=\scriptsize] at (4,2.6) {$\hat Q + u$};
+    \node[left=3pt, font=\scriptsize] at (4,0.4) {$\hat Q - u$};
+    \node[align=center, ogreen!60!black, font=\scriptsize\bfseries] (on) at (1.1,2.6)
+      {Online (UCB)\\optimism $\to$ explore};
+    \draw[->, ogreen!70!black, thick] (on.east) -- (3.8,2.6);
+    \node[align=center, ored, font=\scriptsize\bfseries] (off) at (7.1,0.4)
+      {Offline (today)\\pessimism $\to$ stay supported};
+    \draw[->, ored, thick] (off.west) -- (4.2,0.4);
+\end{tikzpicture}
+\begin{itemize}
+    \item The exploration rule: \emph{in the face of uncertainty, be optimistic}: UCB
+          acts on $\hat Q + u$, because uncertainty was an \textbf{opportunity}
+    \item Offline, uncertainty can never be resolved: it is a \textbf{hazard}
+    \item Same machinery, opposite sign: act on $\hat Q - u$, \emph{pessimism}
+          in the face of uncertainty
+    \item Two places to install it: in the \textbf{values} (CQL) or in the
+          \textbf{policy} (BCQ, IQL)
+\end{itemize}
+\end{frame}
+
+% === CQL objective ======================================================
+% The annotated objective is repeated verbatim across this build so the
+% formula never jumps position between frames.
+\newcommand{\cqlobjective}{%
+  {\small
+  \[ \min_Q\;\; \alpha\,\mathbb{E}_{s\sim\mathcal{D}}\Big[
+      \underbrace{\mathbb{E}_{a\sim\pi(\cdot\mid s)}\!\left[Q(s,a)\right]}
+        _{\substack{\text{what $Q$ \emph{claims} $\pi$}\\[-1pt]\text{can get (often OOD)}}}
+      \;-\;
+      \underbrace{\mathbb{E}_{a\sim\pi_\beta(\cdot\mid s)}\!\left[Q(s,a)\right]}
+        _{\substack{\text{what $Q$ says about}\\[-1pt]\text{actions we really saw}}}
+    \Big] + \mathcal{L}_{\mathrm{Bellman}} \]}}
+
+\begin{frame}{Conservative Q-Learning (CQL)}
+\begin{itemize}
+    \item Train $Q$ with an extra penalty that makes unfamiliar (OOD) actions
+          \emph{look bad on purpose}
+    \item[] \cqlobjective
+    \item $\min_Q$ = train $Q$ (tune its weights) to make this whole expression
+          small. Both expectations are at the \emph{same} $s$; $\pi_\beta$ is the
+          behavior policy from before --- the actions the dataset actually
+          logged at $s$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conservative Q-Learning (CQL)}
+\begin{itemize}
+    \item Train $Q$ with an extra penalty that makes unfamiliar (OOD) actions
+          \emph{look bad on purpose}
+    \item[] \cqlobjective
+    \item Reads as: \emph{``how much better does $Q$ claim I can do by leaving
+          the data?''} --- a per-state measure of the phantom
+    \item $\alpha$ = how hard to push ($\alpha{=}0$ is plain Q-learning);
+          $\mathcal{L}_{\mathrm{Bellman}}$ = the normal TD loss, fitting $Q$ to
+          $r + \gamma \max_{a'} Q(s',a')$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conservative Q-Learning (CQL)}
+\begin{itemize}
+    \item Train $Q$ with an extra penalty that makes unfamiliar (OOD) actions
+          \emph{look bad on purpose}
+    \item[] \cqlobjective
+    \item Reads as: \emph{``how much better does $Q$ claim I can do by leaving
+          the data?''} --- a per-state measure of the phantom
+    \item \textbf{Why the subtraction?} Lowering $Q$ \emph{everywhere} changes no
+          $\arg\max$, so it changes no policy. The gap is shift-invariant: it can
+          only shrink by \emph{tilting} $Q$ down on OOD actions \emph{relative to}
+          in-data ones
+    \item If $\pi = \pi_\beta$ the penalty is $0$: no punishment for staying home
+\end{itemize}
+\end{frame}
+
+% === What CQL does (figure) =============================================
+\begin{frame}{What CQL Does to the Phantom}
+\definecolor{oteal}{RGB}{0,141,160}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{oblue}{RGB}{16,53,103}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \draw[->] (0,0) -- (8.0,0) node[below left]{$a$};
+    \draw[->] (0,0) -- (0,3.3);
+    \node[rotate=90] at (-0.35,1.6) {$Q(s,\cdot)$};
+    \fill[oteal!12] (0.8,0.02) rectangle (3.6,3.0);
+    \node[oteal!60!black] at (2.2,2.8) {data support};
+    \draw[ored, thick, dashed] plot[smooth] coordinates
+      {(0.3,1.0) (1.2,1.45) (2.2,1.95) (3.2,1.75) (4.4,1.9) (5.6,2.5) (7.0,3.05)};
+    \node[ored, font=\scriptsize] at (7.35,2.85) {naive $\hat Q$};
+    \draw[oblue, very thick] plot[smooth] coordinates
+      {(0.3,0.95) (1.2,1.4) (2.2,1.9) (3.2,1.65) (4.4,1.05) (5.6,0.6) (7.0,0.35)};
+    \node[oblue, font=\scriptsize] at (7.4,0.55) {CQL $\hat Q$};
+    \foreach \x/\y in {1.0/1.42, 1.5/1.66, 1.9/1.84, 2.4/1.92, 2.8/1.85, 3.3/1.66}
+      \fill[oblue] (\x,\y) circle (1.6pt);
+    \draw[->, oblue, thick] (5.0,2.05) -- (5.0,0.95);
+    \draw[->, oblue, thick] (6.2,2.65) -- (6.2,0.60);
+    \node[oblue, font=\scriptsize, align=center] at (5.6,-0.45)
+      {pushed down: $a\sim\pi$, $a\notin\mathcal{D}$};
+\end{tikzpicture}
+\begin{itemize}
+    \item The phantom peak from before, after CQL training
+    \item OOD actions now look \emph{worse} than in-data actions: the greedy
+          policy stays home
+\end{itemize}
+\end{frame}
+
+% === BCQ & IQL ==========================================================
+\begin{frame}{A Second Family: Constrain the Policy}
+\begin{itemize}
+    \item CQL enforced pessimism in the \textbf{values}. A second family enforces
+          it in the \textbf{policy} instead:
+    \item \textbf{Keep the policy close to the data}: let it pick only actions
+          the behavior policy plausibly could have taken, so it never reaches an
+          OOD action in the first place
+    \item \textbf{BCQ} and \textbf{IQL} are the well-known instances; they
+          differ in \emph{how} they enforce this, and those details are genuinely
+          involved (beyond our scope)
+    \item Same principle as CQL, applied in a different place: \emph{stay where the
+          data is}
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/offline/benchmarks ----
+% D4RL benchmark. The brace decoration needs decorations.pathreplacing
+% (added to the master \usetikzlibrary line in Phase 0).
+
+\begin{frame}{How the Field Keeps Score}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{ogreen}{RGB}{106,168,79}
+\definecolor{oblue}{RGB}{16,53,103}
+\definecolor{ogray}{RGB}{125,125,125}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \shade[left color=ored!35, right color=ogreen!55] (0,0) rectangle (8,0.45);
+    \node[below] at (0,-0.05) {random};
+    \node[below] at (4,-0.05) {medium / mixed};
+    \node[below] at (8,-0.05) {expert};
+    \node[below=0.45cm] at (4,0) {dataset quality};
+    \draw[decorate, decoration={brace, amplitude=4pt}, thick, oblue]
+      (1.2,0.6) -- (6.2,0.6)
+      node[midway, above=5pt, oblue]{offline RL shines here};
+    \draw[decorate, decoration={brace, amplitude=4pt}, thick, ogray]
+      (6.6,0.6) -- (8.0,0.6)
+      node[midway, above=5pt, ogray]{BC suffices};
+\end{tikzpicture}
+\begin{itemize}
+    \item Offline RL is measured on shared \textbf{benchmark suites} of fixed
+          datasets: the standard one is \textbf{D4RL} (``Datasets for Deep
+          Data-Driven RL'')
+    \item Its tasks stress different skills: e.g.\ a maze-navigation set built
+          to \emph{require stitching}, or a dexterous-hand set of \emph{human
+          demonstrations}
+    \item Each task comes at several \emph{data qualities} (random / medium /
+          expert mixtures), and method rankings flip between them
+    \item Scores are normalized ($0 =$ random, $100 =$ expert); on expert data
+          plain BC is hard to beat, so \textbf{always run it as the baseline}
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/offline/offline-to-online ----
+% Offline -> online fine-tuning. RLHF forward hook on the last bullet.
+
+\begin{frame}{Offline $\to$ Online: The Deployment Recipe}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{oblue}{RGB}{16,53,103}
+\definecolor{ogray}{RGB}{125,125,125}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]}]
+    \draw[->] (0,0) -- (7.6,0) node[below left]{interaction steps};
+    \draw[->] (0,0) -- (0,2.7);
+    \node[rotate=90] at (-0.35,1.3) {performance};
+    \draw[oblue, very thick] (0,1.3) -- (1.6,1.3);
+    \node[oblue, font=\scriptsize] at (0.82,1.02) {offline pretraining};
+    \draw[dashed, ogray] (1.6,0) -- (1.6,2.5);
+    \draw[ored, very thick] plot[smooth] coordinates
+      {(1.6,1.3) (2.1,0.65) (2.9,0.95) (4.0,1.6) (5.4,2.1) (7.0,2.35)};
+    \draw[->, ored] (3.1,0.35) -- (2.35,0.6);
+    \node[ored, font=\scriptsize] at (4.15,0.3)
+      {the dip: conservatism meets reality};
+\end{tikzpicture}
+\begin{itemize}
+    \item In practice: \textbf{pretrain offline} (data is free) $\to$
+          \textbf{fine-tune online} (interaction is scarce and expensive)
+    \item Naive fine-tuning dips first: the pessimistic values get violently
+          re-calibrated before they improve
+    \item Fixes keep the offline ballast while admitting new data: AWAC, Cal-QL, RLPD
+    \item You already know this recipe's most famous instance: \emph{pretrain on
+          logged human data, then fine-tune with RL}, the LLM pipeline (RLHF!)
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/offline/unification ----
+% Closes the lecture: the two halves compose. Pulls together the cliff (dynamics
+% error), the ensembles section, MBPO rollouts, and the conservatism principle.
+
+\begin{frame}{Closing the Loop: Model-Based Offline RL}
+\definecolor{oblue}{RGB}{16,53,103}
+\definecolor{ored}{RGB}{158,28,38}
+\definecolor{ogreen}{RGB}{106,168,79}
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=2.4mm]},
+    obox/.style={rounded corners, align=center, thick, inner sep=4pt}]
+    \node[oblue, font=\scriptsize\bfseries] at (0.4,3.15) {Part 1: model-based};
+    \node[obox, draw=oblue, fill=oblue!12] (f) at (0.4,2.3)  {dynamics model $f_\phi$ from $\mathcal{D}$};
+    \node[obox, draw=oblue, fill=oblue!12] (e) at (0.4,1.35) {ensembles $\Rightarrow u(s,a)$};
+    \node[obox, draw=oblue, fill=oblue!12] (m) at (0.4,0.4)  {short rollouts (MBPO)};
+    \node[ored, font=\scriptsize\bfseries] at (7.7,3.15) {Part 2: offline};
+    \node[obox, draw=ored, fill=ored!12]  (p) at (7.7,2.3)  {pessimism under uncertainty};
+    \node[obox, draw=ored, fill=ored!12]  (c) at (7.7,0.4)  {conservatism (CQL)};
+    \node[obox, draw=ogreen, fill=ogreen!12, font=\scriptsize\bfseries, inner sep=6pt] (u) at (4.6,1.35)
+      {MOReL / MOPO / COMBO\\[1pt]\mdseries model-based $\cap$ offline};
+    \draw[->, thick] (f) -- (u);
+    \draw[->, thick] (e) -- (u);
+    \draw[->, thick] (m) -- (u);
+    \draw[->, thick] (p) -- (u);
+    \draw[->, thick] (c) -- (u);
+\end{tikzpicture}
+\begin{itemize}
+    \item Learn a model from $\mathcal{D}$ $\to$ it is wrong off-support (the
+          cliff!) $\to$ measure that with ensemble disagreement $\to$ build a
+          \emph{pessimistic MDP} $\to$ run MBPO inside it
+    \item \textbf{MOReL}, \textbf{MOPO}, \textbf{COMBO} are all instances of
+          \emph{one} idea: learn a model from the batch, then \emph{subtract a
+          penalty wherever the model is uncertain} (e.g.\ reward
+          $\hat r - \lambda\, u(s,a)$). This is pessimism, now about the \emph{model}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{One Story, Two Signs}
+\begin{itemize}
+    \item Exploration (earlier) and offline RL (today) are the \textbf{same OOD
+          problem, in reverse}
+    \item Online: uncertainty is an opportunity, so add the bonus and go look
+    \item Offline: uncertainty is a hazard, so subtract the bonus and stay home
+\end{itemize}
+\vspace{0.8em}
+\begin{center}
+\textcolor{red}{Optimism for exploration, pessimism for offline data:
+ the sign of the uncertainty bonus is the whole story.}
+\end{center}
+\end{frame}
+
+% Wrap-up
+% ---- sections/model-based-rl/summary ----
+\section{Summary}
+% Slide 45: rewritten to cover both halves + RLHF hook.
+\begin{frame}{Summary}
+\begin{itemize}
+    \item \textbf{Model-based RL}: learn the dynamics (and/or reward) by
+          supervised learning, then \emph{plan} (random shooting, CEM, MPC) or
+          \emph{optimize a policy} (Dyna-style, MBPO) with the model
+    \item Models are wrong off-distribution: \textbf{ensembles} measure that,
+          and re-collecting data (MPC) fixes it
+    \item Modern lines: planning with a learned model (MuZero) and latent
+          imagination (Dreamer)
+    \item \textbf{Offline RL}: learn from a fixed batch, no interaction. The core
+          failure is \emph{value extrapolation} on OOD actions; the fix is
+          \textbf{pessimism} (CQL, BCQ, IQL)
+    \item The two halves meet in model-based offline RL (MOReL / MOPO / COMBO):
+          a model plus a penalty for where it is uncertain
+    \item One spine: \emph{optimism} explores, \emph{pessimism} stays safe; the
+          sign of the uncertainty bonus is the whole story
+\end{itemize}
+\end{frame}
+
+% RLHF forward hook
+\begin{frame}{What's Next}
+\textbf{RL in the Real World (RLHF).}
+\begin{itemize}
+    \item RLHF's \emph{reward model} is the learned reward model $\mathcal{R}_\phi$
+          from the start of today
+    \item Learning a policy from fixed human demonstration / preference data is an
+          \textbf{offline} setting
+    \item ``Pretrain on logged data, then fine-tune with RL'' is exactly the
+          offline-to-online recipe, now applied to LLMs
+\end{itemize}
+\end{frame}
+% ---- sections/model-based-rl/references ----
+\section{References}
+% Slide 46
+\begin{frame}{References}
+These slides have been adapted from
+\begin{itemize}
+    \item Chelsea Finn \& Karol Hausman, \href{https://cs224r.stanford.edu/}{Stanford CS224R: Deep
+          Reinforcement Learning}
+    \item Sergey Levine, \href{https://rail.eecs.berkeley.edu/deeprlcourse/}{Berkeley CS285 Deep Reinforcement Learning}
+    \item David Silver, Deepmind: \href{https://www.davidsilver.uk/teaching/}{Introduction to Reinforcement Learning}
+\end{itemize}
+\end{frame}
+
+% Slide 47: key papers (model-based)
+\begin{frame}{References: Key Papers (Model-Based)}
+\footnotesize
+\begin{itemize}
+    \item Sutton (1991). \emph{Dyna, an integrated architecture for learning,
+          planning and reacting}.
+    \item Chua et al.\ (2018). \emph{Deep RL in a handful of trials} (PETS).
+          \href{https://arxiv.org/abs/1805.12114}{arXiv:1805.12114}
+    \item Nagabandi et al.\ (2019). \emph{Deep dynamics models for learning
+          dexterous manipulation} (PDDM). \href{https://arxiv.org/abs/1909.11652}{arXiv:1909.11652}
+    \item Janner et al.\ (2019). \emph{When to trust your model} (MBPO).
+          \href{https://arxiv.org/abs/1906.08253}{arXiv:1906.08253}
+    \item Silver et al.\ (2018). \emph{A general RL algorithm that masters chess,
+          shogi and Go through self-play} (AlphaZero). \emph{Science} 362(6419).
+    \item Schrittwieser et al.\ (2020). \emph{Mastering Atari, Go, chess and shogi
+          by planning with a learned model} (MuZero). \href{https://arxiv.org/abs/1911.08265}{arXiv:1911.08265}
+    \item Hafner et al.\ (2023). \emph{Mastering diverse domains through world
+          models} (DreamerV3). \href{https://arxiv.org/abs/2301.04104}{arXiv:2301.04104}
+\end{itemize}
+\end{frame}
+
+% Slide 48: key papers (offline)
+\begin{frame}{References: Key Papers (Offline RL)}
+\footnotesize
+\begin{itemize}
+    \item Ross \& Bagnell (2010). \emph{Efficient reductions for imitation
+          learning} (compounding error).
+    \item Fujimoto et al.\ (2019). \emph{Off-policy deep RL without exploration}
+          (BCQ; extrapolation error). \href{https://arxiv.org/abs/1812.02900}{arXiv:1812.02900}
+    \item Kumar et al.\ (2020). \emph{Conservative Q-learning for offline RL}
+          (CQL). \href{https://arxiv.org/abs/2006.04779}{arXiv:2006.04779}
+    \item Kidambi et al.\ (2020) \emph{MOReL}; Yu et al.\ (2020) \emph{MOPO};
+          Yu et al.\ (2021) \emph{COMBO}.
+    \item Kostrikov et al.\ (2021). \emph{Offline RL with implicit Q-learning}
+          (IQL). \href{https://arxiv.org/abs/2110.06169}{arXiv:2110.06169}
+    \item Fu et al.\ (2020). \emph{D4RL: datasets for deep data-driven RL}.
+          \href{https://arxiv.org/abs/2004.07219}{arXiv:2004.07219}
+    \item Offline$\to$online fine-tuning: Nair et al.\ (2020) \emph{AWAC};
+          Nakamoto et al.\ (2023) \emph{Cal-QL}; Ball et al.\ (2023) \emph{RLPD}.
+\end{itemize}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,894 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/12_Normalizing_Flow_Models.pdf
+% Flattened from LaTeX/Computer_Vision/12_Normalizing_Flow_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Normalizing Flow Models]{Normalizing Flow Models}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/norm-flow/toc ----
+\begin{frame}[allowframebreaks]{Table of Contents}
+\begin{enumerate}
+    \item Motivation
+    \item Learning Outcomes
+    \item Introduction to Normalizing Flows
+    \item Change of Variables
+    \item Jacobian
+    \item Determinant
+    \item Generators
+    \item Normalizing Flow Models
+    \item Learning and Inference
+    \item Requirements
+    \item Coupling Layers
+    \item NICE - Non-linear Independent Components Estimation
+    \item RealNVP - Real-valued Non-Volume Preserving
+    \item Glow - Generative Flow
+    \item Flow Matching - Continuous Flows and the Current State of the Art
+    \item Summary
+    \item Limitations
+    \item References
+\end{enumerate}
+\end{frame}% ---- sections/norm-flow/motivation ----
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiLQZ_wPP5YX98x9ZDiX5dUCA6PTeYvU0wtq2ujITnNQ10wOqcs8SO_WQl9WygoiMbSPhd6diXgw-RkOqCfC8LwI0OjGI_9tsmKZR36iNJ-NF4MLNnomfDzdcHBI_hEVpeFYInz7Blw_G0/s1600/shakir_danilo_slide.png}{images/norm-flow/architecture.png}{height=0.85\textheight,width=0.95\textwidth,keepaspectratio}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Motivation}
+    \begin{itemize}
+        \item Probabilistic modeling is key to understanding data
+        \item We want \textbf{flexible} models that can:
+        \begin{itemize}
+            \item Generate data
+            \item Compute exact likelihoods
+        \end{itemize}
+        \item Existing models trade off flexibility and tractability:
+        \begin{itemize}
+            \item VAEs: Easy to train, blurry generations
+            \item GANs (generative adversarial networks, covered later): Realistic samples, no likelihoods
+            \item Normalizing Flows: Both!
+        \end{itemize}
+    \end{itemize}
+\end{frame}% ---- sections/norm-flow/learning-outcomes ----
+\begin{frame}[allowframebreaks]{Normalizing Flow Models: Objectives}
+    \begin{enumerate}
+        \setlength{\itemsep}{-0.1em}
+        \item \textbf{Understand the concept of normalizing flows.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.5em}
+            \item Learn how normalizing flows transform simple probability distributions into complex ones using invertible mappings.
+        \end{enumerate}
+        \item \textbf{Explore the mathematical foundations.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.5em}
+            \item Study the change of variables formula in probability.
+            \item Analyze the role of the Jacobian matrix and its determinant in density estimation.
+        \end{enumerate}
+        \item \textbf{Examine key architectures and training objectives.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.5em}
+            \item NICE (Non-linear Independent Components Estimation)
+            \item RealNVP (Real-valued Non-Volume Preserving)
+            \item Glow (Generative Flow with Invertible 1x1 Convolutions)
+            \item Flow matching (continuous-time flows and the current state of the art)
+        \end{enumerate}
+        \item \textbf{Discuss practical applications and summarize key takeaways.}
+        \begin{enumerate}
+            \setlength{\itemsep}{-0.5em}
+            \item Review applications in generative modeling and density estimation.
+            \item Highlight the main insights and lessons from this topic.
+        \end{enumerate}
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{enumerate}
+        \setlength{\itemsep}{-0.1em}
+        \item Understand what Normalizing Flows are and why they matter
+        \item Apply change of variables in probability
+        \item Understand the role of Jacobians and determinants
+        \item Know how flow-based models like NICE, RealNVP, and Glow work
+        \item Explain how flow matching trains a continuous-time flow by regression, and where it is used today
+        \item Evaluate benefits and limitations of normalizing flows
+    \end{enumerate}
+\end{frame}% ---- sections/norm-flow/introduction ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Introduction}
+We continue on our quest for likelihood-based generative models.
+
+So far, we have studied two different types of generative models:
+\begin{itemize}
+    \item \textbf{Autoregressive Models}: $p_\theta(x) = \prod^N_{i=1} p_\theta(x_i|x_{<i})$
+    \begin{itemize}
+        \item Provide tractable likelihoods
+        \item But have no direct mechanism for learning features
+        \item Slow generation process
+    \end{itemize}
+    \item \textbf{Variational Autoencoders}: $p_\theta(x) = \int_z p_\theta(x|z) p_\theta(z) \, dz$
+    \begin{itemize}
+        \item Has intractable marginal likelihood
+        \item Can learn feature representation
+        \item We optimize the lower bound instead of maximizing the likelihood ... we don't know the gap between them
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Introduction}
+\begin{itemize}
+    \item \textbf{Question}: Can we design a latent variable model with tractable likelihoods?
+
+    \item<2->\textbf{Answer}: Normalizing Flow Models
+        \begin{itemize} 
+            \item They combine the best of both worlds, allowing both feature learning and tractable marginal likelihood estimation.
+            \item \textbf{Key Idea}: we wish to map simple distributions (easy to sample and evaluate densities) to complex ones (learned via data) using \textbf{change of variables}.
+        \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Introduction}
+\begin{itemize}
+    \item A \textbf{normalizing flow} is a series of invertible transformations.
+    \item It maps simple distributions (e.g., Gaussian) into complex ones.
+    \item Let's say:
+    \begin{itemize}
+        \item Sample $z$ from a simple distribution.
+        \item Transform it to $x = f(z)$.
+        \item Want $p(x)$, i.e., how likely is $x$?
+    \end{itemize}
+\end{itemize}
+\end{frame}% ---- sections/norm-flow/change-of-variables ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Change of Variables Theorem}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Change of Variables Theorem}
+The change of variables formula describes how to evaluate densities of a random variable that is a deterministic transformation of another variable.
+\begin{figure}
+    \centering
+        \includegraphics[height=0.6\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/change_var.png}
+        \caption*{Transformation of a 1-D random variable to another random variable. Note that the areas of the blue and green rectangles are equal.\\{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~12; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}}
+\end{figure}
+
+\framebreak
+\begin{figure}
+    \centering
+    \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/change_var_2.png}
+    \caption*{Transformation of a 2-D random variable. The blue square maps to a green parallelogram; the areas differ by the Jacobian determinant, while the probability masses are equal.\\{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~23; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}}
+\end{figure}
+
+\framebreak
+
+\textbf{Theorem}: Let $Z$ and $X$ be random variables related by a mapping $f:\mathbb{R}^n \rightarrow \mathbb{R}^n$ such that $X = f(Z)$ and $Z = f^{-1}(X)$. Then,
+\[
+p_X(x) = p_Z(f^{-1}(x)) \left| \det \left( \frac{\partial f^{-1}(x)}{\partial x} \right) \right|
+\]
+Some important points to note:
+\begin{itemize}
+    \item $x$ and $z$ must be continuous random variables of the same dimension.
+    \item $\frac{\partial f^{-1}(x)}{\partial x}$ is the $n \times n$ \textbf{Jacobian matrix}, where the entry at position $(i, j)$ is $\frac{\partial [f^{-1}(x)]_i}{\partial x_j}$.
+    \item For any invertible matrix $A$, $\det(A^{-1}) = [\det(A)]^{-1}$. Therefore, for $z = f^{-1}(x)$,
+    \[
+    p_X(x) = p_Z(z) \left| \det \left( \frac{\partial f(z)}{\partial z} \right) \right|^{-1}
+    \]
+\end{itemize}
+
+\framebreak
+
+\large We need:
+\begin{itemize}
+    \item \textbf{Invertibility of $f$}: The function $f$ must be invertible so that for every $x$ there exists a unique $z = f^{-1}(x)$.
+    \item \textbf{Jacobian of $f$}: The Jacobian matrix $\frac{\partial f(z)}{\partial z}$ must be computable and its determinant non-zero almost everywhere to ensure the change of variables formula is valid.
+\end{itemize}
+
+\end{frame}% ---- sections/norm-flow/jacobian ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Jacobian (2D Case)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Jacobian (2D Case)}
+\begin{itemize}
+    \item The Jacobian is a matrix of partial derivatives:
+    \[
+    J_{ij} = \frac{\partial f_i}{\partial z_j}
+    \]
+    \item It describes how each component of $f(z)$ changes with $z$.
+    \item The Jacobian is needed to compute how volumes change after transformation.
+\end{itemize}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.68\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/jacobian.png}
+    \caption*{Example of a 2D Jacobian matrix. See the Appendix for more information.\\{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~19; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}}
+\end{figure}
+    
+\end{frame}% ---- sections/norm-flow/determinant ----
+\begin{frame}{Matrix Determinant}
+The determinant of a \textbf{square matrix} is a \textbf{scalar} that provides information about the matrix.
+\begin{figure}
+    \centering
+    \includegraphics[height=0.65\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/determinant.png}
+    \caption*{Example of matrix determinant.\\{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~20; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}}
+\end{figure}
+    
+\end{frame}% ---- sections/norm-flow/generators ----
+\begin{frame}{Generators}
+    
+\begin{itemize}
+    \item A generator $G$ is a network that maps a simple distribution (for example, a normal distribution) $\pi(z)$ to a complex data distribution $p_G(x)$, which aims to be as close as possible to the real data distribution $p_{\text{data}}(x)$.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.5\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_gen.png}
+    \caption*{The goal of a generator network in a generative model\\{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~7; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}}
+\end{figure}
+\end{frame}
+% ---- sections/norm-flow/normalizing-flow-models ----
+\begin{frame}[allowframebreaks]{Normalizing Flow Models}
+    \begin{itemize}
+        \item Consider a directed latent-variable model with observed variables $X$ and latent variables $Z$. In a normalizing flow model, the mapping between $Z$ and $X$ is deterministic and invertible: $G:\mathbb{R}^n \rightarrow \mathbb{R}^n$, such that $X=G(Z)$ and $Z=G^{-1}(X)$.
+        \item By the change of variables formula, the marginal likelihood $p(x)$ is:
+        $$
+        p_X(x;\theta) = p_Z(G_\theta^{-1}(x)) \left| \det \left( \frac{\partial G_\theta^{-1}(x)}{\partial x} \right) \right|
+        $$
+    \end{itemize}
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_2.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~27; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item The expressiveness of $G$ is limited. To model more complex distributions, we need more expressive generators.
+    \item Composing $K$ invertible layers $G_1, \dots, G_K$, so that $z = G_1^{-1}(\cdots G_K^{-1}(x))$, gives
+    $$
+    \log p_K(x) = \log \pi(z) + \sum_{h=1}^{K} \log \left| \det \left( J_{G_h^{-1}} \right) \right|
+    $$
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.58\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_3.png}
+    \caption*{\scriptsize Corrections: the base density is $\pi(z)$, not $\pi(x)$, and the summand in the last line should read $\log|\det(J_{G_h^{-1}})|$, matching the index of the sum.\\{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~28; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item In practice, we train $G^{-1}$, but use $G$ for generation.
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.5\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_1.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~1, slide~29; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+
+\framebreak
+
+\begin{itemize}
+    \item \textbf{Normalizing}: The change of variables produces a normalized density after applying an invertible transformation.
+    \item \textbf{Flow}: Invertible transformations can be composed to create more complex, expressive mappings.
+\end{itemize}
+\end{frame}% ---- sections/norm-flow/learning-and-inference ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Learning and Inference}
+\end{frame}
+
+\begin{frame}{Learning and Inference}
+\begin{itemize}
+    \item Learning is performed via maximum likelihood estimation over the dataset $D$:
+    $$
+    \max_\theta \log p(D;\theta) = \sum_{x \in D} \left[ \log \pi(G_\theta^{-1}(x)) + \log \left| \det \left( \frac{\partial G_\theta^{-1}(x)}{\partial x} \right) \right| \right]
+    $$
+    \item Exact likelihood evaluation is achieved using the inverse transformation and the change of variables formula.
+    \item Sampling is performed via the forward transformation $G_\theta : Z \rightarrow X$:
+    $$
+    z \sim \pi(z), \quad x = G_\theta(z)
+    $$
+    \item Latent representations are inferred via the inverse transformation (no inference network required):
+    $$
+    z = G_\theta^{-1}(x)
+    $$
+\end{itemize}
+\end{frame}% ---- sections/norm-flow/requirements ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Requirements}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Requirements for Flow Models}
+\begin{itemize}
+    \item A simple prior $\pi(z)$ that allows for efficient sampling and tractable likelihood evaluation (e.g., Gaussian).
+    \item Invertible transformations.
+    \item Computing likelihoods also requires evaluating the determinants of $n \times n$ Jacobian matrices, where $n$ is the data dimensionality.
+    \begin{itemize}
+        \item Computing the determinant of an $n \times n$ matrix is $O(n^3)$, which is prohibitively expensive within a learning loop.
+        \item Key idea: Choose transformations so that the resulting Jacobian matrix has a special structure. For example, the determinant of a triangular matrix is the product of its diagonal entries, making it an $O(n)$ operation.
+    \end{itemize}
+\end{itemize}
+\framebreak
+
+\begin{itemize}
+    \item We need a fast and simple prior (e.g., Gaussian).
+    \item The big question: How do we obtain invertible transformations and efficiently compute the determinants of Jacobians?
+    \item \textbf{One solution}: Use coupling layers to design invertible functions and efficiently calculate the determinant of the Jacobian!
+\end{itemize}
+\end{frame}% ---- sections/norm-flow/coupling-layers ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Coupling layers}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Coupling layers}
+\textbf{Concept:}
+
+\begin{itemize}
+    \item Split the input $z$ into two parts: $z = [z_{1:d},\, z_{d+1:n}]$.
+    \item Copy one part through unchanged and transform the other conditioned on it:
+    \begin{align*}
+        x_{1:d} &= z_{1:d} \\
+        x_{d+1:n} &= \beta \odot z_{d+1:n} + \gamma, \qquad \beta = F(z_{1:d}), \;\; \gamma = H(z_{1:d})
+    \end{align*}
+    where $F$ and $H$ are the scale and translation networks. RealNVP will instead have $F$ output the \emph{log}-scale, $\beta = \exp(F(z_{1:d}))$, which keeps $\beta$ positive.
+\end{itemize}
+
+\textbf{Advantages:}
+\begin{itemize}
+    \item Invertibility is straightforward.
+    \item The Jacobian is triangular, making determinant computation efficient.
+    \item Facilitates the design of complex, yet tractable, transformations.
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/coupling_layer_1.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~7; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/coupling_layer_2.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~8; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/coupling_layer_3.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~10; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/coupling_layer_4.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~12; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+    
+\end{frame}% ---- sections/norm-flow/nice ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{NICE: Non-linear Independent Components Estimation}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{NICE}
+\begin{itemize}
+    \item \textbf{Overview:} Introduced by Dinh et al. (2014), NICE employs additive coupling layers for constructing invertible transformations.
+    \item \textbf{Additive Coupling Layers:}
+    \begin{itemize}
+            \item Partition the variables $z$ into two disjoint subsets:
+            \item $x_{1:d} = z_{1:d}$
+            \item $x_{d+1:n} = z_{d+1:n} + H(z_{1:d})$,
+            where $H$ is a neural network.
+        \item The Jacobian determinant of this transformation is 1, which simplifies density computation.
+    \end{itemize}
+    \framebreak
+    \begin{minipage}{\linewidth}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_nice.png}
+        \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~15}
+    \end{figure}
+    \end{minipage}
+    \framebreak
+    \item Multiple additive coupling layers are composed together, with different partitions in each layer.
+    \item \textbf{Limitation:} The transformation is volume-preserving and cannot model changes in volume, which limits expressiveness.
+    \item \textbf{Enhancement:} A final rescaling layer is applied to introduce volume changes:
+    \begin{align*}
+        x = s \odot z
+    \end{align*}
+    where $s$ is a scaling factor.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{NICE - Results}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_nice_mnist.png}
+    \caption*{NICE generated samples when trained on the MNIST digits dataset.\\{\tiny Source: Dinh et al., ``NICE: Non-linear Independent Components Estimation,'' arXiv:1410.8516, 2014, Fig.~5(a).}}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.72\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_nice_cifar.png}
+    \caption*{NICE generated samples when trained on the CIFAR-10 dataset.\\{\tiny Source: Dinh et al., ``NICE: Non-linear Independent Components Estimation,'' arXiv:1410.8516, 2014, Fig.~5(d).}}
+\end{figure}
+    
+\end{frame}% ---- sections/norm-flow/realnvp ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{\Large Real NVP - Real-valued Non-Volume Preserving}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Real NVP}
+\textbf{RealNVP: Real-valued Non-Volume Preserving}
+\begin{itemize}
+    \item Enhancements over NICE:
+    \begin{itemize}
+        \item Introduces scaling in coupling layers:
+        \begin{itemize}
+            \item Partition the variables $z$ into two disjoint subsets.
+            \item $x_{1:d} = z_{1:d}$
+            \item $x_{d+1:n} = z_{d+1:n} \bigodot \exp\left(F(z_{1:d})\right) + H(z_{1:d})$, where $F$ and $H$ are neural networks. Writing the scale as $\beta = \exp(F(z_{1:d}))$ keeps it positive.
+        \end{itemize}
+        \item Allows modeling of volume changes, increasing flexibility.
+    \end{itemize}
+    \framebreak
+    \begin{minipage}{\linewidth}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.7\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_realnvp.png}
+        \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~20}
+    \end{figure}
+    \end{minipage}
+    \framebreak
+    \item \textbf{Benefits:}
+    \begin{itemize}
+        \item Efficient computation of the Jacobian determinant due to the triangular structure: $\log \left| \det J_G \right| = \sum_{i=d+1}^{n} F_i(z_{1:d})$.
+        \item Supports exact likelihood estimation and sampling.
+    \end{itemize}
+    \item \textbf{Implementation Details:}
+    \begin{itemize}
+        \item Alternating the roles of $z_{1:d}$ and $z_{d+1:n}$ across layers ensures all dimensions are transformed.
+    \end{itemize}
+    \item Coupling layers are composed together (with arbitrary partitions of variables in each layer).
+    
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Real NVP - Results}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_realnvp_results.png}
+    \caption*{Real NVP: dataset examples (left of each pair) vs. model samples (right). Rows: ImageNet 64x64, CelebA, LSUN bedroom (Dinh et al., 2016).}
+\end{figure}
+\end{frame}% ---- sections/norm-flow/glow ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Glow: Generative Flow}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Glow}
+\textbf{Innovations:}
+
+Introduced by Kingma and Dhariwal (2018), Glow incorporates:
+\begin{itemize}
+    \item \textbf{Invertible $1\times1$ convolutions} for channel mixing.
+    \item \textbf{ActNorm layers} for per-channel normalization with data-dependent initialization.
+    \item \textbf{Affine coupling layers} similar to RealNVP.
+\end{itemize}
+
+\textbf{Advantages:}
+\begin{itemize}
+    \item Improved expressiveness and stability.
+    \item Enhanced performance in image generation tasks.
+\end{itemize}
+\framebreak
+\textbf{Key Components:}
+\begin{itemize}
+    \item \textbf{ActNorm:} Applies per-channel affine transformation initialized with data statistics.
+    \item \textbf{Invertible $1\times1$ Convolution:} Generalizes permutation operations, allowing learned channel mixing.
+    \item \textbf{Affine Coupling Layers:} As in RealNVP, but integrated with the above components for greater flexibility.
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.4\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_glow.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~23}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.78\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_glow_1.png}
+    \caption*{\tiny Source: Hao Dong, ``Deep Generative Models'' (Peking University), Normalising Flow Models Part~2, slide~24; after Hung-yi Lee, ``Flow-based Generative Model'' (NTU)}
+\end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Glow - Results}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_glow_results_1.png}
+    \caption*{Glow generated samples\\{\tiny Source: Kingma \& Dhariwal, ``Glow: Generative Flow with Invertible 1x1 Convolutions,'' NeurIPS 2018, Fig.~1.}}
+\end{figure}
+
+\framebreak
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.8\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/nfm_glow_results_2.png}
+    \caption*{Linear interpolation in latent space between real images with Glow\\{\tiny Source: Kingma \& Dhariwal, ``Glow: Generative Flow with Invertible 1x1 Convolutions,'' NeurIPS 2018, Fig.~5.}}
+\end{figure}
+\end{frame}% ---- sections/norm-flow/flow-matching ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Flow Matching}
+\end{frame}
+
+\begin{frame}{From Discrete Flows to Continuous-Time Flows}
+\begin{itemize}
+    \item So far: a flow is a \textbf{stack of invertible layers}, each designed so its Jacobian determinant is cheap (coupling layers, $1\times1$ convolutions).
+    \item \textbf{Continuous normalizing flows (CNFs)} (Chen et al., 2018) replace the stack with a \textbf{vector field}: a network $v_\theta(x, t)$ defines an ODE
+    $$
+    \frac{dx_t}{dt} = v_\theta(x_t, t),
+    $$
+    and the flow is the result of integrating it from $t=0$ to $t=1$.
+    \item ODE solutions are invertible by construction (integrate backwards), so \textbf{any architecture} can be used: no coupling-layer constraints.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{CNFs: Likelihood and the Training Bottleneck}
+\begin{itemize}
+    \item The change of variables formula becomes \textbf{instantaneous}:
+    $$
+    \frac{\partial \log p(x_t)}{\partial t} = -\,\mathrm{tr}\!\left( \frac{\partial v_\theta}{\partial x_t} \right),
+    $$
+    a trace instead of a log-determinant.
+    \item \textbf{The catch:} training a CNF by maximum likelihood (FFJORD, Grathwohl et al., 2019) requires \textbf{simulating the ODE} and estimating the trace at every training step.
+    \item Accurate and architecture-free, but slow and hard to scale to large images. This is the problem flow matching removes.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Flow Matching: Simulation-Free Training}
+\begin{itemize}
+    \item \textbf{Flow Matching (FM)} (Lipman et al., ICLR 2023) trains the same object, a vector field $v_\theta$, \textbf{without ever simulating the ODE}.
+    \item Idea: fix a \textbf{target probability path} $p_t$ that moves from noise ($t=0$) to data ($t=1$), with generating field $u_t$, and simply \textbf{regress}:
+    $$
+    \mathcal{L}_{\mathrm{FM}}(\theta) = \mathbb{E}_{t,\; x \sim p_t} \left\| v_\theta(x, t) - u_t(x) \right\|^2 .
+    $$
+    \item Problem: $u_t$ for the whole data distribution is unknown in closed form, so this loss cannot be computed directly.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conditional Flow Matching}
+\begin{itemize}
+    \item Solution: define the path \textbf{per sample pair}: condition on a noise sample $x_0$ and a data sample $x_1$, giving a conditional path $p_t(x \mid x_0, x_1)$ whose field $u_t(x \mid x_0, x_1)$ is known, and regress on that instead:
+    $$
+    \mathcal{L}_{\mathrm{CFM}}(\theta) = \mathbb{E}_{t,\; x_0,\, x_1,\; x \sim p_t(x \mid x_0, x_1)} \left\| v_\theta(x, t) - u_t(x \mid x_0, x_1) \right\|^2 .
+    $$
+    \item \textbf{Key theorem:} $\mathcal{L}_{\mathrm{CFM}}$ and $\mathcal{L}_{\mathrm{FM}}$ have the \textbf{same gradients}, so the tractable conditional objective trains the true marginal field.
+    \item Training is now plain \textbf{supervised regression}: no ODE solver, no Jacobians, no invertibility constraints on the architecture.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Simplest Recipe: Straight-Line Paths}
+\begin{itemize}
+    \item Choose the conditional path that \textbf{linearly interpolates} between a noise sample and a data sample:
+    $$
+    x_t = (1 - t)\, x_0 + t\, x_1, \qquad x_0 \sim \mathcal{N}(0, I),\;\; x_1 \sim p_{\mathrm{data}},
+    $$
+    whose velocity is constant along the path: $u_t = x_1 - x_0$.
+    \item The full training step:
+    \begin{enumerate}
+        \item Sample $t \sim \mathcal{U}[0,1]$, noise $x_0$, and a data point $x_1$.
+        \item Form $x_t$ and take one gradient step on $\left\| v_\theta(x_t, t) - (x_1 - x_0) \right\|^2$.
+    \end{enumerate}
+    \item This linear choice is the \textbf{rectified flow} of Liu et al.\ (2023) and the linear \textbf{stochastic interpolant} of Albergo \& Vanden-Eijnden (2023).
+    \item \textbf{Sampling:} integrate $dx/dt = v_\theta(x, t)$ from noise at $t=0$ to $t=1$; straighter paths need fewer steps.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Probability Paths: Curved vs.\ Straight}
+\begin{figure}
+    \centering
+    \includegraphics[height=0.55\textheight, width=\textwidth, keepaspectratio]{images/norm-flow/fm_paths_vs_diffusion.png}
+\end{figure}
+\begin{itemize}
+    \item Diffusion-style (variance-preserving) paths take a \textbf{curved detour} between the same endpoints; the optimal-transport / linear paths of flow matching go \textbf{straight}.
+    \item Straight paths are easy to integrate: a few Euler steps suffice, which is why flow-matching models sample fast.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{What the Network Learns}
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth, keepaspectratio]{images/norm-flow/fm_interpolation_2d.png}
+\end{figure}
+\begin{itemize}
+    \item Snapshots of the straight path carrying Gaussian noise into a two-moons distribution: the network $v_\theta$ learns the \textbf{velocity field} that produces exactly this motion.
+    \item At inference, start from fresh noise and follow the learned field; likelihoods remain available through the instantaneous change of variables from the earlier slide.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Flow Matching vs.\ Diffusion and Classical Flows}
+\begin{itemize}
+    \item \textbf{Classical flows (this lecture):} discrete invertible layers, exact likelihood, but constrained architectures and many layers for expressiveness.
+    \item \textbf{CNF with maximum likelihood:} free architecture, but training requires ODE simulation.
+    \item \textbf{Diffusion models (covered later):} learn to reverse a gradual noising process; sampling follows a \textbf{curved} path and traditionally needs many steps.
+    \item \textbf{Flow matching:} keeps the free architecture, trains by regression (no simulation), and samples with a deterministic ODE along \textbf{straighter} paths.
+    \item The families are close relatives: the diffusion (variance-preserving) path is one particular choice of probability path in the flow-matching framework, and score-based training corresponds to a different parameterization of the same object.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why Flow Matching Is the Current State of the Art}
+\begin{itemize}
+    \item \textbf{Stable Diffusion 3} (Esser et al., 2024): a rectified-flow transformer. Its large-scale ablation found that a rectified-flow path beats established diffusion formulations only once the timestep sampling is biased towards intermediate $t$ (logit-normal sampling); with uniform $t$ it does not.
+    \item \textbf{FLUX.1} (Black Forest Labs, 2024): open-weight rectified-flow transformer, among the strongest open text-to-image models at release.
+    \item \textbf{Meta Movie Gen} (2024): flow matching as the training objective for large-scale video generation.
+    \item \textbf{Voicebox} (Meta, 2023): flow matching for speech generation and editing.
+    \item Tooling: Meta's \texttt{flow\_matching} library and the ``Flow Matching Guide and Code'' (Lipman et al., 2024) give a reference implementation of the whole framework.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Flow Matching: Takeaways}
+\begin{itemize}
+    \item Flow matching is the \textbf{continuous-time revival} of everything in this lecture: the same change-of-variables machinery, with the discrete stack replaced by a learned velocity field.
+    \item Training reduces to \textbf{regression on interpolations} between noise and data: simple to implement, stable, and free of architectural constraints.
+    \item Straight probability paths give \textbf{fast sampling}; likelihoods stay tractable through the instantaneous change of variables.
+    \item Normalizing flows did not disappear: reborn as flow matching, they are the objective behind several of today's strongest image, video, and speech generators.
+\end{itemize}
+\end{frame}
+% ---- sections/norm-flow/summary ----
+\begin{frame}[allowframebreaks]{Normalizing Flow Models - Summary}
+\textbf{Key Takeaways:}
+\begin{itemize}
+    \item Normalizing flows model complex distributions while keeping likelihoods exact.
+    \item They transform simple base distributions into complex data distributions using invertible mappings.
+    \item The change of variables formula and the Jacobian determinant are central to their mathematical foundation.
+    \item Architectures such as NICE, RealNVP, and Glow illustrate the evolution and increasing sophistication of flow-based models.
+    \item Flow matching revives flows in continuous time: train a velocity field by regression on noise-data interpolations, then sample by integrating an ODE; it powers current state-of-the-art image, video, and speech generators.
+\end{itemize}
+\framebreak
+
+\textbf{Considerations:}
+\begin{itemize}
+    \item There are trade-offs between model expressiveness and computational efficiency.
+    \item Efficient learning and density estimation both depend on designing transformations with tractable Jacobians.
+\end{itemize}
+\end{frame}% ---- sections/norm-flow/limitations ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Limitations}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Limitations}
+    \begin{itemize}
+        \item \textbf{Invertibility constrains the architecture}: every layer must be invertible, which rules out most standard building blocks.
+        \item \textbf{The determinant must stay cheap}: coupling layers make it $O(n)$, but only by restricting each layer to transform half its input at a time, so many layers are needed for expressiveness. These first two constraints apply to discrete-layer flows; flow matching drops both.
+        \item \textbf{No dimensionality reduction}: the change of variables formula needs $f:\mathbb{R}^n \rightarrow \mathbb{R}^n$, so the latent space is exactly as large as the data. Unlike a VAE, a flow has no bottleneck and cannot compress.
+        \item \textbf{Continuous data only}: the formula assumes continuous densities, so discrete values such as 8-bit pixels must first be dequantized by adding noise. RealNVP then applies a logit transform, $\mathrm{logit}(\alpha + (1-\alpha)x/256)$ with $\alpha = 0.05$, so that the density is not pushed against the boundaries of the pixel range.
+        \item In practice flows can trail autoregressive models on likelihood, and large ones are slow.
+    \end{itemize}
+\end{frame}% ---- sections/norm-flow/references ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    Reference Slides
+\begin{itemize}
+    \item Fei-Fei Li, ``Deep Learning for Computer Vision'' (Stanford CS231n)
+    \item Stefano Ermon, ``Deep Generative Models'' (Stanford CS236)
+    \item Hao Dong, ``Deep Generative Models'' (Peking University)
+    \item Hung-yi Lee, ``Machine Learning'' (National Taiwan University)
+    \item Murtaza Taj, ``Deep Learning'' (CS437)
+\end{itemize}
+\framebreak
+    \begin{thebibliography}{99}
+
+    \bibitem{dinh2014nice}
+    Dinh, L., Krueger, D., \& Bengio, Y. (2014).
+    NICE: Non-linear Independent Components Estimation.
+    \textit{arXiv preprint arXiv:1410.8516}.
+
+    \bibitem{dinh2016realnvp}
+    Dinh, L., Sohl-Dickstein, J., \& Bengio, S. (2016).
+    Density estimation using Real NVP.
+    \textit{arXiv preprint arXiv:1605.08803}.
+
+    \bibitem{kingma2018glow}
+    Kingma, D. P., \& Dhariwal, P. (2018).
+    Glow: Generative flow with invertible 1x1 convolutions.
+    \textit{Advances in Neural Information Processing Systems}, 31.
+
+    \bibitem{rezende2015variational}
+    Rezende, D. J., \& Mohamed, S. (2015).
+    Variational inference with normalizing flows.
+    \textit{International Conference on Machine Learning (ICML)}, 1530-1538.
+
+    \bibitem{weng2018blog}
+    Weng, L. (2018).
+    Flow-based Deep Generative Models.
+    \url{https://lilianweng.github.io/posts/2018-10-13-flow-models/}
+
+    \bibitem{kobyzev2020review}
+    Kobyzev, I., Prince, S. J. D., \& Brubaker, M. A. (2021).
+    Normalizing Flows: An Introduction and Review of Current Methods.
+    \textit{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 43(11), 3964-3979.
+
+    \bibitem{chen2018node}
+    Chen, R. T. Q., Rubanova, Y., Bettencourt, J., \& Duvenaud, D. (2018).
+    Neural Ordinary Differential Equations.
+    \textit{Advances in Neural Information Processing Systems}, 31.
+
+    \bibitem{grathwohl2019ffjord}
+    Grathwohl, W., Chen, R. T. Q., Bettencourt, J., Sutskever, I., \& Duvenaud, D. (2019).
+    FFJORD: Free-form Continuous Dynamics for Scalable Reversible Generative Models.
+    \textit{International Conference on Learning Representations (ICLR)}.
+
+    \bibitem{lipman2023fm}
+    Lipman, Y., Chen, R. T. Q., Ben-Hamu, H., Nickel, M., \& Le, M. (2023).
+    Flow Matching for Generative Modeling.
+    \textit{International Conference on Learning Representations (ICLR)}. arXiv:2210.02747.
+
+    \bibitem{liu2023rectified}
+    Liu, X., Gong, C., \& Liu, Q. (2023).
+    Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow.
+    \textit{International Conference on Learning Representations (ICLR)}. arXiv:2209.03003.
+
+    \bibitem{albergo2023interpolants}
+    Albergo, M. S., \& Vanden-Eijnden, E. (2023).
+    Building Normalizing Flows with Stochastic Interpolants.
+    \textit{International Conference on Learning Representations (ICLR)}. arXiv:2209.15571.
+
+    \bibitem{esser2024sd3}
+    Esser, P., et al. (2024).
+    Scaling Rectified Flow Transformers for High-Resolution Image Synthesis (Stable Diffusion 3).
+    \textit{International Conference on Machine Learning (ICML)}. arXiv:2403.03206.
+
+    \bibitem{flux2024}
+    Black Forest Labs (2024).
+    FLUX.1: \texttt{[pro]}, \texttt{[dev]} and \texttt{[schnell]}.
+    \url{https://bfl.ai/announcing-black-forest-labs}
+
+    \bibitem{polyak2024moviegen}
+    Polyak, A., et al. (2024).
+    Movie Gen: A Cast of Media Foundation Models.
+    \textit{arXiv preprint arXiv:2410.13720}.
+
+    \bibitem{le2023voicebox}
+    Le, M., Vyas, A., Shi, B., et al. (2023).
+    Voicebox: Text-Guided Multilingual Universal Speech Generation at Scale.
+    \textit{Advances in Neural Information Processing Systems}, 36.
+
+    \bibitem{lipman2024guide}
+    Lipman, Y., et al. (2024).
+    Flow Matching Guide and Code.
+    \textit{arXiv preprint arXiv:2412.06264}. Code: \url{https://github.com/facebookresearch/flow_matching}.
+
+    \end{thebibliography}
+\end{frame}% ---- sections/norm-flow/appendix ----
+\begin{frame}[allowframebreaks]{}
+    \LARGE Normalizing Flow Models: \\[1.5ex] \textbf{Appendix}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Appendix}
+    \section{Jacobian Matrix (2D Case)}
+    \label{sec:appendix-jacobian-2d}
+
+    \textbf{Jacobian Matrix (2D Case)}
+
+    \textbf{Intuition Behind the Jacobian:} In multivariable calculus, the Jacobian matrix describes how a transformation function changes space locally. Think of it as a local linear approximation to a nonlinear transformation. In 2D, it tells us how small changes in the input $(x, y)$ affect the output $(u, v)$.
+
+    \vspace{0.5em}
+    \textbf{Formal Definition:} Let
+    \[
+    f(x, y) = (u(x, y), v(x, y))
+    \]
+    be a transformation from $\mathbb{R}^2 \to \mathbb{R}^2$. The Jacobian matrix is:
+    \[
+    J_f(x, y) =
+    \begin{bmatrix}
+    \frac{\partial u}{\partial x} & \frac{\partial u}{\partial y} \\
+    \frac{\partial v}{\partial x} & \frac{\partial v}{\partial y}
+    \end{bmatrix}
+    \]
+    Each entry measures how one output dimension changes with respect to one input dimension.
+
+    \framebreak
+
+    \subsection{Geometric Interpretation}
+    \label{subsec:appendix-jacobian-geometry}
+    \textbf{Geometric Interpretation:}
+
+    The determinant of the Jacobian, $|\det J_f(x, y)|$, tells us how much area is stretched or compressed by the transformation at a specific point.
+
+    \begin{itemize}
+        \item $|\det J| > 1$: area expands.
+        \item $|\det J| < 1$: area contracts.
+        \item $|\det J| = 0$: local collapse (not invertible).
+    \end{itemize}
+
+    \vspace{0.5em}
+    \textbf{Example (Shear + Scaling):} Let
+    \[
+    f(x, y) = (2x + y,\, x + 3y)
+    \]
+    Then the Jacobian is:
+    \[
+    J_f(x, y) =
+    \begin{bmatrix}
+    2 & 1 \\
+    1 & 3
+    \end{bmatrix}
+    \]
+
+    \subsection{Determinant Example}
+    \label{subsec:appendix-jacobian-determinant}
+    Determinant:
+    \[
+    \det J = 2 \cdot 3 - 1 \cdot 1 = 6 - 1 = 5
+    \]
+    \textit{Interpretation:} Locally, this transformation scales area by a factor of 5.
+
+    \subsection{Relevance to Normalizing Flows}
+    \label{subsec:appendix-jacobian-flows}
+    In normalizing flows, we use:
+    \[
+    p_X(x) = p_Z(f^{-1}(x)) \cdot \left| \det \left( \frac{\partial f^{-1}}{\partial x} \right) \right|
+    \]
+    To compute the exact density after transformation, we must evaluate the Jacobian determinant. Hence, choosing transformations where the Jacobian (or its determinant) is easy to compute is critical (e.g., triangular matrices in coupling layers).
+
+    \vspace{0.5em}
+    \textbf{Visual Aid:} For an interactive visualization of how the Jacobian affects area in 2D transformations, visit the Wolfram Demonstrations Project:
+    \begin{center}
+      \href{https://demonstrations.wolfram.com/2DJacobian/}{\beamergotobutton{2D Jacobian Visualization}}
+    \end{center}    
+\end{frame}
+
+
+
+\end{document} 

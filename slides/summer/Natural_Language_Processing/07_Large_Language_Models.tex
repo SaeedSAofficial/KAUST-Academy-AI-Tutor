@@ -1,0 +1,1062 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/07_Large_Language_Models.pdf
+% Flattened from LaTeX/Natural_Language_Processing/07_Large_Language_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Frames extracted from the source PDF
+\documentclass[10pt,aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric}
+
+% Include project preamble files for consistency
+
+\title[Large Language Models]{Large Language Models}
+
+\begin{document}
+
+\title[Large Language Models]{Large Language Models}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/large-language-models/toc ----
+\begin{frame}{Large Language Models}
+  \centering
+  \includegraphics[width=0.70\paperwidth,height=0.65\paperheight,keepaspectratio]{images/large-language-models/llm_application_infrastructure_layers.png}
+
+  {\scriptsize Source: R. Garg and S. Crowder, ``\href{https://baincapitalventures.com/insight/large-language-models-will-redefine-b2b-software/}{Large Language Models Will Redefine B2B Software}'', Bain Capital Ventures, 2022.}
+\end{frame}
+
+\begin{frame}[t]{Table of Contents}
+  \small
+  \begin{enumerate}
+    \setlength{\itemsep}{0.15em}
+    \item Motivation
+    \item Learning Outcomes
+    \item BERT and GPT Concepts
+    \item Scaling Laws for LLMs
+    \item Pre-training Overview
+    \item Tokenization: Why It Matters?
+    \item Level of Tokenization
+    \item Byte-Pair Encoding (BPE)
+    \item Token-Free LLMs
+    \item Tokenization Pitfalls
+    \item Context Window Problems
+    \item Moving Towards Larger Context Windows
+    \item Limitations of LLMs
+    \item Summary
+    \item Future Directions
+  \end{enumerate}
+\end{frame}
+% ---- sections/large-language-models/motivation ----
+\begin{frame}{Motivation}
+  \begin{itemize}
+    \item \textbf{Why LLMs?}
+    \begin{itemize}
+      \item Transforming NLP: ChatGPT, Claude, Gemini, etc.
+      \item Achieving human-like generation and comprehension.
+      \item Central to tasks like summarization, translation, reasoning.
+    \end{itemize}
+    \vspace{1em}
+    \item \textbf{Need for deeper understanding:}
+    \begin{itemize}
+      \item LLMs are expensive to train and operate.
+      \item Design decisions impact performance significantly (e.g., tokenization, scaling laws).
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  By the end of this session, you should be able to:
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Explain core architectures like BERT and GPT.
+    \item[\textcolor{red}{$\blacktriangleright$}] Understand scaling laws for LLM development.
+    \item[\textcolor{red}{$\blacktriangleright$}] Describe tokenization strategies and their impact.
+    \item[\textcolor{red}{$\blacktriangleright$}] Discuss limitations of current models (e.g., context window).
+    \item[\textcolor{red}{$\blacktriangleright$}] Explore emerging directions like token-free LLMs.
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/bert-gpt-concepts ----
+\begin{frame}[t]{BERT and GPT Concepts}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{BERT (Bidirectional Encoder Representations from Transformers)}
+    \begin{itemize}
+      \item Uses transformer encoder only.
+      \item Trained with Masked Language Modeling (MLM).
+      \item \textbf{Bidirectional:} Considers both left and right context.
+      \item Fine-tuned for tasks like QA, classification.
+      \item \textbf{Architecture:}
+      \begin{itemize}
+        \item Layers of encoder blocks.
+        \item Positional encodings added to embeddings.
+        \item Self-attention heads capture dependencies.
+      \end{itemize}
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \begin{columns}
+    \begin{column}{0.58\textwidth}
+      \begin{itemize}
+        \item One of the biggest challenges in LM-building used to be the lack of task-specific training data.
+        \vspace{1em}
+        \item What if we learn an effective representation that can be applied to a variety of downstream tasks?
+        \begin{itemize}
+          \item Word2vec (2013)
+          \item GloVe (2014)
+        \end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{1em}
+      \centering
+      \includegraphics[width=0.8\linewidth]{images/large-language-models/llm_transformer_architecture.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \begin{columns}
+    \begin{column}{0.62\textwidth}
+      \textbf{BERT Pre-Training Corpus:}
+      \begin{itemize}
+        \item English Wikipedia -- 2,500 million words
+        \item Book Corpus -- 800 million words
+      \end{itemize}
+      \vspace{0.7em}
+      \textbf{BERT Pre-Training Tasks:}
+      \begin{itemize}
+        \item MLM (Masked Language Modeling)
+        \item NSP (Next Sentence Prediction)
+      \end{itemize}
+      \vspace{0.7em}
+      \textbf{BERT Pre-Training Results:}
+      \begin{itemize}
+        \item BERT-Base -- 110M Params
+        \item BERT-Large -- 340M Params
+      \end{itemize}
+\end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{0.5em}
+      \centering
+      \includegraphics[width=0.8\linewidth]{images/large-language-models/llm_transformer_architecture.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_bert_masked_language_modeling.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~149; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_bert_next_sentence_prediction.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~150; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \begin{columns}
+    \begin{column}{0.62\textwidth}
+      \textbf{BERT Fine-Tuning:}
+      \begin{itemize}
+        \item Simply add a task-specific module after the last encoder layer to map it to the desired dimension.
+        \item[] % extra space
+        \item \textbf{\textit{Classification Tasks:}}
+        \begin{itemize}
+          \item Every input starts with a special \texttt{[CLS]} token; its final encoder output acts as a summary of the whole sequence.
+          \item Add a feed-forward layer on top of that output to predict the class.
+        \end{itemize}
+        \item[] % extra space
+        \item \textbf{\textit{Question Answering Tasks:}}
+        \begin{itemize}
+          \item Train two extra vectors to mark the beginning and end of the answer from the paragraph.
+        \end{itemize}
+        \item[] 
+        \item \textit{...}
+      \end{itemize}
+ 
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{0.5em}
+      \centering
+      \includegraphics[width=0.8\linewidth]{images/large-language-models/llm_transformer_architecture.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 14
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \begin{columns}
+    \begin{column}{0.62\textwidth}
+      \textbf{BERT Evaluation:}
+      \begin{itemize}
+        \item \textbf{General Language Understanding Evaluation (GLUE):}
+        \begin{itemize}
+          \item Sentence pair tasks
+          \item Single sentence classification
+        \end{itemize}
+        \item \textbf{Stanford Question Answering Dataset (SQuAD)}
+      \end{itemize} 
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{0.5em}
+      \centering
+      \includegraphics[width=0.8\linewidth]{images/large-language-models/llm_transformer_architecture.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BERT -- Bidirectional Encoder Representations}
+  \centering
+  \includegraphics[width=0.70\paperwidth,height=0.70\paperheight,keepaspectratio]{images/large-language-models/llm_bert_evaluation_glue_benchmark.png}
+
+  {\scriptsize Source: Devlin et al., ``BERT'', NAACL 2019, Tables 1--2; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}[t]{BERT and GPT Concepts}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{GPT (Generative Pre-trained Transformer)}
+    \begin{itemize}
+      \item Uses transformer \textbf{decoder only}.
+      \item Trained with next-token prediction.
+      \item \textbf{Unidirectional:} Considers left context only.
+      \item Fine-tuned for text generation, dialogue systems.
+      \item \textbf{Architecture:}
+      \begin{itemize}
+        \item Layers of decoder blocks.
+        \item Causal masking to prevent future token access.
+        \item Self-attention heads capture sequential dependencies.
+      \end{itemize}
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{GPT -- Generative Pre-trained Transformer}
+  \begin{columns}
+    \begin{column}{0.62\textwidth}
+      \begin{itemize}
+        \item Similarly motivated as BERT, though differently designed
+        \item Can we use large amounts of unlabeled data to pretrain an LM that understands general patterns?
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{0.5em}
+      \centering
+      \includegraphics[width=0.8\linewidth]{images/large-language-models/llm_transformer_architecture_clean.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% Slide 21
+\begin{frame}{GPT -- Generative Pre-trained Transformer}
+  \begin{columns}
+    \begin{column}{0.62\textwidth}
+      \vspace{0.5em}
+      \centering
+      \includegraphics[width=0.8\linewidth]{images/large-language-models/llm_gpt_fine_tuning_prompt_format.png}
+
+      {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~160.}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \vspace{0.5em}
+      \centering
+      \includegraphics[width=0.60\linewidth, height=0.60\paperheight, keepaspectratio]{images/large-language-models/llm_transformer_architecture_clean.png}
+
+      {\scriptsize Diagram: Vaswani et al., NeurIPS 2017, Fig.~1.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{BERT and GPT Concepts}
+  \textcolor{red}{\large$\blacktriangleright$~Key Differences:}\\[1em]
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{|l|p{3cm}|p{3cm}|}
+    \hline
+    \textbf{Feature}      & \textbf{BERT}                                    & \textbf{GPT}                       \\
+    \hline
+    Directionality        & Bidirectional                                    & Unidirectional                     \\
+    \hline
+    Objective             & Masked Language Modeling (MLM)                   & Causal Language Modeling (CLM)     \\
+    \hline
+    Output                & Contextual embeddings                            & Text generation                    \\
+    \hline
+    Usage                 & Downstream tasks (e.g., classification, QA)      & Generation, few-shot learning      \\
+    \hline
+  \end{tabular}
+\end{frame}
+% ---- sections/large-language-models/scaling-laws-for-llms ----
+\begin{frame}{Scaling Laws for LLMs}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Kaplan et al. (2020):} ``Scaling Laws for Neural Language Models''
+    \item[\textcolor{red}{$\blacktriangleright$}] Performance improves predictably with:
+      \begin{itemize}
+        \item More parameters
+        \item More compute
+        \item Larger datasets
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Optimal allocation of compute:} Train bigger models with less data, rather than small models with lots of data.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Implication:} LLMs like GPT-3 (175B), GPT-4 (est.\ $>$500B) are products of scaling laws.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scaling in GPT-2}
+  \begin{itemize}
+    \item Scaling improves the perplexity of the LM and improves performance
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.45\linewidth, height=0.45\paperheight, keepaspectratio]{images/large-language-models/llm_scaling_perplexity_vs_parameters.png}
+
+    {\scriptsize Source: Radford et al., ``Language Models are Unsupervised Multitask Learners'' (GPT-2), OpenAI 2019, Fig.~4.}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Why is this interesting? Look at data scaling}
+  \begin{itemize}
+    \item We know that typical scaling effects look like this when we increase the amount of training data
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.45\linewidth, height=0.45\paperheight, keepaspectratio]{images/large-language-models/llm_generalization_error_regions.png}
+
+    {\scriptsize Source: Hestness et al., ``Deep Learning Scaling is Predictable, Empirically'', 2017, Fig.~6.}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Why is this interesting? Look at data scaling}
+  \begin{itemize}
+    \item Loss and dataset size is linear on a log-log plot
+    \item This is ``power-law scaling''
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.7\linewidth, height=0.7\paperheight, keepaspectratio]{images/large-language-models/llm_scaling_test_loss_vs_dataset_size.png}
+
+    {\scriptsize Source: Hestness et al., 2017, Fig.~6 (left); Kaplan et al., ``Scaling Laws for Neural Language Models'', 2020, Fig.~1 (right).}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Scaling -- \textnormal{(Kaplan, 2020)}}
+  \begin{itemize}
+    \item Can we understand scaling by positing scaling laws?
+    \item With scaling laws, we can make decisions on architecture, data,\\ and hyperparameters by training smaller models.
+    \item \textbf{OpenAI Study:} \href{https://arxiv.org/abs/2001.08361}{\textcolor{red}{Scaling Laws for Neural Language Models}} (\href{https://arxiv.org/abs/2001.08361}{Kaplan et al., 2020})
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scaling -- \textnormal{(Kaplan, 2020)}}
+  \begin{itemize}
+    \item \textbf{OpenAI Study:} \href{https://arxiv.org/abs/2001.08361}{\textcolor{red}{Scaling Laws for Neural Language Models}} (\href{https://arxiv.org/abs/2001.08361}{Kaplan et al., 2020})
+  \end{itemize}
+  \vspace{0.6em}
+  \textbf{Key Findings:}
+  \begin{itemize}
+    \item Performance depends strongly on scale, and only weakly on the model shape.
+    \item Larger models are more sample-efficient.
+    \item Smooth power laws $(y = ax^b)$ observed between empirical performance and:
+      \begin{itemize}
+        \item $N$ -- number of parameters
+        \item $D$ -- dataset size
+        \item $C$ -- compute
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Compute-Optimal Scaling -- \textnormal{(Hoffmann, 2022)}}
+  \begin{itemize}\itemsep0.25em
+    \item Kaplan's split favours parameters: $10\times$ the compute buys $5.5\times$ the parameters but only $1.8\times$ the tokens.
+    \item \textbf{DeepMind Study:} \href{https://arxiv.org/abs/2203.15556}{\textcolor{red}{Training Compute-Optimal Large Language Models}} (\href{https://arxiv.org/abs/2203.15556}{Hoffmann et al., 2022}) refit the laws over 400+ models (70M--16B parameters, 5B--500B tokens).
+    \item \textbf{Result:} $N$ and $D$ should scale \emph{equally}: double the model, double the tokens, or about 20 training tokens per parameter.
+    \item \textbf{Chinchilla vs.\ Gopher,} at the same compute budget:
+      \begin{itemize}
+        \item Gopher: 280B parameters, 300B tokens
+        \item Chinchilla: 70B parameters, 1.4T tokens, and it outperforms Gopher
+      \end{itemize}
+    \item \textbf{Takeaway:} those models were undertrained, not too small. A scaling law is an empirical fit, and can be refit when the experiment is run more carefully.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scaling Effects}
+  \begin{itemize}
+    \item The effect of some hyperparameters on large language models (LMs) can be predicted before full training: optimizer choice (Adam vs.\ SGD), model depth, and architecture (LSTM vs.\ Transformer).
+  \end{itemize}
+  \vspace{0.9em}
+  Idea:
+  \begin{itemize}
+    \item[] \begin{itemize}
+      \item Train a few smaller models
+      \item Establish a scaling law (e.g., Adam vs.\ SGD scaling law)
+      \item Select optimal hyperparameters based on the scaling law prediction
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Model Scaling: GPT-3}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_model_size_growth_gpt3.png}
+
+  {\scriptsize Source: Leo Gao, ``Why GPT-3 Matters'', 2020 (chart edited by WillStats).}
+\end{frame}
+
+\begin{frame}{Emergent Abilities with GPT-3 -- \textnormal{Wei et al., 2022}}
+  \begin{itemize}
+    \item \textbf{Emergent abilities:}
+      \begin{itemize}
+        \item Not present in smaller models but is present in larger models
+        \item Do LLMs like GPT-3 have these?
+      \end{itemize}
+    \vspace{1em}
+    \item \textbf{Findings:}
+      \begin{itemize}
+        \item GPT-3 trained on text can do arithmetic problems like addition and subtraction
+        \item Different abilities ``emerge'' at different scales
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Emergent Abilities with GPT-3 -- \textnormal{Wei et al., 2022}}
+  \begin{itemize}
+    \item \textbf{Emergent abilities:}
+      \begin{itemize}
+        \item Not present in smaller models but is present in larger models
+        \item Do LLMs like GPT-3 have these?
+      \end{itemize}
+    \vspace{1em}
+    \item \textbf{Findings:}
+      \begin{itemize}
+        \item GPT-3 trained on text can do arithmetic problems like addition and subtraction
+        \item Different abilities ``emerge'' at different scales
+        \item \textcolor{red}{Model scale is \textbf{not} the only contributor to emergence} -- for 14 BIG-Bench tasks, LaMDA 137B and GPT-3 175B models perform at near-random, but PaLM 62B achieves above-random performance
+        \item Problems LLMs can’t solve today may be emergent for future LLMs
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/pre-training-overview ----
+\begin{frame}{Pre-training Overview}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Pre-training Phase:}
+      \begin{itemize}
+        \item Large-scale unsupervised training on corpus (e.g., Common Crawl, Books)
+        \item Objective: learn general-purpose language representations
+      \end{itemize}
+    \vspace{0.6em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Why Pre-train?}
+      \begin{itemize}
+        \item Data-efficient fine-tuning
+        \item Enables zero-shot and few-shot capabilities
+        \item Foundation for instruction tuning, alignment
+      \end{itemize}
+    \vspace{0.6em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Challenges:}
+      \begin{itemize}
+        \item Massive compute costs
+        \item Environmental concerns (carbon footprint)
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{Pre-training Overview}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_pretraining_finetuning_stages.png}
+
+  {\scriptsize Source: S. Raschka, ``Build a Large Language Model (From Scratch)'', Manning, 2024.}
+\end{frame}
+
+\begin{frame}[t]{Training of Decoder-only LLMs -- Llama 2}
+  \begin{itemize}
+    \item \textbf{Auto-regressive Pre-training} \\
+      \textcolor{blue}{Train to predict the next token on very large scale corpora ($\sim$2 trillion tokens)}
+    \item \textbf{Instruction Fine-tuning / Supervised Fine-tuning (SFT)} \\
+      \textcolor{blue}{Fine-tune the pre-trained model with pairs of (instruction + input, output) using a large dataset, then further with a small high-quality dataset}
+  \end{itemize}
+  \vspace{1em}
+  Instruction fine-tuning provides, as a prefix, a natural language description of the task along with the input.
+  \begin{itemize}
+    \item \textbf{Example:} Translate into French this sentence: \texttt{my name is} $\rightarrow$ \texttt{je m'appelle}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Supervised Fine-tuning versus Pre-training}
+  \begin{itemize}
+    \item \textbf{Objective function}
+      \begin{itemize}
+        \item Loss computed only for target tokens in SFT, all tokens are targets in pre-training
+      \end{itemize}
+    \item \textbf{Input and Target}
+      \begin{itemize}
+        \item Instruction + input as input with the target in SFT and only input as input with shifted input as target
+      \end{itemize}
+    \item \textbf{Purpose}
+      \begin{itemize}
+        \item Pre-training makes good generalist auto-completes but good SFT builds models that can do many unseen tasks
+        \item SFT can also guide nature of outputs in terms of safety and helpfulness
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Instruction Tuning (Wei et al. 2021)}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_instruction_tuning_flan.png}
+
+  {\scriptsize Source: Wei et al., ``Finetuned Language Models Are Zero-Shot Learners'' (FLAN), ICLR 2022, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Unsafe Outputs -- Alignment Problem}
+  \begin{itemize}
+    \item LLMs may produce
+      \begin{itemize}
+        \item Harmful text -- unparliamentary language, bias and discrimination
+        \item Text that can cause direct harm -- allowing easy access to dangerous information
+      \end{itemize}
+    \item Therefore, LLMs should be trained to produce outputs that align with human preferences and values
+    \item Modern LLMs do so by using SFT and by using human preference directly in model training
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/tokenization ----
+\begin{frame}{Tokenization: Why It Matters?}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Language $\neq$ Input}
+    \begin{itemize}
+      \item Text must be converted to numbers $\rightarrow$ tokens.
+    \end{itemize}
+    \vspace{0.7em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Tokenization:}
+    \begin{itemize}
+      \item Splits text into manageable units.
+      \item Balances granularity and vocabulary size.
+    \end{itemize}
+    \vspace{0.7em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Good tokenizer =}
+    \begin{itemize}
+      \item Efficient sequence length
+      \item High vocabulary coverage
+      \item Robust across domains (code, multilingual, etc.)
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{Machine Translation}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_translation_inputs_targets.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~7; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+
+\begin{frame}{Inputs}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_processing_inputs_transformer.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~8; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Tokenization}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.70\paperheight,keepaspectratio]{images/large-language-models/llm_word_tokenizer_step.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~9; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Tokenization}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.70\paperheight,keepaspectratio]{images/large-language-models/llm_word_tokenizer_tokens.png}
+
+  {\scriptsize Source: CMU 11-785 (Spring 2024), Lecture 19: Transformers and Newer Architectures, slide~10; architecture panel: Vaswani et al., NeurIPS 2017, Fig.~1.}
+\end{frame}
+% ---- sections/large-language-models/level-of-tokenization ----
+\begin{frame}{Different Levels of Tokenization}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Character-level}
+    \begin{itemize}
+      \item Fine-grained, handles unknowns
+      \item Long sequences, slow training
+    \end{itemize}
+    \vspace{0.35em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Word-level}
+    \begin{itemize}
+      \item Intuitive, natural boundaries
+      \item Large vocab, OOV (Out-of-Vocab) issues
+    \end{itemize}
+    \vspace{0.35em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Subword-level}
+    \begin{itemize}
+      \item Balance of generalization \& compactness
+      \item Requires segmentation algorithm
+    \end{itemize}
+    \vspace{0.35em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{How subword vocabularies are built}
+    \begin{itemize}
+      \item BPE, WordPiece, Unigram LM: all learned from the corpus
+      \item SentencePiece applies them to raw text, with no pre-tokenizer
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{Different Levels of Tokenization}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_arabic_bert_tokenization_pipeline.png}
+
+  {\scriptsize Source: Qarah and Alsanoosy, ``A Comprehensive Analysis of Various Tokenizers for Arabic Large Language Models'', Applied Sciences 14(13), 2024, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Different Levels of Tokenization}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_word_char_subword_tokenization.png}
+
+  {\scriptsize Source: H. Bui, ``\href{https://eastgate-software.com/insights/what-is-tokenization-in-nlp-everything-you-need-to-understand/}{Tokenization In NLP: Everything We Know So Far}'', Eastgate Software, 2024.}
+\end{frame}
+% ---- sections/large-language-models/byte-pair-encoding ----
+\begin{frame}{Byte-Pair Encoding (BPE)}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{How BPE works:}
+    \begin{itemize}
+      \item Start with characters.
+      \item Merge most frequent pair (e.g., ``t'', ``h'' $\rightarrow$ ``th'').
+      \item Repeat until vocab size reached.
+    \end{itemize}
+    \vspace{1em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Advantages:}
+    \begin{itemize}
+      \item Handles unknown words well (e.g., unbelievably $\rightarrow$ un + believ + ably)
+      \item Reduces sequence length
+    \end{itemize}
+    \vspace{1em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Limitations:}
+    \begin{itemize}
+      \item Not optimal for all scripts (e.g., Chinese)
+      \item Word boundaries may be unclear
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Byte-Pair Encoding (BPE)}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_llm_tokenization_pipeline.png}
+
+  {\scriptsize Figure adapted from S. Raschka, ``Build a Large Language Model (From Scratch)'', Manning, 2024, Ch.~2.}
+\end{frame}
+
+\begin{frame}{Byte-Pair Encoding (BPE)}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_unknown_words_subword_tokens.png}
+
+  {\scriptsize Source: S. Raschka, ``Build a Large Language Model (From Scratch)'', Manning, 2024, Ch.~2.}
+\end{frame}
+
+\begin{frame}{Byte-Pair Encoding (BPE)}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_byte_pair_encoding_mindmap.png}
+
+  {\scriptsize Source: D. Alam and Vizuara AI, ``\href{https://vizuara.substack.com/p/understanding-byte-pair-encoding}{Understanding Byte Pair Encoding (BPE) in Large Language Models}'', Vizuara's Substack, 2024.}
+\end{frame}
+% ---- sections/large-language-models/token-free-llms ----
+\begin{frame}{Token-Free LLMs}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{What are Token-Free LLMs?}
+    \begin{itemize}
+      \item Models that operate directly on raw text without tokenization.
+      \item Aim to eliminate the need for pre-defined tokens.
+    \end{itemize}
+    \vspace{1em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Advantages:}
+    \begin{itemize}
+      \item Avoids tokenization errors and biases.
+      \item Can handle arbitrary text lengths and formats.
+      \item Potentially more efficient for certain tasks.
+    \end{itemize}
+    \vspace{1em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Challenges:}
+    \begin{itemize}
+      \item Requires novel architectures to process raw text effectively.
+      \item May struggle with long-range dependencies without tokenization.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Token-Free LLMs}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_byt5_token_free_overview.png}
+
+  {\scriptsize Source: Xue et al., ``ByT5'', TACL 10, 2022, Fig.~1 (right).}
+\end{frame}
+
+\begin{frame}{Token-Free LLMs}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_mt5_vs_byt5_tokenization.png}
+
+  {\scriptsize Source: Xue et al., ``ByT5'', TACL 10, 2022, Fig.~1.}
+\end{frame}
+
+\begin{frame}{Token-Free LLMs}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.75\paperheight,keepaspectratio]{images/large-language-models/llm_byt5_mt5_performance_by_language.png}
+
+  {\scriptsize Source: Xue et al., ``ByT5'', TACL 10, 2022, Fig.~3.}
+\end{frame}
+
+\begin{frame}{Token-Free LLMs: Example -- ByT5}
+    \small
+    \begin{itemize}
+        \item \textbf{Example: ByT5 (Xue et al., 2022)}
+        \begin{itemize}
+            \item Character-level variant of T5 that processes raw bytes instead of tokens.
+            \item Eliminates the tokenizer, so any language or script is covered without changing the vocabulary.
+        \end{itemize}
+        \item \textbf{Pros:}
+        \begin{itemize}
+            \item No preprocessing or tokenization pipeline required.
+            \item Handles any language or script out of the box, with no unknown tokens.
+            \item Wins below $\sim$1B parameters, on generative tasks, on spelling-sensitive word-level tasks, and on noisy input.
+        \end{itemize}
+        \item \textbf{Cons:}
+        \begin{itemize}
+            \item Training is slower due to longer input sequences.
+            \item Increased computational requirements.
+            \item mT5 regains the advantage on classification above $\sim$1B parameters.
+        \end{itemize}
+    \end{itemize}
+    {\scriptsize \textbf{Source:} Xue et al., ``ByT5,'' \textit{TACL} 10, 2022, \href{https://arxiv.org/abs/2105.13626}{arXiv:2105.13626}.}
+\end{frame}
+
+\begin{frame}{Token-Free LLMs}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Current Research:}
+    \begin{itemize}
+      \item Encoders that learn their own segmentation instead of using a fixed vocabulary: \textit{CANINE}, \textit{Charformer}.
+      \item Decoders that group bytes into patches to keep sequences short: \textit{MEGABYTE}, \textit{Byte Latent Transformer}.
+    \end{itemize}
+    \vspace{1em}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Future Directions:}
+    \begin{itemize}
+      \item Integrating token-free approaches with existing LLMs.
+      \item Enhancing efficiency and scalability of token-free models.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/tokenization_pitfalls ----
+\begin{frame}{Tokenization Is Not Language-Neutral}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] Tokenizers are trained on English-heavy corpora, so the same sentence costs very different numbers of tokens across languages.
+    \item[\textcolor{red}{$\blacktriangleright$}] On parallel multilingual text, the shortest languages are already about 50\% longer than English in tokens, and the worst cases are far larger: roughly 3$\times$ for Arabic, 11$\times$ for Burmese, and up to 15$\times$ for scripts such as Shan.
+    \item[\textcolor{red}{$\blacktriangleright$}] This is an \textbf{equity and cost problem}: longer token sequences mean higher API cost, more latency, and less usable context for speakers of under-represented languages, for the exact same content.
+    \item[\textcolor{red}{$\blacktriangleright$}] Byte- and character-level models (previous section) reduce, but do not fully remove, the disparity.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize \textbf{Source:} Petrov, La Malfa, Torr, Bibi, ``Language Model Tokenizers Introduce Unfairness Between Languages,'' NeurIPS 2023, \href{https://arxiv.org/abs/2305.15425}{arXiv:2305.15425}.}
+\end{frame}
+
+\begin{frame}{Glitch Tokens}
+  \begin{itemize}\itemsep0.5em
+    \item[\textcolor{red}{$\blacktriangleright$}] The tokenizer is trained first, then the model is trained on a (sometimes different) corpus. Tokens that live in the vocabulary but almost never appear in training end up with \textbf{untrained embeddings}.
+    \item[\textcolor{red}{$\blacktriangleright$}] These \textbf{glitch tokens} trigger strange behavior: the model cannot repeat them, spells them wrong, or produces evasive or erratic output when they appear.
+    \item[\textcolor{red}{$\blacktriangleright$}] The original examples were odd strings scraped into the GPT-2 vocabulary (the ``SolidGoldMagikarp'' family); similar artifacts appear as rare Arabic and Burmese tokens in multilingual tokenizers.
+    \item[\textcolor{red}{$\blacktriangleright$}] Lesson: the tokenizer and the training data must stay in sync, and rare-token embeddings are a genuine failure surface.
+  \end{itemize}
+  \vspace{0.4em}
+  {\scriptsize \textbf{Source:} Rumbelow \& Watkins, ``SolidGoldMagikarp (plus, prompt generation),'' LessWrong, 2023; Land \& Bartolo, ``Fishing for Magikarp: Automatically Detecting Under-trained Tokens in Large Language Models,'' EMNLP 2024, \href{https://arxiv.org/abs/2405.05417}{arXiv:2405.05417}.}
+\end{frame}
+% ---- sections/large-language-models/context-window-problems ----
+\begin{frame}{Context Window Problems}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Current LLMs have a finite ``context window'':
+      \begin{itemize}
+        \item \textbf{GPT-3:} 2K tokens
+        \item \textbf{GPT-4:} Up to 128K tokens
+        \item \textbf{Claude 3.5:} Up to 200K tokens
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Problems:}
+      \begin{itemize}
+        \item Long documents get truncated
+        \item Token limit affects reasoning
+        \item Difficult to do document-level QA or summarization
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Context Window Problems}
+  \begin{center}
+    \textbf{Example of a Context Window}
+    \vspace{1em}
+
+    % A manual diagram in TikZ for a context window on a token sequence.
+    % xscale is set so the two span labels fit side by side without colliding.
+    \begin{tikzpicture}[xscale=1.95, yscale=1.15, font=\small]
+      % Draw number line
+      \draw[->, thick] (0,0) -- (6.35,0);
+      % Tick marks and labels
+      \foreach \x in {0,1,2,3,4,5,6}
+        \draw[thick] (\x,0.12) -- (\x,-0.12);
+      \node[below] at (0,-0.12) {0};
+      \node[below] at (6,-0.12) {$\infty$};
+      \node[anchor=north east, font=\scriptsize] at (6.35,-0.62) {Number of tokens};
+
+      % Draw context window box
+      \draw[thick, green!70!black] (2.2,1.0) rectangle (4.8,-1.0);
+      \node[below] at (3.5,-1.05) {Context window};
+
+      % Target token N
+      \fill (3.5,0) circle (1.6pt);
+      \draw[->, thick] (3.5,1.72) -- (3.5,0.18);
+      \node[above] at (3.5,1.70) {Target token $N$};
+
+      % Arrows for left/right tokens
+      \draw[<->] (2.26,0.58) -- (3.42,0.58);
+      \node[above, font=\scriptsize] at (2.84,0.56) {tokens to the left};
+      \draw[<->] (3.58,0.58) -- (4.74,0.58);
+      \node[above, font=\scriptsize] at (4.16,0.56) {tokens to the right};
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Context Window Problems}
+  \begin{center}
+    {\large \textbf{Why \textcolor{blue}{Bigger Context Windows} Aren't Always Better?}}
+  \end{center}
+  \vspace{1em}
+  % \parbox width subtracts the frame rule and separation so the boxes stay inside
+  % their columns; the fixed height keeps all four aligned top and bottom.
+  \begin{columns}[t,onlytextwidth]
+    \begin{column}{0.235\textwidth}
+      \fcolorbox{red}{white}{%
+        \parbox[t][3.1cm][t]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+          \centering
+          \textbf{\textcolor{red}{1}}\\[0.3em]
+          \textbf{Information Overload}\\[0.4em]
+          {\scriptsize
+          $\bullet$ Excess data can overwhelm the LLM.\\
+          $\bullet$ Reduces focus and slows performance.
+          }
+        }%
+      }%
+    \end{column}
+    \begin{column}{0.235\textwidth}
+      \fcolorbox{orange}{white}{%
+        \parbox[t][3.1cm][t]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+          \centering
+          \textbf{\textcolor{orange}{2}}\\[0.3em]
+          \textbf{Getting Lost in Data}\\[0.4em]
+          {\scriptsize
+          $\bullet$ Large windows prioritize edges,\\
+          $\bullet$ Missing key middle info.
+          }
+        }%
+      }%
+    \end{column}
+    \begin{column}{0.235\textwidth}
+      \fcolorbox{teal}{white}{%
+        \parbox[t][3.1cm][t]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+          \centering
+          \textbf{\textcolor{teal}{3}}\\[0.3em]
+          \textbf{Poor Management}\\[0.4em]
+          {\scriptsize
+          $\bullet$ More data leads to noise,\\
+          $\bullet$ Redundancy, and potential bias.
+          }
+        }%
+      }%
+    \end{column}
+    \begin{column}{0.235\textwidth}
+      \fcolorbox{black}{white}{%
+        \parbox[t][3.1cm][t]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+          \centering
+          \textbf{4}\\[0.3em]
+          \textbf{Long-Range Issues}\\[0.4em]
+          {\scriptsize
+          $\bullet$ Understanding relationships\\
+          becomes harder with large context windows.
+          }
+        }%
+      }%
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Context Window Problems}
+  \centering
+  \includegraphics[width=0.60\paperwidth,height=0.60\paperheight,keepaspectratio]{images/large-language-models/llm_context_window_problems.png}
+
+  {\scriptsize Source: ``\href{https://prompt.16x.engineer/blog/chatgpt-context-window-token-limit}{ChatGPT Context Window and Token Limit}'', 16x Prompt blog, 2024.}
+\end{frame}
+% ---- sections/large-language-models/moving-towards-larger-context-windows ----
+\begin{frame}{Moving Towards Larger Context Windows}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Efficient Attention Variants:}
+      \begin{itemize}
+        \item Longformer, BigBird, FlashAttention-2
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Memory-Augmented Models:}
+      \begin{itemize}
+        \item Retrieval-augmented generation (RAG): fetch relevant passages and put them in the prompt (covered later)
+        \item Memory layers (e.g., product-key memory)
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Chunking + Re-ranking:}
+      \begin{itemize}
+        \item Process in parts, summarize/join results
+      \end{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Recurrence or State Passing:}
+      \begin{itemize}
+        \item Transformer-XL, RWKV, RetNet: carry a fixed-size state forward instead of attending to every past token
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Moving Towards Larger Context Windows}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Serving a long context means keeping the \textbf{KV cache}: the keys and values already computed for every token so far, so that generating the next token does not recompute the whole prompt.
+    \item[\textcolor{red}{$\blacktriangleright$}] The cache grows linearly with context length, so memory, not attention cost, is what usually caps the window in practice.
+  \end{itemize}
+  \vspace{0.5em}
+  \begin{center}
+  \begin{tikzpicture}[node distance=1.4cm, >=latex, font=\sffamily, scale=0.8, every node/.style={transform shape}]
+
+    % Retriever Node
+    % Corner radius must stay below half the node height or the border degenerates.
+    \node[draw, fill=purple!20, minimum width=1.5cm, minimum height=0.7cm, rounded corners=0.2cm] (retriever) {Retriever};
+
+    % Long Context LLM container. Its width must exceed the two inner boxes plus the
+    % gap between them, or they break out through the sides.
+    \node[draw, fill=gray!8, minimum width=6.9cm, minimum height=2.0cm, rounded corners=0.2cm, right=2.0cm of retriever, anchor=west] (llmbox) {};
+
+    % KV Cache box inside LLM
+    \node[draw, fill=cyan!15, text width=2.7cm, align=center, minimum height=1.1cm, rounded corners=0.13cm, left=0.1cm of llmbox.center, anchor=east] (kv) {\textbf{KV Cache}\\ 1M{+} tokens};
+
+    % Prompt/User Conversation
+    \node[draw, fill=yellow!25, text width=2.7cm, align=center, minimum height=1.1cm, rounded corners=0.13cm, right=0.2cm of kv, anchor=west] (prompt) {\textbf{Prompt}\\ User Conversation};
+
+    % Label above LLM box
+    \node[font=\small] at (llmbox.north) [yshift=0.7em] {Long Context LLM};
+
+    % Output node
+    \node[draw, fill=gray!15, minimum width=1.0cm, minimum height=0.6cm, rounded corners=0.18cm, right=1.6cm of llmbox, anchor=west] (output) {Output};
+
+    % Connections
+    \draw[->, thick] (retriever) -- (llmbox.west);
+
+    \draw[->, thick] (llmbox.east) -- (output);
+
+    % Divider line between KV and Prompt
+    \draw[gray!70, thick] ([xshift=0.08cm]kv.east|-kv.north) -- ([xshift=0.08cm]kv.east|-kv.south);
+
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+% ---- sections/large-language-models/limitations-of-llms ----
+\begin{frame}{Limitations of LLMs}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] High inference costs \& latency
+    \item[\textcolor{red}{$\blacktriangleright$}] Bias and toxic outputs
+    \item[\textcolor{red}{$\blacktriangleright$}] Hallucination and factual inconsistency
+    \item[\textcolor{red}{$\blacktriangleright$}] Limited interpretability
+    \item[\textcolor{red}{$\blacktriangleright$}] Require vast pre-training data
+    \item[\textcolor{red}{$\blacktriangleright$}] Poor domain generalization (medical, legal, etc.)
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/summary ----
+\begin{frame}{Summary}
+  \begin{itemize}\itemsep0.4em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{The training objective shapes the architecture.} Masked prediction over both directions gives BERT representations to fine-tune; next-token prediction over the left context gives GPT a generator.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Scaling is useful because it is predictable.} Fit a power law on small runs, then commit the budget once. How that budget splits between parameters and data is an empirical question, and the first published answer was revised.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Tokenization is a modelling decision.} It fixes sequence length, cost per language, and which rare strings the model has barely trained on.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Context length is a capacity, and an expensive one.} Retrieval inside the window degrades before the token limit is reached, and the KV cache grows with every token.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Future Directions for LLMs}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Long Context Handling:} Efficient token reuse, sparse attention, recurrence.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Token-Free Models:} Improved byte/character models.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Multimodal LLMs:} Integrating vision, speech, and more.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Smaller, Efficient LLMs:} Distillation, quantization, sparse models.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Open-Weight \& Ethical LLMs:} Responsible, accessible models.
+  \end{itemize}
+\end{frame}
+% ---- sections/large-language-models/references ----
+\begin{frame}{References}
+  \begin{flushleft}
+    These slides have been adapted from:
+    \begin{itemize}
+      \item[$\blacktriangleright$] Younes Mourri \& Lukasz Kaiser,
+        \href{https://www.deeplearning.ai/courses/natural-language-processing-specialization/}{Natural Language Processing Specialization. DeepLearning.AI}
+      \item[$\blacktriangleright$] Bhiksha Raj \& Rita Singh,
+        \href{https://deeplearning.cs.cmu.edu/}{11-785 Introduction to Deep Learning, CMU} (Spring 2024), Lecture~19: \textit{Transformers and Newer Architectures}
+    \end{itemize}
+  \end{flushleft}
+\end{frame}
+
+\begin{frame}{References}
+  \scriptsize
+  \begin{enumerate}\itemsep0.15em
+    \item Vaswani et al., ``\href{https://arxiv.org/abs/1706.03762}{Attention Is All You Need}'', NeurIPS 2017.
+    \item Devlin et al., ``\href{https://arxiv.org/abs/1810.04805}{BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding}'', NAACL-HLT 2019.
+    \item Radford et al., ``Language Models are Unsupervised Multitask Learners (GPT-2)'', OpenAI, 2019.
+    \item Brown et al., ``\href{https://arxiv.org/abs/2005.14165}{Language Models are Few-Shot Learners (GPT-3)}'', NeurIPS 2020.
+    \item Kaplan et al., ``\href{https://arxiv.org/abs/2001.08361}{Scaling Laws for Neural Language Models}'', 2020.
+    \item Hoffmann et al., ``\href{https://arxiv.org/abs/2203.15556}{Training Compute-Optimal Large Language Models}'' (Chinchilla), NeurIPS 2022.
+    \item Hestness et al., ``\href{https://arxiv.org/abs/1712.00409}{Deep Learning Scaling is Predictable, Empirically}'', 2017.
+    \item Wei et al., ``\href{https://arxiv.org/abs/2206.07682}{Emergent Abilities of Large Language Models}'', TMLR 2022.
+    \item Wei et al., ``\href{https://arxiv.org/abs/2109.01652}{Finetuned Language Models Are Zero-Shot Learners}'' (FLAN), ICLR 2022.
+    \item Touvron et al., ``\href{https://arxiv.org/abs/2307.09288}{Llama 2: Open Foundation and Fine-Tuned Chat Models}'', 2023.
+    \item OpenAI, ``\href{https://arxiv.org/abs/2303.08774}{GPT-4 Technical Report}'', 2023.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{References}
+  \scriptsize
+  \begin{enumerate}\itemsep0.05em
+    \setcounter{enumi}{11}
+    \item Xue et al., ``\href{https://arxiv.org/abs/2105.13626}{ByT5: Towards a Token-Free Future with Pre-trained Byte-to-Byte Models}'', TACL 10, 2022.
+    \item Clark et al., ``\href{https://arxiv.org/abs/2103.06874}{CANINE: Pre-training an Efficient Tokenization-Free Encoder for Language Representation}'', TACL 10, 2022.
+    \item Tay et al., ``\href{https://arxiv.org/abs/2106.12672}{Charformer: Fast Character Transformers via Gradient-based Subword Tokenization}'', ICLR 2022.
+    \item Yu et al., ``\href{https://arxiv.org/abs/2305.07185}{MEGABYTE: Predicting Million-byte Sequences with Multiscale Transformers}'', NeurIPS 2023.
+    \item Pagnoni et al., ``\href{https://arxiv.org/abs/2412.09871}{Byte Latent Transformer: Patches Scale Better Than Tokens}'', 2024.
+    \item Petrov, La Malfa, Torr, Bibi, ``\href{https://arxiv.org/abs/2305.15425}{Language Model Tokenizers Introduce Unfairness Between Languages}'', NeurIPS 2023.
+    \item Land \& Bartolo, ``\href{https://arxiv.org/abs/2405.05417}{Fishing for Magikarp: Automatically Detecting Under-trained Tokens in Large Language Models}'', EMNLP 2024.
+    \item Raschka, ``\href{https://www.manning.com/books/build-a-large-language-model-from-scratch}{Build a Large Language Model (From Scratch)}'', Manning, 2024.
+    \item Qarah \& Alsanoosy, ``\href{https://doi.org/10.3390/app14135696}{A Comprehensive Analysis of Various Tokenizers for Arabic Large Language Models}'', Applied Sciences 14(13), 2024.
+    \item Beltagy et al., ``\href{https://arxiv.org/abs/2004.05150}{Longformer: The Long-Document Transformer}'', 2020.
+    \item Tay et al., ``\href{https://arxiv.org/abs/2009.06732}{Efficient Transformers: A Survey}'', 2020.
+    \item Dao et al., ``\href{https://arxiv.org/abs/2205.14135}{FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness}'', NeurIPS 2022.
+    \item Anthropic, ``\href{https://www.anthropic.com/news/claude-3-5-sonnet}{Introducing Claude 3.5 Sonnet}'', 2024.
+  \end{enumerate}
+\end{frame}
+
+\end{document}

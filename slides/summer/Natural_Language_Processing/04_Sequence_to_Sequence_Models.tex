@@ -1,0 +1,1000 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/04_Sequence_to_Sequence_Models.pdf
+% Flattened from LaTeX/Natural_Language_Processing/04_Sequence_to_Sequence_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Sequence-to-Sequence Models]{Sequence-to-Sequence Models: Intro to Attention}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/seq2seq+attention/toc ----
+\section{Table of Contents}
+\begin{frame}{Table of Contents}
+    \begin{enumerate}
+      \item Motivation
+      \item Learning Outcomes
+      \item Seq2Seq Architecture
+      \item Decoding: Greedy and Beam Search
+      \item The Bottleneck Problem
+      \item Introduction to Attention Mechanism
+      \item Impact of Attention
+      \item Seq2Seq vs Seq2Seq + Attention
+      \item Applications of Seq2Seq + Attention
+      \item Evaluating Generated Text (BLEU, ROUGE, METEOR)
+      \item Limitations and Future Directions
+      \item Summary
+    \end{enumerate}
+\end{frame}% ---- sections/seq2seq+attention/motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \textbf{Why Do We Need Seq2Seq and Attention?}
+    \begin{itemize}
+      \item[\textcolor{red}{$\blacktriangleright$}] Many real-world problems require transforming one sequence to another:
+      \begin{itemize}
+        \item Translation: \texttt{"Bonjour"} $\rightarrow$ \texttt{"Hello"}
+        \item Dialogue systems: Question $\rightarrow$ Response
+        \item Speech: Audio $\rightarrow$ Text
+      \end{itemize}
+    \end{itemize}
+    \vspace{1em}
+    \textcolor{red}{\textbf{Standard RNNs struggle with input/output sequences of different lengths and long-term dependencies.}}
+    \vspace{1em}
+  
+    \textcolor{teal}{\textbf{Seq2Seq models + attention solve this with a powerful encoder-decoder framework.}}
+  \end{frame}% ---- sections/seq2seq+attention/learning-outcomes ----
+\begin{frame}{Learning Outcomes}
+  By the end of this session, you should be able to:
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Explain the Seq2Seq architecture and encoder-decoder framework
+    \item[\textcolor{red}{$\blacktriangleright$}] Contrast greedy decoding with beam search, and say why length normalization is needed
+    \item[\textcolor{red}{$\blacktriangleright$}] Understand the bottleneck problem in fixed-size representations
+    \item[\textcolor{red}{$\blacktriangleright$}] Describe the motivation for and core idea behind attention mechanisms
+    \item[\textcolor{red}{$\blacktriangleright$}] Appreciate how attention improves performance in NLP tasks
+    \item[\textcolor{red}{$\blacktriangleright$}] Score generated text with n-gram overlap metrics and state where they fail
+    \item[\textcolor{red}{$\blacktriangleright$}] Recognize future directions in attention-based modeling
+  \end{itemize}
+\end{frame}
+% ---- sections/seq2seq+attention/seq2seq-architecture ----
+\section{Seq2Seq Architecture}
+\begin{frame}{}
+  \LARGE \textbf{Seq2Seq Architecture}
+\end{frame}
+
+\begin{frame}{Seq2Seq Architecture}
+  \textbf{Key Idea:} Map input sequence $\rightarrow$ intermediate vector $\rightarrow$ output sequence.
+  \vspace{1em}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Encoder RNN:} Processes input sequence and compresses it into a \textbf{fixed-length vector} (context).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Decoder RNN:} Generates output sequence from the context vector.
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Applications:}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] Machine translation
+    \item[\textcolor{red}{$\blacktriangleright$}] Summarization
+    \item[\textcolor{red}{$\blacktriangleright$}] Dialogue systems
+    \item[\textcolor{red}{$\blacktriangleright$}] Speech recognition
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Seq2Seq Architecture}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_overview_speech_translation.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~2.}
+\end{frame}
+
+\begin{frame}{Modeling the problem}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_many_to_many_rnn.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~3 (RNN-taxonomy panel after A. Karpathy, 2015).}
+
+  \centering
+  \textit{Delayed} sequence to sequence
+\end{frame}
+
+\begin{frame}{Modeling the problem}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_process_input.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~4 (RNN-taxonomy panel after A. Karpathy, 2015).}
+
+  \centering
+  \LARGE \textit{Delayed} sequence to sequence
+\end{frame}
+
+\begin{frame}{Modeling the problem}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_then_decoder.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~5 (RNN-taxonomy panel after A. Karpathy, 2015).}
+
+  \LARGE \textit{Delayed} sequence to sequence
+\end{frame}
+
+\begin{frame}{Modeling the problem}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_decoder_split.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~6 (RNN-taxonomy panel after A. Karpathy, 2015).}
+
+  \textit{Problem:} Each word that is output depends only on  current hidden state, and not on previous outputs
+\end{frame}
+
+\begin{frame}{Modeling the problem}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_rnn_to_recurrent_cell.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~7 (RNN-taxonomy panel after A. Karpathy, 2015).}
+  \centering
+  \begin{itemize}
+    \item \textit{Delayed} Sequence to sequence
+    \begin{itemize}
+    \item Delayed \textit{self-referencing} sequence-to-sequence
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_unrolled_with_eos.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~8.}
+  \begin{itemize}
+    \item The input sequence feeds into a recurrent structure 
+    \item The input sequence is terminated by an explicit \texttt{<eos>} symbol 
+    \begin{itemize}
+        \item \textcolor{red}{The hidden activation at the \texttt{<eos>} ``stores'' all information about the sentence} 
+    \end{itemize}
+\end{itemize}  
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_to_recurrent_cell.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~9.}
+  \begin{itemize}
+    \item The input sequence feeds into a recurrent structure 
+    \item The input sequence is terminated by an explicit \texttt{<eos>} symbol 
+    \begin{itemize}
+        \item The hidden activation at the \texttt{<eos>} ``stores'' all information about the sentence 
+    \end{itemize}
+    \item Subsequently a second RNN uses the hidden activation as initial state, and \texttt{<sos>} as initial symbol, to produce a sequence of outputs
+    \begin{itemize}
+        \item The output at each time becomes the input at the next time 
+        \item Output production continues until an \texttt{<eos>} is produced 
+    \end{itemize}
+\end{itemize}  
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.29\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_first_word.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~10.}
+  \begin{itemize}
+    \item The input sequence feeds into a recurrent structure
+    \item The input sequence is terminated by an explicit \texttt{<eos>} symbol
+    \begin{itemize}
+        \item The hidden activation at the \texttt{<eos>} ``stores'' all information about the sentence
+    \end{itemize}
+    \item Subsequently a second RNN uses the hidden activation as initial state to produce a sequence of outputs
+    \begin{itemize}
+        \item The output at each time becomes the input at the next time
+        \item Output production continues until an \texttt{<eos>} is produced
+    \end{itemize}
+\end{itemize}  
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.29\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_two_words.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~11.}
+  \begin{itemize}
+    \item The input sequence feeds into a recurrent structure
+    \item The input sequence is terminated by an explicit \texttt{<eos>} symbol
+    \begin{itemize}
+        \item The hidden activation at the \texttt{<eos>} ``stores'' all information about the sentence
+    \end{itemize}
+    \item Subsequently a second RNN uses the hidden activation as initial state to produce a sequence of outputs
+    \begin{itemize}
+        \item The output at each time becomes the input at the next time
+        \item Output production continues until an \texttt{<eos>} is produced
+    \end{itemize}
+\end{itemize}  
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.29\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_three_words.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~12.}
+  \begin{itemize}
+    \item The input sequence feeds into a recurrent structure 
+    \item The input sequence is terminated by an explicit \texttt{<eos>} symbol 
+    \begin{itemize}
+        \item The hidden activation at the \texttt{<eos>} ``stores'' all information about the sentence 
+    \end{itemize}
+    \item Subsequently a second RNN uses the hidden activation as initial state to produce a sequence of outputs 
+    \begin{itemize}
+        \item The output at each time becomes the input at the next time 
+        \item Output production continues until an \texttt{<eos>} is produced 
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.29\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_full_output.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~13.}
+  \begin{itemize}
+    \item The input sequence feeds into a recurrent structure 
+    \item The input sequence is terminated by an explicit \texttt{<eos>} symbol 
+    \begin{itemize}
+        \item The hidden activation at the \texttt{<eos>} ``stores'' all information about the sentence 
+    \end{itemize}
+    \item Subsequently a second RNN uses the hidden activation as initial state to produce a sequence of outputs 
+    \begin{itemize}
+        \item The output at each time becomes the input at the next time 
+        \item Output production continues until an \texttt{<eos>} is produced 
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The “simple” translation model}
+  \centering
+  \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_decoder_labeled.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~14.}
+  \begin{itemize}
+    \item The recurrent structure that extracts the hidden representation from the input sequence is the \textbf{encoder} 
+    \item The recurrent structure that utilizes this representation to produce the output sequence is the \textbf{decoder}
+  \end{itemize}  
+\end{frame}% ---- sections/seq2seq+attention/decoding-strategies ----
+\section{Decoding: Greedy and Beam Search}
+
+\begin{frame}{The Decoding Problem}
+  \begin{itemize}
+    \item At each step the decoder outputs a probability distribution over the vocabulary. Decoding is the search for the output sequence with the highest overall probability:
+    \[
+      \hat{y} = \arg\max_{y} \prod_{t=1}^{T} P(y_t \mid y_{<t}, x)
+    \]
+    \item Searching over all possible sequences is intractable: $|V|^T$ candidates for vocabulary size $|V|$ and length $T$.
+    \item \textbf{Greedy decoding:} take the single most probable token at every step.
+    \item Greedy is cheap but short-sighted: a locally best word can commit the decoder to a worse overall sentence, and there is no way back.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Beam Search}
+  \begin{itemize}
+    \item Keep the $k$ best partial hypotheses (the \textbf{beam}) at each step instead of just one.
+    \item At every step, extend each hypothesis with every vocabulary token, score all candidates by cumulative log-probability, and keep the top $k$.
+    \item $k=1$ recovers greedy decoding; machine translation typically uses beams of 4 to 10.
+  \end{itemize}
+
+  \vspace{0.4em}
+  \centering
+  \begin{tikzpicture}[level distance=1.5cm, sibling distance=2.6cm, every node/.style={font=\scriptsize, draw, rounded corners=2pt, inner sep=2.5pt}]
+    \node[fill=gray!15] {$\langle s \rangle$}
+      child { node[fill=blue!12] {the ($-0.9$)}
+        child { node[fill=blue!12] {the cat ($-1.6$)} }
+        child { node[fill=gray!8] {the dog ($-2.8$)} }
+      }
+      child { node[fill=blue!12] {a ($-1.1$)}
+        child { node[fill=blue!12] {a cat ($-1.9$)} }
+        child { node[fill=gray!8] {a bird ($-3.1$)} }
+      };
+  \end{tikzpicture}
+
+  {\scriptsize Beam of $k=2$: at each step all extensions are scored and only the two best partial sequences (blue) survive.}
+\end{frame}
+
+\begin{frame}{Beam Width Trade-offs and Length Normalization}
+  \begin{itemize}
+    \item \textbf{Wider beams} cost more compute and give diminishing returns; very wide beams can even hurt quality by surfacing short, generic outputs.
+    \item \textbf{Length bias:} summing log-probabilities makes every added token lower the score, so beam search favors short outputs.
+    \item \textbf{Length normalization} divides the score by a length penalty so hypotheses of different lengths compete fairly. Wu et al.\ (2016) use $lp(Y) = \big((5 + |Y|)/6\big)^{\alpha}$, with $\alpha$ tuned on held-out data ($\alpha = 0.2$ in that work).
+    \item Beam search suits tasks with a well-defined target (translation, summarization). For open-ended generation it tends to produce repetitive, generic text, which is why sampling-based decoding is used there instead.
+  \end{itemize}
+\end{frame}
+% ---- sections/seq2seq+attention/bottleneck-problem ----
+
+\section{The Bottleneck Problem}
+\begin{frame}{}
+  \LARGE \textbf{The Bottleneck Problem}
+\end{frame}
+
+
+\begin{frame}{The Bottleneck Problem}
+    \textbf{Fixed-length context vector = information bottleneck}
+    \begin{itemize}
+        \item[\textcolor{red}{$\blacktriangleright$}] Encoder must \textbf{compress entire input sequence} into a single vector
+        \item[\textcolor{red}{$\blacktriangleright$}] Longer or more complex inputs $\rightarrow$ information loss
+        \item[\textcolor{red}{$\blacktriangleright$}] Decoder relies solely on that vector to produce outputs
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Leads to poor performance on long sentences or tasks requiring high context awareness}
+\end{frame}
+
+\begin{frame}{A problem with this framework} 
+  \begin{itemize}
+      \item All the information about the input sequence is embedded into a single vector.
+      \begin{itemize}
+          \item The “hidden” node layer at the end of the input sequence.
+          \item This one node is “overloaded” with information, particularly if the input is long.
+      \end{itemize}
+  \end{itemize}
+  \vfill
+\end{frame}
+
+\begin{frame}{A problem with this framework}
+  \begin{center}
+    \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_bottleneck_two_separate_rnns.png}
+
+    {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~16.}
+  \end{center}  
+  \begin{itemize}
+      \item In reality: All hidden values carry information.
+      \begin{itemize}
+          \item Some of which may be diluted by the time we get to the final state of the encoder.
+      \end{itemize}
+  \end{itemize}
+  \vfill
+\end{frame}
+
+\begin{frame}{A problem with this framework}
+  \begin{center}
+    \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_bottleneck_cross_attention_links.png}
+
+    {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~17.}
+  \end{center}  
+  \begin{itemize}
+      \item Every output is related to the input directly.
+      \item Not sufficient to have the encoder hidden state to only the initial state of the decoder.
+      \item Misses the direct relation of the outputs to the inputs.
+  \end{itemize}
+  \vfill
+\end{frame}
+
+\begin{frame}{}
+  \LARGE \textbf{Realization: We Need More Context!}
+\end{frame}
+
+\begin{frame}{Realization: We Need More Context!}
+  \begin{block}{}
+    \textbf{Decoder should have access to all encoder states, not just the final one.}
+  \end{block}
+  \begin{itemize}
+    \item This inspired the development of the \textbf{attention mechanism}.
+    \item Instead of passing only the final state, allow the decoder to \textit{``look back''} at \textbf{all input positions}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Using all input hidden states}
+  \begin{center}
+    \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_context_average_hidden_states.png}
+
+    {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~18.}
+  \end{center}  
+  \begin{itemize}
+      \item Simple solution: Compute the average of all encoder hidden states.
+      \item Input this average to every stage of the decoder.
+      \item The initial decoder hidden state is now separate from the encoder and may be a learnable parameter.
+  \end{itemize}
+  \vfill
+\end{frame}
+
+\begin{frame}{Using all input hidden states}
+  \begin{center}
+    \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_context_average_broadcast.png}
+
+    {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~19.}
+  \end{center}  
+  \begin{itemize}
+      \item Problem: The average applies the same weight to every input.
+      \item It supplies the same average to every output word.
+      \item In practice, different outputs may be related to different inputs.
+      \begin{itemize}
+          \item E.g., “Ich” is most related to “I”, and “habe” and “gegessen” are both most related to “ate”.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Using all input hidden states}
+  \begin{center}
+    \includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_context_per_step_weighted.png}
+
+    {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~20.}
+  \end{center}
+
+  \textcolor{red}{\textbf{Solution:} Use a \textit{different} weighted average for each output word}
+  \begin{itemize}
+    \item The weighted average provided for the $t$-th output word is:
+    \begin{equation*}
+      c_t = \sum_{i} w_i(t) h_i
+    \end{equation*}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Using all input hidden states}
+\centering
+\includegraphics[width=0.35\paperwidth,height=0.35\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_context_per_step_hidden_notation.png}
+
+{\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~27.}
+\begin{equation*}
+    c_t = \sum_{i=1}^N w_i(t) h_i
+\end{equation*}
+
+\begin{itemize}
+    \item This solution will work if the weights $w_i(t)$ can somehow be made to “focus” on the right input word
+        \begin{itemize}
+            \item E.g., when predicting the word “apfel”, $w_3(3)$, the weight for “apple” must be high while the rest must be low
+        \end{itemize}
+    \item How do we generate such weights??
+\end{itemize}
+
+\end{frame}% ---- sections/seq2seq+attention/attention-mechanism ----
+\section{Introduction to Attention Mechanism}
+\begin{frame}{}
+  \LARGE \textbf{Introduction to Attention Mechanism}
+\end{frame}
+
+\begin{frame}{Introduction to Attention Mechanism}
+  \textbf{Core Idea:} Let the decoder \textbf{focus on different parts of the input} sequence at each step of decoding.
+  \vspace{1em}
+  \begin{itemize}
+    \item[\textcolor{red}{$\blacktriangleright$}] At each decoding step, compute a \textbf{weighted sum} over all encoder hidden states.
+    \item[\textcolor{red}{$\blacktriangleright$}] Weights reflect \textbf{relevance} of each input word to the current output word.
+  \end{itemize}
+  \vspace{1em}
+  \textcolor{teal}{\textbf{``Soft search'' over inputs $\rightarrow$ more context-awareness.}}
+\end{frame}
+
+\begin{frame}{Mathematical Formulation of Attention}
+  \begin{flushleft}
+    \textbf{1. Alignment Score:}
+    \begin{equation*}
+      e_{t,s} = \text{score}(h_{t-1}^{\text{dec}}, h_s^{\text{enc}})
+    \end{equation*}
+
+    \textbf{2. Attention Weights (Softmax):}
+    \begin{equation*}
+      \alpha_{t, s} = \frac{\exp(e_{t, s})}{\sum_{s'} \exp(e_{t, s'})}
+    \end{equation*}
+
+    \textbf{3. Context Vector:}
+    \begin{equation*}
+      c_t = \sum_s \alpha_{t, s} h_s^{\text{enc}}
+    \end{equation*}
+
+    \textbf{4. Decoder Step:}
+    \begin{equation*}
+      y_t = \text{Decoder}(y_{t-1}, h_{t-1}^{\text{dec}}, c_t)
+    \end{equation*}
+  \end{flushleft}
+\end{frame}
+
+\begin{frame}{Attention Models}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_context_decoder_states.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~28.}
+  \begin{itemize}
+      \item \textbf{Attention weights:} The weights are dynamically computed as functions of decoder state.
+      \item \textbf{Expectation:} if the model is well-trained, this will automatically ``highlight'' the correct input.
+      \item But how are these computed?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Attention weights at time $t$}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_weighted_sum_context.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~29.}
+  \begin{itemize}
+      \item The ``attention'' weights $w_i(t)$ must be computed from available information at time $t$.
+      \item The primary information is $s_{t-1}$ (the state at time $t-1$).
+      \item Also, the input word at time $t$, but generally not used for simplicity.
+  \end{itemize}
+  \begin{equation*}
+      c_t = \sum_{i=1}^N w_i(t) h_i
+  \end{equation*}
+\end{frame}
+
+\begin{frame}{Requirement on attention weights}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_weights_distribution.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~30.}
+  \begin{itemize}
+      \item The weights must be positive and sum to 1.0 (i.e., be a distribution).
+      \item Ideally, they must be high for the inputs most relevant to the current output and low elsewhere.
+      \item \textbf{Solution: A two step weight computation}
+      \begin{itemize}
+          \item First compute raw weights (which could be +ve or –ve).
+          \item Then softmax them to convert them to a distribution.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Requirement on attention weights}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.66\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_weight_softmax_formula.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~31.}
+\end{frame}
+
+\begin{frame}{Quiz: Attention Framework}
+  \begin{enumerate}
+      \item The attention framework computes a different ``context'' vector at each output step?
+      \item The context vector is chosen as the hidden representation of the word with the highest weight?
+      \item The weight is a function of the encoder representation and the most recent decoder state?
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Quiz: Answer}
+  \begin{enumerate}
+      \item The attention framework computes a different ``context'' vector at each output step? \textbf{True}
+      \item The context vector is chosen as the hidden representation of the word with the highest weight? \textbf{False}
+      \item The weight is a function of the encoder representation and the most recent decoder state? \textbf{True}
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Requirement on attention weights}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.66\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_scoring_function_question.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~34.}
+\end{frame}
+
+\begin{frame}{Attention weights}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.66\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_scoring_function_options.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~35.}
+\end{frame}
+
+\begin{frame}{Attention weights}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_conversion_example.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~36.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_encoder_hidden_states_only.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~37.}
+  \begin{itemize}
+    \item[] \textbf{Pass the input through the encoder to produce hidden representations $\pmb{h_i}$}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \includegraphics[width=0.6\paperwidth,height=0.6\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_initial_state_options.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~38.}
+  \begin{itemize}
+    \item[] \textbf{Pass the input through the encoder to produce hidden representations $\pmb{h_i}$}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_first_context_c0.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~39.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_first_output_distribution.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~40.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_sample_first_word.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~41.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_second_context_c1.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~42.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_second_output_distribution.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~43.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_sample_second_word.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~44.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_third_context_c2.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~45.}
+\end{frame}
+
+\begin{frame}{Converting an input: Inference}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_final_step_c5.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~56.}
+\end{frame}
+
+\begin{frame}{Attention-based Decoding}
+  \centering
+  \includegraphics[width=0.8\paperwidth,height=0.72\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_all_contexts_summary.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~57.}
+\end{frame}
+
+\begin{frame}{Recap: Sequence to Sequence Models}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_decoder_teacher_forcing.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~98.}
+\begin{itemize}
+  \item The input sequence feeds into a recurrent structure
+  \item The input sequence is terminated by an explicit \textless eos\textgreater{} symbol
+    \begin{itemize}
+      \item \textcolor{red}{The hidden activation at the \textless eos\textgreater{} ``stores'' all information about the sentence}
+    \end{itemize}
+  \item Subsequently a second RNN uses the hidden activation as initial state to produce a sequence of outputs
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: Attention Models}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_all_contexts_distinct.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~99.}
+\begin{itemize}
+  \item Encoder recurrently produces hidden representations of input word sequence
+  \item Decoder recurrently generates output word sequence
+    \begin{itemize}
+      \item For each output word the decoder uses a weighted average of the hidden input representations as input ``context'', along with the recurrent hidden state and the previous output word
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: Attention Models}
+  \centering
+  \includegraphics[width=0.4\paperwidth,height=0.4\paperheight,keepaspectratio]{images/seq2seq+attention/seq2seq_attention_backprop_through_encoder.png}
+
+  {\scriptsize Source: after CMU 11-785 (Spring 2024), Lecture 18: Sequence to Sequence Models \& Attention, slide~100.}
+\begin{itemize}
+  \item \textbf{Problem:} Because of the recurrence, the hidden representation for any word is also influenced by \emph{all} preceding words
+    \begin{itemize}
+      \item The decoder is actually paying attention to the sequence, and not just the word
+    \end{itemize}
+\end{itemize}
+\end{frame}
+% ---- sections/seq2seq+attention/benefits-of-attention ----
+\section{Impact of Attention}
+\begin{frame}{Impact of Attention}
+  \begin{itemize}
+    \item Improves translation accuracy
+    \item Helps handle \textbf{longer sequences}
+    \item Interpretable: shows what the model is focusing on
+    \item Forms the foundation of \textbf{Transformer models}
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Led to development of:}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Bahdanau Attention (Additive, 2014)
+    \item[$\blacktriangleright$] Luong Attention (Multiplicative, 2015)
+    \item[$\blacktriangleright$] Self-Attention and Transformers (2017+)
+  \end{itemize}
+\end{frame}% ---- sections/seq2seq+attention/comparison-and-applications ----
+\section{Seq2Seq vs Seq2Seq + Attention}
+\begin{frame}{Seq2Seq vs Seq2Seq + Attention}
+    \begin{table}[]
+        \centering
+        \begin{tabular}{|l|l|l|}
+            \hline
+            \textbf{Aspect} & \textbf{Basic Seq2Seq} & \textbf{With Attention} \\
+            \hline
+            Memory & Single vector (fixed) & Multiple encoder states (dynamic) \\
+            \hline
+            Long Sequences & Poor performance & Good performance \\
+            \hline
+            Interpretability & Low & High (via attention weights) \\
+            \hline
+            Use Cases & Short/medium sequences & Longer, complex tasks \\
+            \hline
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+
+\section{Applications of Seq2Seq + Attention}
+\begin{frame}{Applications of Seq2Seq + Attention}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Machine Translation
+        \item Text Summarization
+        \item Chatbots and Dialog Systems
+        \item Speech Recognition
+        \item Question Answering
+        \item Video Captioning
+        \item DNA Sequence Modeling
+    \end{itemize}
+\end{frame}
+% ---- sections/seq2seq+attention/evaluation-metrics ----
+\section{Evaluating Generated Text}
+
+\begin{frame}[allowframebreaks]{BLEU (Bilingual Evaluation Understudy)}
+
+\begin{itemize}
+    \item BLEU is an n-gram overlap metric commonly used to evaluate text generation tasks such as machine translation.
+    It compares generated text against reference text using precision of n-grams.
+
+    \item Formula:
+    \[
+        \text{BLEU} = \text{BP} \cdot \exp\Bigg(\sum_{n=1}^{N} w_n \log p_n \Bigg)
+    \]
+    where:
+    \begin{itemize}
+        \item $p_n$ = precision of n-grams
+        \item $w_n$ = weight for each n-gram order (usually uniform)
+        \item BP = brevity penalty to penalize short hypotheses
+    \end{itemize}
+\framebreak
+    \item How it works:
+    \begin{itemize}
+        \item BLEU evaluates how many n-grams in the hypothesis match the reference.
+        \item Missing or misordered words reduce the score.
+    \end{itemize}
+
+    \item Example:
+    \begin{itemize}
+        \item Reference: ``the cat is on the mat''
+        \item Hypothesis: ``the cat on mat''
+        \item Unigram precision = 4/4 = 1.0
+        \item Bigram precision = 1/3 $\approx$ 0.33
+        \item BLEU penalizes missing words via BP.
+    \end{itemize}
+
+    \item Why it matters:
+    \begin{itemize}
+        \item Easy to compute and widely adopted for automatic evaluation of generated text.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{ROUGE (Recall-Oriented Understudy for Gisting Evaluation)}
+
+\begin{itemize}
+    \item ROUGE is a recall-focused metric widely used in text summarization to evaluate how much of the reference content is captured by the generated text.
+
+    \item Common variants:
+    \begin{itemize}
+        \item \textbf{ROUGE-N:} recall of n-grams.
+        \item \textbf{ROUGE-L:} based on the longest common subsequence.
+    \end{itemize}
+
+    \item Formula (ROUGE-N):
+    \[
+        \text{ROUGE-N} = \frac{\sum_{\text{n-gram} \in \text{Ref}} \min(\text{count}_{\text{hyp}}, \text{count}_{\text{ref}})}{\sum_{\text{n-gram} \in \text{Ref}} \text{count}_{\text{ref}}}
+    \]
+\framebreak
+    \item Example:
+    \begin{itemize}
+        \item Reference: ``the cat sat on the mat''
+        \item Hypothesis: ``the cat sat on mat''
+        \item ROUGE-1 recall = 5/6 $\approx$ 83\%
+    \end{itemize}
+
+    \item Why it matters:
+    \begin{itemize}
+        \item Good for checking content coverage in summarization tasks.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{METEOR \& TER (Other Evaluation Metrics)}
+
+\begin{itemize}
+    \item \textbf{METEOR:}
+    Measures text generation quality considering not just exact word matches but also stemming, synonyms, and paraphrases.
+    Tends to correlate better with human judgment than BLEU.
+
+    \item \textbf{TER (Translation Edit Rate):}
+    Takes the minimum number of edits (insertions, deletions, substitutions, and shifts of word sequences) needed to match the reference, divided by the average reference length.
+    Lower TER indicates better performance.
+
+    \item Why these metrics matter:
+    \begin{itemize}
+        \item Often used alongside BLEU and ROUGE to get a more complete evaluation of generated text quality.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Automated Metrics vs Human Evaluation}
+
+\begin{itemize}
+    \item \textbf{Automated Metrics} (e.g., BLEU, ROUGE):
+    \begin{itemize}
+        \item \textbf{Positive:} Cheap, fast, and reproducible.
+        \item \textbf{Negative:} Limited depth; may not capture fluency, naturalness, or true meaning.
+    \end{itemize}
+
+    \item \textbf{Human Evaluation:}
+    \begin{itemize}
+        \item \textbf{Positive:} Captures fluency, naturalness, and semantic meaning.
+        \item \textbf{Negative:} Expensive, slow, and less reproducible.
+    \end{itemize}
+
+    \item Why both matter:
+    \begin{itemize}
+        \item Automated metrics allow rapid iteration and benchmarking.
+        \item Human evaluation ensures quality aligns with real-world perception.
+        \item Best practice: combine both depending on the task.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{Example: BLEU vs ROUGE in Practice}
+
+\begin{itemize}
+    \item Reference: ``The cat sat on the mat.''
+
+    \item Hypotheses:
+    \begin{itemize}
+        \item Hypothesis A: ``The cat is on the mat.''
+        \item Hypothesis B: ``A feline rested on the rug.''
+    \end{itemize}
+
+    \item Metric evaluation:
+    \begin{itemize}
+        \item \textbf{BLEU:} A > B (closer word overlap with reference)
+        \item \textbf{ROUGE:} A > B (better recall of reference n-grams)
+        \item Hypothesis B is semantically correct, yet both metrics punish it.
+    \end{itemize}
+
+    \item Takeaway:
+    \begin{itemize}
+        \item Different metrics capture different aspects of quality.
+        \item Word overlap metrics may disagree with human or semantic judgment.
+    \end{itemize}
+\end{itemize}
+
+\end{frame}
+% ---- sections/seq2seq+attention/limitations ----
+\section{Limitations}
+\begin{frame}{Limitations}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Still sequential, so \textbf{not fully parallelizable}
+    \item[$\blacktriangleright$] Attention adds computational cost
+    \item[$\blacktriangleright$] Hard to interpret in large-scale models
+    \item[$\blacktriangleright$] Might struggle with very long-range dependencies in huge contexts
+  \end{itemize}
+\end{frame}
+% ---- sections/seq2seq+attention/future-directions ----
+\section{Future Directions}
+\begin{frame}{Future Directions}
+  \begin{itemize}
+    \item[$\blacktriangleright$] \textbf{Transformers}: Fully attention-based, no recurrence
+    \item[$\blacktriangleright$] \textbf{Efficient Attention Models}: Longformer, Reformer, Linformer
+    \item[$\blacktriangleright$] \textbf{Multimodal Attention}: Vision + Text
+    \item[$\blacktriangleright$] \textbf{Memory-Augmented Models}
+    \item[$\blacktriangleright$] \textbf{Structured Attention}: Parses, syntax, and alignment bias
+  \end{itemize}
+  \vspace{1em}
+  \textbf{Attention underpins GPT, BERT, and today's LLMs}
+\end{frame}% ---- sections/seq2seq+attention/summary ----
+\section{Summary}
+\begin{frame}{Summary}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Seq2Seq enables mapping input to output sequences of variable lengths
+    \item[$\blacktriangleright$] \textbf{Bottleneck:} Fixed-size context vector limits learning capacity
+    \item[$\blacktriangleright$] \textbf{Attention:} Improves performance by giving \textbf{adaptive access} to input states
+    \item[$\blacktriangleright$] Attention $\rightarrow$ Transformer $\rightarrow$ LLMs
+    \item[$\blacktriangleright$] Still evolving: From additive attention to self-attention and beyond
+  \end{itemize}
+\end{frame}% ---- sections/seq2seq+attention/references ----
+\section{References}
+\begin{frame}{References}
+  These slides have been adapted from:
+  \begin{itemize}
+    \item[$\blacktriangleright$] Younes Mourri \& Lukasz Kaiser, \href{https://www.deeplearning.ai/specializations/natural-language-processing/}{Natural Language Processing Specialization, DeepLearning.AI}
+    \item[$\blacktriangleright$] Bhiksha Raj \& Rita Singh, \href{https://deeplearning.cs.cmu.edu/}{11-785 Introduction to Deep Learning, CMU}
+  \end{itemize}
+  \vspace{1em}
+  {\footnotesize Diagrams credited to CMU 11-785 are adapted rather than reproduced verbatim: the context-vector notation has been corrected to match the definitions used here.}
+\end{frame}
+
+\begin{frame}{References}
+  \textbf{Foundational Papers:}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Sutskever et al.\ (2014). \textit{Sequence to Sequence Learning with Neural Networks}. NeurIPS.
+    \item[$\blacktriangleright$] Bahdanau et al.\ (2014). \textit{Neural Machine Translation by Jointly Learning to Align and Translate}.
+    \item[$\blacktriangleright$] Luong et al.\ (2015). \textit{Effective Approaches to Attention-based Neural Machine Translation}.
+    \item[$\blacktriangleright$] Vaswani et al.\ (2017). \textit{Attention Is All You Need} (Transformer).
+    \item[$\blacktriangleright$] Chan et al.\ (2016). \textit{Listen, Attend and Spell} (Speech recognition).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{References}
+  \textbf{Decoding and Evaluation:}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Wu et al.\ (2016). \textit{Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation}. arXiv:1609.08144.
+    \item[$\blacktriangleright$] Papineni et al.\ (2002). \textit{BLEU: a Method for Automatic Evaluation of Machine Translation}. ACL.
+    \item[$\blacktriangleright$] Lin (2004). \textit{ROUGE: A Package for Automatic Evaluation of Summaries}. ACL Workshop on Text Summarization Branches Out.
+    \item[$\blacktriangleright$] Banerjee \& Lavie (2005). \textit{METEOR: An Automatic Metric for MT Evaluation with Improved Correlation with Human Judgments}. ACL Workshop on Intrinsic and Extrinsic Evaluation Measures for MT.
+    \item[$\blacktriangleright$] Snover et al.\ (2006). \textit{A Study of Translation Edit Rate with Targeted Human Annotation}. AMTA.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{References}
+  \textbf{Courses \& Tutorials:}
+  \begin{itemize}
+    \item[$\blacktriangleright$] Stanford CS224n, \textit{Lecture Notes Part VI: Neural Machine Translation, Seq2seq and Attention} (Winter 2019)
+    \item[$\blacktriangleright$] DeepLearning.ai NLP Specialization (Coursera)
+    \item[$\blacktriangleright$] Harvard NLP Annotated Transformer:\\
+      \texttt{\color{magenta}http://nlp.seas.harvard.edu/2018/04/03/attention.html}
+    \item[$\blacktriangleright$] Jay Alammar's blog: ``The Illustrated Transformer''
+    \item[$\blacktriangleright$] Andrej Karpathy (2015). ``The Unreasonable Effectiveness of Recurrent Neural Networks'':\\
+      \texttt{\color{magenta}https://karpathy.github.io/2015/05/21/rnn-effectiveness/}
+  \end{itemize}
+\end{frame}
+\end{document}

@@ -75,6 +75,24 @@ def main():
         for f in new:
             print(f"+  {f}: new in {os.path.relpath(stage_dir, ROOT)}, not in this repo yet")
         new_total += len(new)
+    summer = os.path.join(ROOT, "labs", "summer")
+    if os.path.isdir(summer) and os.path.isdir(COURSES):
+        print("== labs/summer (compared by path with official/courses/Labs)")
+        for dirpath, _dirs, files in os.walk(summer):
+            for f in sorted(files):
+                if not f.endswith(".ipynb"):
+                    continue
+                path = os.path.join(dirpath, f)
+                off = os.path.join(COURSES, os.path.relpath(path, summer))
+                if not os.path.exists(off):
+                    print(f"?  {os.path.relpath(path, summer)}: not in official/courses/Labs any more")
+                elif code_cells(path) == code_cells(off):
+                    print(f"ok {os.path.relpath(path, summer)}")
+                else:
+                    differ += 1
+                    print(f"!! {os.path.relpath(path, summer)}: official version differs" + (" -> synced" if sync else ""))
+                    if sync:
+                        shutil.copyfile(off, path)
     print(f"\n{differ} lab(s) differ, {new_total} new official lab(s).")
 
 

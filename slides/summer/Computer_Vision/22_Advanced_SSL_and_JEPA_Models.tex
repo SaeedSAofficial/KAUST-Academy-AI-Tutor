@@ -1,0 +1,731 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/22_Advanced_SSL_and_JEPA_Models.pdf
+% Flattened from LaTeX/Computer_Vision/22_Advanced_SSL_and_JEPA_Models.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Advanced Self-Supervised Learning and JEPA Models
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric}
+
+
+\begin{document}
+
+\title[Advanced SSL \& JEPA Models]{Advanced Self-Supervised Learning and JEPA Models}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/jepa/toc ----
+% --- Table of Contents ---
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em
+    \item Recap: from contrastive and self-distillation SSL to latent prediction
+    \item Evolution of SSL and a three-way taxonomy (invariant, generative, JEPA)
+    \item Background: masked autoencoders, the collapse problem, and why SSL transfers
+    \item JEPA motivation: world models and objective-driven AI
+    \item I-JEPA: architecture, masking, objective, training, and efficiency
+    \item Evaluating SSL encoders: probes, low-shot, and fine-tuning protocols
+    \item From images to video: V-JEPA (masking, probes); \textbf{V-JEPA 2} (scale, LLM alignment, planning)
+    \item Specialized extensions: Point-, CNN-, VL-, MC-, A-JEPA; video efficiency (SALT)
+    \item Limitations, open problems, and further study
+  \end{enumerate}
+\end{frame}
+% ---- sections/jepa/recap_bridge ----
+% --- Recap / bridge from the SSL and contrastive-methods decks ---
+\begin{frame}{Recap: Self-Supervised Learning So Far}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{Pretext tasks} (rotation, jigsaw, colorization): free supervision from the data itself, but features are only as good as the proxy task.
+    \item \textbf{Contrastive learning} (instance discrimination, SimCLR, MoCo): pull augmented views together and push \emph{negatives} apart; requires large batches or memory queues.
+    \item \textbf{Self-distillation without negatives} (BYOL, DINO, DINOv2): a \textbf{student} matches a \textbf{teacher} that is an \textbf{exponential moving average (EMA)} of the student, with no negative pairs at all.
+    \item \textbf{iBOT}: adds \textbf{masked image modeling} to self-distillation; the student predicts the teacher's \emph{tokens} for hidden patches.
+  \end{itemize}
+  \vspace{0.4em}
+  \textbf{Today:} predict abstract representations of unseen or future content, and use the resulting predictor as a \textbf{world model}.
+\end{frame}
+
+\begin{frame}{From iBOT and data2vec to JEPA}
+  \begin{itemize}\itemsep0.3em
+    \item \textbf{iBOT's token-level distillation} is already \emph{latent} masked prediction: hide patches, then predict the \textbf{teacher's representation} of the missing content instead of its pixels.
+    \item \textbf{data2vec} (Baevski et al., 2022) generalized this across speech, vision, and language: always predict \textbf{contextualized latent targets} from an EMA teacher.
+    \item \textbf{JEPA} (this lecture) turns the recipe into an explicit architecture:
+    \begin{itemize}
+      \item a \textbf{context encoder} sees only the visible input;
+      \item a separate \textbf{predictor} maps context $\rightarrow$ predicted target embeddings;
+      \item an \textbf{EMA target encoder} provides the targets (as in BYOL / DINO / iBOT).
+    \end{itemize}
+    \item New emphasis: the predictor acts as a \textbf{world model}, a module that reasons about unseen or future states in representation space.
+  \end{itemize}
+\end{frame}
+% ---- sections/jepa/evolution_taxonomy ----
+% --- Evolution of SSL ---
+\begin{frame}{Evolution of SSL: A Brief History}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{Early methods:} rotation prediction, jigsaw, colorization. Cheap supervision, limited semantic depth.
+    \item \textbf{Joint-embedding SSL (contrastive and non-contrastive):} SimCLR, MoCo (negatives); BYOL, VICReg (no negatives; VICReg instead regularizes embedding variance and covariance). Align embeddings across views while avoiding collapse.
+    \item \textbf{Masked modeling / generative SSL:} MAE, BEiT. Reconstruct tokens or pixels in observation space.
+    \item \textbf{Latent-target masked prediction:} iBOT (2022), data2vec (2022). Mask the input and predict an EMA teacher's \emph{representations}; the direct precursor to JEPA.
+    \item \textbf{Predictive in latent space (JEPA):} I-JEPA, V-JEPA. Predict \emph{representations} of held-out regions rather than raw observations, with an explicit predictor module.
+  \end{itemize}
+  \vspace{0.35em}
+  {\scriptsize Cross-method survey of SSL for ViTs: \href{https://arxiv.org/abs/2408.17059}{arXiv:2408.17059}.}
+\end{frame}
+
+% --- Three-way taxonomy ---
+\begin{frame}{Three Architectural Families in Self-Supervised Learning}
+  \footnotesize
+  \begin{center}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{@{}p{2.35cm}p{4.35cm}p{3.55cm}@{}}
+      \hline
+      \textbf{Family} & \textbf{Core mechanism} & \textbf{Representative examples} \\
+      \hline
+      Joint-embedding \newline \textit{(invariant)} & Pull together compatible views; contrastive or regularized losses prevent collapse. & SimCLR, MoCo, BYOL, VICReg \\
+      \hline
+      Generative \newline \textit{(reconstruction)} & Fill in missing input in pixel or token space; model must explain fine observation detail. & MAE, BEiT, VAEs, GAN-style objectives \\
+      \hline
+      JEPA \newline \textit{(latent prediction)} & Predict the embedding of a target region from context embeddings; captures semantics without a full pixel likelihood. & I-JEPA, V-JEPA, V-JEPA~2, Point-JEPA, CNN-JEPA \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{frame}
+% ---- sections/jepa/theoretical_foundations ----
+% --- Theoretical Foundations ---
+\begin{frame}{Why Does SSL Work?}
+  \begin{itemize}\itemsep0.28em
+    \item Exploits \textbf{structure} in natural data (spatial context, temporal continuity, language statistics).
+    \item Contrastive methods stress \textbf{invariances} to augmentations; reconstruction methods force \textbf{complete} explanations of the input; JEPA emphasizes \textbf{predictive} structure in \textbf{representation space}.
+    \item Strong \textbf{linear / low-data probes} suggest encoders expose semantically useful axes for downstream tasks.
+    \item Active research: theoretical limits, failure modes (shortcuts), and unified views across the three families above.
+  \end{itemize}
+\end{frame}
+
+% --- Background: Masked Autoencoders (MAE) ---
+% MAE itself is not taught elsewhere in the course; this grounds the
+% "generative / reconstruction" family that JEPA is contrasted against.
+\begin{frame}{Background: Masked Autoencoders (MAE)}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{MAE} (He et al., 2022): mask a large fraction ($\sim$75\%) of image patches; the encoder sees \textbf{only visible patches}; a lightweight decoder reconstructs the \textbf{pixels} of the masked ones.
+    \item Loss: mean squared error \textbf{in pixel space}, computed on masked patches only.
+    \item Asymmetric design (big encoder, small decoder) makes pre-training cheap and scalable.
+  \end{itemize}
+  \vspace{0.3em}
+  \centering
+  \begin{tikzpicture}[node distance=0.55cm, every node/.style={font=\scriptsize}]
+    \node[draw, rounded corners, fill=blue!10, minimum height=0.9cm, align=center] (input) {Image\\(25\% visible patches)};
+    \node[draw, rounded corners, fill=orange!15, minimum height=0.9cm, align=center, right=of input] (enc) {Encoder (ViT)\\visible patches only};
+    \node[draw, rounded corners, fill=gray!15, minimum height=0.9cm, align=center, right=of enc] (mask) {+ mask\\tokens};
+    \node[draw, rounded corners, fill=orange!15, minimum height=0.9cm, align=center, right=of mask] (dec) {Decoder\\(lightweight)};
+    \node[draw, rounded corners, fill=blue!10, minimum height=0.9cm, align=center, right=of dec] (out) {Reconstructed\\pixels};
+    \draw[-{Stealth}] (input) -- (enc);
+    \draw[-{Stealth}] (enc) -- (mask);
+    \draw[-{Stealth}] (mask) -- (dec);
+    \draw[-{Stealth}] (dec) -- (out);
+    \node[below=0.25cm of out, align=center, text=red!70!black] (loss) {MSE loss on\\masked patches};
+    \draw[-{Stealth}, red!70!black, dashed] (out) -- (loss);
+  \end{tikzpicture}
+  \vspace{0.3em}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{Limitation:} the model must explain \emph{every} pixel, including unpredictable texture and noise. JEPA treats this as wasted capacity.
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: Three SSL paradigms (Meta blog) ---
+\begin{frame}{SSL Paradigms: Invariant, Generative, and Predictive (JEPA)}
+    \begin{itemize}\footnotesize
+      \item \textbf{(a) Joint-embedding (invariance):} map views $x,y$ to embeddings and pull compatible pairs together; can bias toward invariance shortcuts.
+      \item \textbf{(b) Generative:} decode $\hat{y}$ from context $x$ (and latent $z$), with the loss in \textbf{pixel/input space}; must explain unpredictable detail.
+      \item \textbf{(c) JEPA:} predict the \textbf{embedding} $\hat{s}_y$ of $y$ from context and compare to $s_y$ from a target encoder; semantic targets discard irrelevant variability.
+    \end{itemize}
+    \centering
+    \includegraphics[width=0.8\linewidth, height=0.6\textheight, keepaspectratio]{images/jepa/ijepa_blog_ssl_paradigms.png}
+    \linebreak
+    {\scriptsize Reference: Adapted from Meta I-JEPA blog.}
+\end{frame}
+
+% --- The collapse problem and how JEPA avoids it ---
+\begin{frame}{The Collapse Problem and How JEPA Avoids It}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{Representation collapse:} if both encoders output a \emph{constant} vector for every input, any similarity or prediction loss is minimized without learning anything.
+    \item Three families of \textbf{anti-collapse mechanisms} (covered earlier):
+    \begin{itemize}\itemsep0.15em
+      \item \textbf{Contrastive negatives:} push non-matching pairs apart (SimCLR, MoCo).
+      \item \textbf{Information regularization:} keep per-dimension \textbf{variance} up and \textbf{covariance} down (VICReg, Barlow Twins).
+      \item \textbf{Architectural asymmetry:} \textbf{stop-gradient} on the target branch + \textbf{EMA teacher} (BYOL, DINO, iBOT); BYOL adds a student-side \textbf{predictor}, DINO \textbf{centers and sharpens} teacher outputs.
+    \end{itemize}
+    \item \textbf{JEPA inherits the third recipe:} the target encoder is an EMA copy (no gradients flow through targets), and the narrow predictor breaks the symmetry between branches.
+    \item Contrastive and non-contrastive objectives are closely related in theory (Garrido et al., 2023), but a full account of \emph{why} EMA plus asymmetry suffices remains an open question.
+  \end{itemize}
+\end{frame}
+% ---- sections/jepa/jepa_motivation ----
+% --- JEPA Motivation ---
+\begin{frame}{Motivation for JEPA Models}
+  \begin{itemize}
+    \item Most self-supervised learning (SSL) approaches focus on predicting local features or reconstructing pixels. Can we go further and predict high-level, abstract embeddings instead?
+    \item \textbf{JEPA's key idea:} Predict the \textit{representations} of masked or missing regions, not just raw pixel values. This approach enables semantically rich, meaningful representations.
+    \item JEPA and world models are proposed as a path to machines that internalize how the world works. By predicting abstract representations rather than details, models can focus on semantics and ignore unpredictable noise.
+    \item This shift reflects a broader vision (Y. LeCun et al.): powerful architectures like Transformers, while impressive, still lack the human/animal ability to acquire deep understanding from little labeled data. Purely scaling models does not guarantee human-like world understanding.
+  \end{itemize}
+\end{frame}
+
+% --- Objective-Driven AI / AMI (Turing Post figure) ---
+\begin{frame}{Objective-Driven AI: Modules for Autonomous Intelligence}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\footnotesize\itemsep0.28em
+      \item A modular stack for autonomous intelligence (expository diagram): \textbf{Configurator} routes tasks; \textbf{Perception} ingests sensors; \textbf{World model} predicts states and fills in missing information; \textbf{Actor} proposes actions; \textbf{Cost} (intrinsic + critic) scores outcomes; \textbf{short-term memory} holds recent interaction history.
+      \item \textbf{SSL} is meant to learn these components from unlabeled streams, analogous to observing the world without a label for every frame.
+      \item \textbf{Abstract representations} focus on what matters and suppress noise (cf.\ selective attention / inattentional blindness in human perception).
+    \end{itemize}
+    \column{0.56\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/jepa/turing_jepa_objective_driven_ami.jpg}\\[0.2em]
+    {\scriptsize Conceptual AMI diagram (figure as used in Turing Post; image credit Meta AI / Y.\ LeCun).}
+  \end{columns}
+\end{frame}
+
+% --- What is JEPA? ---
+\begin{frame}{What Are Joint Embedding Predictive Architectures (JEPA)?}
+  The model learns by predicting the \textbf{embedding} of one part of the input (e.g.\ a future segment or a masked region) from the representation of another (context / past), using paired encoders and a predictor.
+  For example, predict the embedding of a masked image region (target) from the visible (context) regions.
+  \begin{itemize}
+    \item Do not reconstruct pixels; learn on the level of abstract representations.
+    \item The primary training signal is in \textbf{representation space}.
+    \item Concrete models include I-JEPA (images), V-JEPA (video), MC-JEPA (motion/content), and extensions to other modalities.
+  \end{itemize}
+\end{frame}
+
+% --- JEPA core world-model diagram (merged notation + walk-through) ---
+\begin{frame}{JEPA: Architecture for the World Model}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.38\textwidth}
+    \begin{itemize}\itemsep0.3em
+      \item \textbf{Notation:} $x$ = observed past/present; $y$ = future (or masked target); $a$ = action; $z$ = latent variable (what $x$ does not determine); $D()$ = prediction cost.
+      \item Encoders map \textbf{$x$}, \textbf{$y$} to representations \textbf{$s_x$}, \textbf{$s_y$}.
+      \item The \textbf{predictor} maps $(s_x, a, z)$ to \textbf{$\tilde{s}_y$}; training minimizes \textbf{$D(s_y,\tilde{s}_y)$} in representation space.
+    \end{itemize}
+    \column{0.62\textwidth}
+    \centering
+    \includegraphics[width=0.8\linewidth, height=0.8\textheight, keepaspectratio]{images/jepa/turing_jepa_core_predictor_diagram.png}
+    \linebreak
+    {\scriptsize Y.\ LeCun, ``Architecture for the world model: JEPA,'' slide 37, Ding-Shum Lecture, Harvard University, 2024 (as reproduced in Turing Post).}
+  \end{columns}
+\end{frame}
+% --- Multistep recurrent JEPA (Turing Post) ---
+\begin{frame}{Multistep / Recurrent World Models}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.4\textwidth}
+    \begin{itemize}\itemsep0.3em
+      \item The same world model can be \textbf{unrolled} over time: each predicted state feeds the next step, with actions $a_0,a_1,\ldots$ and \textbf{guardrail} / task costs on the trajectory.
+      \item Conceptually related to \textbf{model predictive control}: optimize actions against predicted costs under learned dynamics in representation space.
+      \item The same idea appears later in \textbf{V-JEPA 2-AC} for robot planning.
+    \end{itemize}
+    \column{0.58\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/jepa/turing_jepa_multistep_recurrent_wm.png}\\[0.2em]
+    {\scriptsize ``Objective-Driven AI: Multistep/Recurrent World Model.'' Y.\ LeCun, slide 42, LMU M\"unchen, 2023 (as reproduced in Turing Post).}
+  \end{columns}
+\end{frame}
+
+% --- Hierarchical JEPA (Turing Post) ---
+\begin{frame}{Hierarchical World Models and Planning}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.4\textwidth}
+    \begin{itemize}\itemsep0.28em
+      \item Higher levels can predict \textbf{longer horizons} in \textbf{more abstract} representations; lower levels run on shorter time scales with concrete actions.
+      \item Higher-level predictions can define \textbf{subtask objectives} for lower levels; \textbf{guardrails} at each level encode safety or constraints.
+      \item Hierarchical JEPA remains largely a \textbf{proposal} (LeCun, 2022); current systems implement only the single-level version.
+    \end{itemize}
+    \column{0.58\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/jepa/turing_jepa_hierarchical_planning.png}\\[0.2em]
+    {\scriptsize ``Objective-Driven AI: Hierarchical Planning.'' Y.\ LeCun, slide 43, LMU M\"unchen, 2023 (as reproduced in Turing Post).}
+  \end{columns}
+\end{frame}
+
+% ---- sections/jepa/ijepa ----
+% --- I-JEPA Overview ---
+\begin{frame}{I-JEPA: Image Joint Embedding Predictive Architecture}
+  \begin{itemize}
+    \item Introduced by Meta AI (Assran et al., 2023) as an instantiation of Yann LeCun's \textbf{Joint Embedding Predictive Architecture} vision: learn an \emph{internal model} of the world by comparing \textbf{abstract representations} rather than raw pixels.
+    \item Self-supervised from unlabeled images; targets are \textbf{feature embeddings} of masked regions predicted from visible context, not pixel reconstruction.
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: Why Predict Features, Not Pixels? ---
+\begin{frame}{I-JEPA: Why Predict Features, Not Pixels?}
+  \begin{itemize}
+    \item Generative objectives often try to explain \textbf{every} missing detail even when the world is \textbf{stochastic} at pixel level, wasting capacity on irrelevant variation (Meta blog example: hands in generative models).
+    \item Predicting \textbf{embeddings} steers the model toward \textbf{stable, high-level} structure: objects, parts, and layout.
+    \item Empirically: strong \textbf{linear probing} and \textbf{semi-supervised} transfer; competitive on some \textbf{low-level} tasks (e.g.\ counting, depth) despite simpler augmentation than many contrastive methods.
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: Model Architecture ---
+\begin{frame}{I-JEPA: Model Architecture (Meta)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.5\textwidth}
+  \centering
+      \includegraphics[width=0.95\textwidth, height=0.95\textheight, keepaspectratio]{images/jepa/ijepa_blog_architecture.png}
+      {\scriptsize Reference: Meta I-JEPA blog architecture.}
+    \column{0.5\textwidth}
+  \begin{itemize}
+        \item \textbf{Context encoder} ($f_\theta$): ViT on \textbf{visible} patches only.
+        \item \textbf{Predictor} ($g_\phi$): narrow ViT that maps context tokens + target \textbf{positional} information to predicted embeddings for each target block.
+        \item \textbf{Target encoder} ($f_{\bar{\theta}}$): encodes full image for targets; weights track the context encoder via \textbf{exponential moving average} (EMA), not gradient through targets.
+        \item Training minimizes distance between predicted and target \textbf{embeddings}.
+  \end{itemize}
+  \end{columns}
+\end{frame}
+
+
+% --- I-JEPA: Key Principles ---
+\begin{frame}{I-JEPA: Key Principles and Multi-Block Masking}
+  \begin{itemize}\itemsep0.28em
+    \item SSL objective lives in \textbf{embedding space}: the model predicts \textbf{representations} of target blocks, not pixels.
+    \item \textbf{Targets:} sample $M{=}4$ large blocks per image (each $\sim$15--20\% of the image, varied aspect ratio), big enough to carry \textbf{semantic} content, unlike tiny random patches.
+    \item \textbf{Context:} one large informative block ($\sim$85--100\% scale) with any overlapping target regions \textbf{removed}, so no target content is visible in the input.
+    \item The predictor is a \textbf{restricted world model} for \textbf{static} images: it reasons about what is plausible in unseen regions given partial observation.
+    \item Mask design is the \textbf{core inductive bias} of this family; it replaces the hand-crafted augmentations of contrastive methods.
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: Objective and EMA mechanics ---
+\begin{frame}{I-JEPA: Objective and EMA Update}
+  \textbf{Loss (representation space only):} average $L_2$ distance between predicted and target patch embeddings over the $M$ target blocks $B_i$:
+  \begin{equation*}
+    \mathcal{L} \;=\; \frac{1}{M}\sum_{i=1}^{M} \;\sum_{j \in B_i} \big\lVert\, \hat{s}_{y}(j) - s_{y}(j) \,\big\rVert_2^2 ,
+    \qquad \hat{s}_{y}(j) = g_\phi\!\big(f_\theta(x_{\text{ctx}}),\, m_i\big)
+  \end{equation*}
+  where $g_\phi$ is the predictor, $f_\theta$ the context encoder, and $m_i$ the target block's \textbf{positional} tokens.
+  \vspace{0.4em}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{Targets} $s_y(j) = f_{\bar\theta}(y)$ come from the target encoder; \textbf{no gradient} flows through them (stop-gradient).
+    \item \textbf{EMA update} of the target encoder (as in BYOL, DINO, and iBOT):
+    \begin{equation*}
+      \bar\theta \;\leftarrow\; \tau\,\bar\theta + (1-\tau)\,\theta, \qquad \tau \nearrow 1 \text{ over training.}
+    \end{equation*}
+    \item There are no negatives and no pixel decoder; the asymmetry (predictor + EMA) prevents collapse.
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: Training Dynamics ---
+\begin{frame}{I-JEPA: Training and Implementation}
+  \begin{itemize}
+    \item Sample multi-block masks; for each target block, predict its embedding from context tokens and target position encodings.
+    \item \textbf{No multi-view contrastive pipeline:} unlike many SSL methods, I-JEPA avoids expensive pipelines that process many augmented views per step. Only context blocks need the context encoder pass, and the target path uses a single view.
+    \item Feature-space loss + EMA target network for stable targets; avoids collapse without pixel reconstruction.
+    \item Mask design (large semantic targets, informative context) matters more than hand-crafted view augmentations for this family.
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: Semantic visualization (Meta blog) ---
+\begin{frame}{I-JEPA: What Do Predicted Embeddings Encode?}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\itemsep0.35em
+      \item To \textbf{visualize} what the predictor represents, Meta trains a \textbf{stochastic decoder} that maps predicted embeddings toward \textbf{pixel sketches} inside a blue box (for analysis only, not the training objective).
+      \item The model tends to capture \textbf{object parts} and \textbf{pose} (e.g.\ dog's head, wolf legs, building structure) rather than arbitrary texture noise.
+  \end{itemize}
+    \column{0.56\textwidth}
+    \centering
+    \includegraphics[width=0.95\textwidth, height=0.95\textheight, keepaspectratio]{images/jepa/ijepa_blog_semantic_sketches.png}\\[0.2em]
+    {\scriptsize For each image, everything outside the blue box is encoded and given to the predictor as context. A separately trained generative decoder sketches the contents represented by the predictor's output inside the box. The predictor clearly captures the semantics of what should be filled in (the top of the dog's head, the wolf's legs, the other side of the building). Adapted from the Meta I-JEPA blog.}
+  \end{columns}
+\end{frame}
+
+% --- I-JEPA: Compute efficiency (Meta blog) ---
+\begin{frame}{I-JEPA: Compute Efficiency}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.38\textwidth}
+    \begin{itemize}\itemsep0.3em
+      \item On ImageNet-1K \textbf{linear evaluation}, I-JEPA reaches strong accuracy at fewer \textbf{pretraining GPU-hours} than several masking and reconstruction baselines (e.g.\ MAE, data2vec) in Meta's reported comparison.
+      \item Intuition: representation prediction avoids heavy per-pixel decoder compute and focuses learning on features that transfer.
+    \end{itemize}
+    \column{0.6\textwidth}
+    \centering
+    \includegraphics[width=0.8\linewidth, height=0.8\textheight, keepaspectratio]{images/jepa/ijepa_blog_gpu_hours_linear_eval.png}\\[0.2em]
+    {\scriptsize ImageNet-1K linear eval vs.\ GPU hours (Meta).}
+  \end{columns}
+\end{frame}
+
+% --- How SSL encoders are evaluated (protocol primer) ---
+\begin{frame}{Evaluating SSL Encoders: Common Protocols}
+  \begin{itemize}\itemsep0.25em
+    \item \textbf{Frozen evaluation:} pre-trained encoder weights are \textbf{never updated}; only a small head is trained on top. Measures representation quality directly.
+    \begin{itemize}\itemsep0.15em
+      \item \textbf{Linear probe:} a single linear layer on pooled features.
+      \item \textbf{Attentive probe:} a small cross-attention layer pools patch/token features before the classifier. Standard for video models (used by V-JEPA); more expressive than a linear probe but still cheap.
+    \end{itemize}
+    \item \textbf{Low-shot / semi-supervised:} same idea, but with only e.g.\ 1\%, 5\%, or 10\% of the labels, which tests \textbf{sample efficiency}.
+    \item \textbf{Full fine-tuning:} all weights updated on the downstream task. Strongest numbers, but expensive, and no longer a measure of the \emph{pre-trained} representation alone.
+    \item JEPA-family papers emphasize \textbf{frozen + low-shot} protocols; keep this in mind when comparing to methods tuned for full fine-tuning (e.g.\ MAE).
+  \end{itemize}
+\end{frame}
+
+% --- I-JEPA: ImageNet table (Meta blog) ---
+\begin{frame}{I-JEPA: Evaluation}
+  \centering
+  \includegraphics[width=0.8\textwidth, height=0.8\textheight, keepaspectratio]{images/jepa/ijepa_blog_imagenet_linear_table.png}\\[0.35em]
+  {\scriptsize Low Shot Classification Accuracy: Semi-supervised evaluation on ImageNet-1k with 1\% of the labels (approximately 12 labeled images per class). Source: \href{https://ai.meta.com/blog/yann-lecun-ai-model-i-jepa/}{Meta I-JEPA blog}, 2023; data from Table~2 of Assran et al., CVPR 2023.}
+\end{frame}
+
+% --- I-JEPA: Results and Applications ---
+\begin{frame}{I-JEPA: Results and Applications}
+  \begin{itemize}
+    \item Strong \textbf{off-the-shelf} representations: linear probe, semi-supervised, and competitive low-shot settings without extensive task-specific fine-tuning of the backbone.
+    \item Transfers to classification, detection, segmentation-style use cases; blog and paper emphasize \textbf{broader task mix} including some low-level vision tasks.
+    \item Open direction: extend JEPAs to \textbf{richer modalities} (video, audio, text conditioning) for longer-horizon \textbf{world models}.
+  \end{itemize}
+\end{frame}
+
+
+% ---- sections/jepa/vjepa ----
+% --- V-JEPA: Motivation and Overview ---
+\begin{frame}{From Images to Video: V-JEPA Motivation}
+  \begin{itemize}
+    \item The visual world is dynamic: understanding actions and events requires temporal structure.
+    \item \textbf{V-JEPA} (Video Joint Embedding Predictive Architecture, Meta) extends the JEPA idea to video: predict \emph{representations} of masked spatio-temporal content, not pixels.
+    \item Like I-JEPA, it is \textbf{non-generative}: learning targets live in a learned latent space, so the model can ignore unpredictable detail.
+    \item Pre-training uses \textbf{unlabeled video}; labeled data is reserved for lightweight adaptation.
+  \end{itemize}
+\end{frame}
+
+% --- V-JEPA: Spatiotemporal masking (Meta blog) ---
+\begin{frame}{V-JEPA: Masking in Space \emph{and} Time}
+  \centering
+  \includegraphics[width=0.8\linewidth, height=0.8\textheight, keepaspectratio]{images/jepa/vjepa_blog_spatiotemporal_figure.png}\\[0.25em]
+  {\scriptsize Decorative Meta AI illustration (hero art of the \href{https://ai.meta.com/blog/muavic-audio-visual-speech-translation-benchmark/}{MuAViC blog post}, 2023); not a V-JEPA figure.}
+  \begin{itemize}\footnotesize
+    \item Masking must be hard enough: \textbf{sparse random patches} make the task too easy, and little is learned about dynamics.
+    \item If a region is masked only at \textbf{one instant} while adjacent frames stay visible, the model can ``cheat'' from neighboring time steps.
+    \item V-JEPA uses masking across \textbf{both space and time} so the model must infer what happens in the scene rather than copy texture from nearby frames.
+  \end{itemize}
+\end{frame}
+
+% --- V-JEPA: Architecture ---
+\begin{frame}{V-JEPA: Model Architecture}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+  \begin{itemize}
+        \item \textbf{Context path:} encodes visible video patches; \textbf{predictor} maps to the target representation space (JEPA-style).
+        \item \textbf{Target path:} an EMA encoder processes the full unmasked clip; targets are its output tokens at the masked positions (stop-gradient). Loss matches predicted and target embeddings.
+        \item Same high-level recipe as I-JEPA, extended to \textbf{3D} patch tokens over space and time.
+  \end{itemize}
+    \column{0.56\textwidth}
+      \centering
+      \includegraphics[width=0.95\linewidth, height=0.9\textheight, keepaspectratio]{images/jepa/vjepa_encoder_training.png}\\[0.25em]
+      {\scriptsize Reference: \href{https://ai.meta.com/blog/v-jepa-yann-lecun-ai-model-video-joint-embedding-predictive-architecture/}{Meta V-JEPA blog}, 2024 (blog graphic).}
+  \end{columns}
+\end{frame}
+
+% --- V-JEPA: Frozen evaluation (Meta blog) ---
+\begin{frame}{V-JEPA: Frozen Evaluation Across Tasks}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+    \begin{itemize}\itemsep0.35em
+      \item After self-supervised pre-training, the \textbf{encoder and predictor are frozen}.
+      \item Same frozen backbone can support several tasks (e.g., action classification, fine-grained interaction recognition, activity localization) without full fine-tuning that would specialize the whole network to one benchmark.
+  \end{itemize}
+    \column{0.56\textwidth}
+    \centering
+    \includegraphics[width=0.95\linewidth, height=0.9\textheight, keepaspectratio]{images/jepa/vjepa_downstream_tasks.png}\\[0.25em]
+    {\scriptsize Reusing frozen representations for downstream video understanding. Reference: \href{https://ai.meta.com/blog/v-jepa-yann-lecun-ai-model-video-joint-embedding-predictive-architecture/}{Meta V-JEPA blog}, 2024 (blog graphic).}
+  \end{columns}
+\end{frame}
+
+% --- V-JEPA: Capabilities and Evaluation ---
+\begin{frame}{V-JEPA: Results and Limitations}
+  \begin{itemize}\footnotesize
+    \item Strong on \textbf{frozen} benchmarks spanning image/video classification, action recognition, and spatio-temporal action detection relative to prior video representation learning.
+    \item Particularly strong on \textbf{fine-grained} interaction understanding over short clips (e.g., distinguishing put-down vs.\ pick-up vs.\ pretend actions).
+    \item Reported limitations include \textbf{short clip} focus (on the order of seconds); \textbf{audio} and \textbf{long-horizon} prediction/planning highlighted as future directions.
+  \end{itemize}
+  \centering
+  \includegraphics[width=0.8\linewidth, height=0.42\textheight, keepaspectratio]{images/jepa/vjepa_blog_eval_chart.png}\\[0.25em]
+  {\scriptsize Low-shot frozen evaluation on Kinetics-400 and Something-Something-v2 (Meta V-JEPA blog; \href{https://arxiv.org/abs/2404.08471}{Bardes et al.}).}
+\end{frame}
+% ---- sections/jepa/vjepa2 ----
+% --- V-JEPA 2 (Assran et al., arXiv:2506.09985) ---
+\begin{frame}{V-JEPA 2: Scaling Video JEPA for Understanding and Planning}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.35\textwidth}
+    Same \textbf{visual mask denoising} / JEPA spirit as I-JEPA, but at \textbf{internet scale}.
+    \vspace{0.2em}
+      \begin{itemize}
+          \item Order of \textbf{$\sim$1M hours} of video and \textbf{$\sim$1M images} for pre-training.
+          \item Downstream use: video understanding, video QA, and planning.
+      \end{itemize}
+    \column{0.65\textwidth}
+      \centering
+      \includegraphics[width=0.9\linewidth,height=0.9\textheight,keepaspectratio]{images/jepa/vjepa2_paper_fig1_overview.png}\\[0.25em]
+      {\scriptsize Assran et al.\ (2025): overview of pre-training, alignment, and robotics post-training.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{V-JEPA 2: End-to-End System Overview}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.35\textwidth}
+    {\footnotesize
+    \begin{itemize}\itemsep0.26em
+      \item[\textcolor{red}{$\blacktriangleright$}] Stage \textbf{A:} SSL on web video/images $\rightarrow$ strong motion and appearance understanding.
+      \item[\textcolor{red}{$\blacktriangleright$}] Stage \textbf{B:} \textbf{language alignment}: project video tokens into an LLM through a small MLP projector so the backbone supports VQA and reasoning.
+      \item[\textcolor{red}{$\blacktriangleright$}] Stage \textbf{C:} optional \textbf{action-conditioned} head (V-JEPA 2-AC) on tens of hours of robot data for latent planning.
+    \end{itemize}
+    }
+    \column{0.65\textwidth}
+    \centering
+    \includegraphics[width=0.9\linewidth,height=0.9\textheight,keepaspectratio]{images/jepa/vjepa2_paper_fig1_overview.png}\\[0.25em]
+    {\scriptsize Assran et al.\ (2025), Fig.~1: overview of pre-training, alignment, and robotics post-training.}
+  \end{columns}
+  \vspace{-0.1em}
+
+\end{frame}
+
+% --- Vision-language grounding background for the V-JEPA 2 alignment stage ---
+\begin{frame}{Connecting a Video Encoder to an LLM}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{Visual Question Answering (VQA):} answer natural-language questions about an image or video (``What is the person about to pick up?'').
+    \item Standard recipe (LLaVA-style): keep the \textbf{vision encoder frozen} (or lightly tuned), train a small \textbf{projector} that maps visual tokens into the LLM's embedding space, then instruction-tune on paired visual--text data.
+    \item V-JEPA 2 follows this pattern: a small \textbf{MLP projector} maps the encoder's video tokens into the LLM's embedding space ($\sim$8B-parameter Llama backbone), and for the best results the coupled stack, \emph{including the encoder}, is then trained end-to-end on video--text data.
+    \item Note that the JEPA encoder is \textbf{pre-trained without any language supervision}; grounding is added \emph{afterwards} (projector warm-up, then instruction tuning that also updates the encoder).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{V-JEPA 2: Training Stage 1 (Pre-training)}
+  \centering
+  \includegraphics[width=0.9\linewidth,height=0.55\textheight,keepaspectratio]{images/jepa/vjepa2_paper_fig2_multistage.png}\\[0.25em]
+  {\scriptsize Assran et al.\ (2025): multistage training.}
+  {\footnotesize
+  \begin{itemize}
+    \item \textbf{V-JEPA 2:}
+    \begin{itemize}   
+      \item Video clips divided into tokens; a subset is masked.
+      \item Encoder processes masked sequence to produce token embeddings.
+      \item Mask tokens concatenated with encoder outputs.
+      \item Predictor regresses to targets computed by an EMA encoder using $L_1$ loss.
+    \end{itemize}
+  \end{itemize}
+  }
+\end{frame}
+
+\begin{frame}{V-JEPA 2: Training Stage 2 (Action-Conditioned)}
+  \centering
+  \includegraphics[width=0.9\linewidth,height=0.55\textheight,keepaspectratio]{images/jepa/vjepa2_paper_fig2_multistage.png}\\[0.25em]
+  {\scriptsize Assran et al.\ (2025): multistage training.}
+  {\footnotesize
+  \begin{itemize}
+    \item \textbf{V-JEPA 2-AC:}
+    \begin{itemize}
+      \item Freeze pretrained encoder and train action-conditioned predictor on top ($<$62 hours of unlabeled robot trajectories).
+      \item Use autoregressive prediction to model future frame representations based on past frames, actions, and end-effector states.
+    \end{itemize}
+  \end{itemize}
+  }
+\end{frame}
+
+% --- V-JEPA 2-AC: planning at inference (completes the robotics story) ---
+\begin{frame}{V-JEPA 2-AC: Planning at Inference Time}
+  Once the action-conditioned predictor is trained, it works as a \emph{simulator in representation space}, and \textbf{planning} requires no task-specific training.
+  \vspace{0.3em}
+  \begin{enumerate}\itemsep0.25em
+    \item \textbf{Specify the goal as an image}; encode it to a goal representation $s_g$.
+    \item \textbf{Sample candidate action sequences}; roll each out through the predictor to get predicted future representations.
+    \item \textbf{Score} each rollout by the ($L_1$) distance between its predicted final state and $s_g$; refine the action distribution toward the best rollouts (\textbf{cross-entropy method, CEM}).
+    \item \textbf{Execute only the first action}, observe, and \textbf{re-plan}: receding-horizon \textbf{model predictive control}, i.e.\ the multistep world-model loop shown earlier.
+  \end{enumerate}
+  \vspace{0.3em}
+  \begin{itemize}\itemsep0.2em
+    \item Result: \textbf{zero-shot} pick-and-place with Franka arms in labs \textbf{never seen in training}, with no rewards and no demonstrations in the target environment (as claimed in the paper).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{V-JEPA 2: Performance}
+  \centering
+  \vspace{0.3em}
+  \includegraphics[width=0.9\linewidth,height=0.7\textheight,keepaspectratio]{images/jepa/vjepa2_paper_fig3_performance.png}
+  \linebreak
+  {\scriptsize Meta AI, \href{https://ai.meta.com/research/vjepa/}{V-JEPA research page} (2025): V-JEPA 2 performance summary; underlying numbers from Assran et al.\ (2025).}
+\end{frame}
+
+\begin{frame}{V-JEPA 2: Headline Results}
+  \begin{itemize}\itemsep0.28em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Fine-grained motion:} Something-Something v2 top-1 \textbf{77.3} (paper-reported).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Action anticipation:} Epic-Kitchens-100 recall@5 \textbf{39.7}, described as strong vs.\ prior task-specialized models.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Video QA (after LLM alignment):} e.g.\ PerceptionTest \textbf{84.0}, TempCompass \textbf{76.9} at the \textbf{8B-parameter scale} (ViT-g encoder + Llama 3.1 8B LLM; paper-reported).
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Robotics:} V-JEPA 2-AC trained on \textbf{$<$62 hours} of Droid-style trajectories; \textbf{zero-shot} Franka pick--place demos in \textbf{unseen labs} without environment-specific teleoperation or task rewards (as claimed in the paper abstract).
+  \end{itemize}
+  {\scriptsize Treat numbers as \textbf{snapshot} results from Assran et al.; see \href{https://arxiv.org/pdf/2506.09985}{PDF} for protocols and ablations.}
+\end{frame}
+% ---- sections/jepa/extensions ----
+\begin{frame}{Beyond ViT Backbones: Point-JEPA and CNN-JEPA}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \begin{itemize}\itemsep0.32em
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Point-JEPA:} applies the JEPA recipe to \textbf{unordered 3D point sets}; uses spatial proximity and masking in the point domain so the model predicts \textbf{latent structure} of masked regions from geometric context (not pixels).
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{CNN-JEPA:} keeps \textbf{convolutional} encoders (sparse, translation-friendly) while retaining \textbf{latent prediction} rather than pixel reconstruction; useful when ViTs are not the deployment backbone.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \begin{itemize}\itemsep0.32em
+      \item[\textcolor{red}{$\blacktriangleright$}] Related 3D SSL: \textbf{Sonata} (2025) pursues highly reliable point representations from large-scale self-supervision; complementary reading for geometry-heavy applications.
+      \item[\textcolor{red}{$\blacktriangleright$}] \textbf{VL-JEPA} extends the same \textbf{predictive latent} philosophy to \textbf{vision--language} setups: build world models that couple visual structure with language for richer situational understanding.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% --- More modalities: motion and audio ---
+\begin{frame}{More Modalities: MC-JEPA (Motion) and A-JEPA (Audio)}
+  \begin{itemize}\itemsep0.32em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{MC-JEPA} (Bardes et al., 2023): learns \textbf{motion} and \textbf{content} jointly with a \emph{shared} encoder. One branch estimates \textbf{optical flow} between frames (a JEPA-style prediction task in feature space), the other learns content features (VICReg-style regularization); each objective improves the other.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{A-JEPA} (Fei et al., 2023): applies the masked latent-prediction recipe to \textbf{audio}: mel-spectrograms are patchified like images, and the model predicts representations of masked time--frequency regions (with a curriculum masking strategy).
+    \item[\textcolor{red}{$\blacktriangleright$}] The JEPA recipe is \textbf{modality-agnostic}: masking plus latent prediction applies to images, video, point clouds, audio, and motion.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Video SSL Efficiency: Frozen Teachers (SALT)}
+  \begin{itemize}\itemsep0.3em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{SALT} (\emph{Static-teacher Asymmetric Latent Training}, Li et al., 2025) uses a \textbf{two-stage recipe:} (i) train a teacher with a \textbf{pixel reconstruction} objective under V-JEPA-style masking; (ii) \textbf{freeze} the teacher and train a student to predict teacher latents on masked regions.
+    \item[\textcolor{red}{$\blacktriangleright$}] Reported benefits: simpler optimization than coupled EMA schedules, favorable \textbf{accuracy--compute} trade-offs in frozen evaluation, and student quality surprisingly robust to teacher size.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SALT: Two-Stage Recipe for Video SSL (Stage 1)}
+  \centering
+  \includegraphics[width=0.99\linewidth, height=0.45\textheight, keepaspectratio]{images/jepa/SALT_stages1_2_diagram.png}
+  \linebreak
+  {\scriptsize Reference: Li et al.\ (2025) SALT, \href{https://arxiv.org/pdf/2509.24317}{arXiv:2509.24317}, Fig.\ 1.}
+  \begin{itemize}\footnotesize
+    \item \textbf{Goal:} Train a \textbf{teacher encoder} to robustly reconstruct masked video regions \emph{at the pixel level}.
+    \item \textbf{Approach:} Use a \textbf{V-JEPA-style masking} scheme; teach the encoder to infill missing pixels based on visible context.
+    \item \textbf{Outcome:} Teacher encoder learns to summarize temporal and spatial structure, producing feature-rich latent representations.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SALT: Two-Stage Recipe for Video SSL (Stage 2)}
+  \centering
+  \includegraphics[width=0.99\linewidth, height=0.45\textheight, keepaspectratio]{images/jepa/SALT_stages1_2_diagram.png}
+  \linebreak
+  {\scriptsize Reference: Li et al.\ (2025) SALT, \href{https://arxiv.org/pdf/2509.24317}{arXiv:2509.24317}, Fig.\ 1.}
+  \begin{itemize}\footnotesize
+    \item \textbf{Freeze} the teacher encoder weights.
+    \item Train a student to \textbf{predict teacher latent embeddings} of masked regions, using only visible context as input.
+    \item Mimics standard JEPA: loss is in \textbf{latent space}, not directly on pixels.
+  \end{itemize}
+\end{frame}
+% ---- sections/jepa/limitations ----
+% --- Limitations and critical perspective ---
+\begin{frame}{Limitations and a Critical Perspective}
+  \begin{itemize}\itemsep0.2em
+    \item \textbf{Full fine-tuning gap:} JEPA's advantage shows in \textbf{frozen} and \textbf{low-shot} probes; with full fine-tuning, reconstruction methods like MAE remain highly competitive on many benchmarks.
+    \item \textbf{Masking is a hand-tuned inductive bias:} block sizes, ratios, and spatio-temporal shapes must be re-designed per modality; the recipe still involves substantial engineering.
+    \item \textbf{EMA fragility:} coupled teacher--student schedules add hyperparameters and instability; this is the issue SALT's frozen-teacher recipe targets.
+    \item \textbf{Reconstruction may not be wasted:} generative models such as diffusion also learn strong representations; the claim that pixel-level losses waste capacity is a hypothesis rather than a settled result.
+    \item \textbf{V-JEPA 2's own reported limitations:} sensitivity to camera pose, drift over long planning horizons, and goals specified only as \textbf{images} (no language-conditioned planning).
+    \item \textbf{Source bias:} much of the JEPA narrative comes from a single lab (Meta / LeCun); read the claims and the emphasized benchmarks critically.
+  \end{itemize}
+\end{frame}
+% ---- sections/jepa/summary ----
+\begin{frame}{Summary}
+  \begin{itemize}\footnotesize
+    \item \textbf{JEPA: A new paradigm for Self-Supervised Learning}\\
+    Joint Embedding Predictive Architectures (JEPA) learn \emph{internal world models} by predicting \textbf{abstract representations} of masked or future regions, instead of raw data, enabling robust and efficient learning.
+    \item \textbf{Contrast to Classic SSL:} JEPA unifies ideas from contrastive (invariant) and generative SSL, but avoids pixel-level prediction.
+    \item \textbf{Strong Transfer:} Predicting stable, high-level embedding targets yields representations that excel at downstream tasks such as VQA, reasoning, and planning.
+    \item \textbf{Flexible Recipe:}\\
+    The JEPA framework extends to images (I-JEPA), video (V-JEPA, V-JEPA 2), point clouds (Point-JEPA), convolutional backbones (CNN-JEPA), and multimodal data (VL-JEPA).
+    \item \textbf{Active Areas:} Ongoing work explores efficient teachers (SALT), hierarchical and recurrent world models, multimodal fusion, and theoretical understanding of latent prediction.
+  \end{itemize}
+\end{frame}
+% ---- sections/jepa/open_problems ----
+% % --- Discussion and Open Problems ---
+\begin{frame}{Open Problems and Research Directions}
+  \begin{itemize}\itemsep0.28em
+    \item \textbf{Masking and targets:} How much to mask, where, and at what semantic scale (patch vs.\ object vs.\ clip)?
+    \item \textbf{Long horizon:} Original V-JEPA focused on short clips; \textbf{V-JEPA 2} pushes scale and adds action-conditioned planning (V-JEPA~2-AC), but long-horizon world models remain open.
+    \item \textbf{Multimodal fusion:} aligning audio, language, and video under JEPA-style latent prediction without collapsing modalities.
+    \item \textbf{Theory:} when does latent prediction provably recover predictable structure, and when do shortcuts dominate?
+    \item \textbf{Deployment:} latency, memory, and hardware-aware training for billion-scale video corpora.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Further Study: Courses, Surveys, and Primary Readings}
+  \footnotesize
+  \begin{itemize}\itemsep0.22em
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Stanford CS231n}, Lecture 12 (SSL history, pretext tasks, linear probing): \href{https://cs231n.stanford.edu/2024/slides/2024/lecture_12.pdf}{slides}.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Berkeley CS294-158}, Deep Unsupervised Learning (likelihood models $\rightarrow$ non-generative SSL): \href{https://sites.google.com/view/berkeley-cs294-158-sp20/home}{SP20 site}.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{CMU 11-785} Intro to Deep Learning / \textbf{DLSys} lecture hub: \href{https://deeplearning.cs.cmu.edu/}{deeplearning.cs.cmu.edu}, \href{https://dlsyscourse.org/lectures/}{dlsyscourse.org}.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{MIT 6.S191} Introduction to Deep Learning: \href{https://introtodeeplearning.com/}{introtodeeplearning.com}.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{Survey (ViT + SSL):} mechanisms taxonomy for vision transformers, \href{https://arxiv.org/abs/2408.17059}{arXiv:2408.17059}.
+    \item[\textcolor{red}{$\blacktriangleright$}] \textbf{LeCun lecture deck} (Les Houches / world-model narrative): \href{https://leshouches2022.github.io/SLIDES/lecun-20220720-leshouches-03.pdf}{PDF}.
+  \end{itemize}
+\end{frame}
+
+% ---- sections/jepa/references ----
+% --- References ---
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{enumerate}\itemsep0.08em
+    \item Assran et al., ``Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture,'' CVPR 2023. \href{https://arxiv.org/abs/2301.08243}{arXiv:2301.08243}
+    \item Bardes et al., ``Revisiting Feature Prediction for Learning Visual Representations from Video,'' 2024. \href{https://arxiv.org/abs/2404.08471}{arXiv:2404.08471}
+    \item LeCun, ``A Path Towards Autonomous Machine Intelligence,'' OpenReview 2022. \href{https://openreview.net/forum?id=BZ5a1r-kVsf}{OpenReview}
+    \item Meta AI, ``I-JEPA: The first AI model based on Yann LeCun's vision for more human-like AI,'' \emph{AI at Meta} blog, 2023. \href{https://ai.meta.com/blog/yann-lecun-ai-model-i-jepa}{ai.meta.com}
+    \item Meta AI, ``Yann LeCun on a vision to make AI systems learn and reason like animals and humans,'' \emph{AI at Meta} blog. \href{https://ai.meta.com/blog/yann-lecun-advances-in-ai-research/}{ai.meta.com}
+    \item Meta AI, ``Introducing V-JEPA 2,'' V-JEPA research hub. \href{https://ai.meta.com/research/vjepa/}{ai.meta.com/research/vjepa}
+    \item Assran et al., ``V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning,'' 2025. \href{https://arxiv.org/abs/2506.09985}{arXiv:2506.09985}
+    \item ``Tutorial on Joint Embedding Predictive Architectures (JEPA),'' TechRxiv. \href{https://www.techrxiv.org/doi/10.36227/techrxiv.176469421.19270944}{DOI:10.36227/techrxiv.176469421.19270944}
+    \item Kalapos \& Gyires-Tóth, ``CNN-JEPA: Self-Supervised Pretraining Convolutional Neural Networks Using Joint Embedding Predictive Architecture,'' 2024. \href{https://arxiv.org/abs/2408.07514}{arXiv:2408.07514}
+    \item Saito et al., ``Point-JEPA: A Joint Embedding Predictive Architecture for Self-Supervised Learning on Point Cloud,'' 2024. \href{https://arxiv.org/abs/2404.16432}{arXiv:2404.16432}
+    \item Wu et al., ``Sonata: Self-Supervised Learning of Reliable Point Representations,'' CVPR 2025. \href{https://arxiv.org/abs/2503.16429}{arXiv:2503.16429}
+    \item Li et al., ``Rethinking JEPA: Compute-Efficient Video SSL with Frozen Teachers'' (SALT), ICLR 2026 (Apple ML Research). \href{https://arxiv.org/abs/2509.24317}{arXiv:2509.24317}
+    \item Khan et al., ``A Survey of the Self Supervised Learning Mechanisms for Vision Transformers,'' 2024. \href{https://arxiv.org/abs/2408.17059}{arXiv:2408.17059}
+    \item Meta AI, ``V-JEPA: The next step toward advanced machine intelligence,'' \emph{AI at Meta} blog, 2024. \href{https://ai.meta.com/blog/v-jepa-yann-lecun-ai-model-video-joint-embedding-predictive-architecture/}{ai.meta.com}
+    \item Bardes, Ponce \& LeCun, ``MC-JEPA: A Joint-Embedding Predictive Architecture for Self-Supervised Learning of Motion and Content Features,'' 2023. \href{https://arxiv.org/abs/2307.12698}{arXiv:2307.12698}
+    \item Fei et al., ``A-JEPA: Joint-Embedding Predictive Architecture Can Listen,'' 2023. \href{https://arxiv.org/abs/2311.15830}{arXiv:2311.15830}
+    \item Chen et al., ``VL-JEPA: Joint Embedding Predictive Architecture for Vision-language,'' 2025. \href{https://arxiv.org/abs/2512.10942}{arXiv:2512.10942}
+    \item He et al., ``Masked Autoencoders Are Scalable Vision Learners,'' CVPR 2022.
+    \item Bao et al., ``BEiT: BERT Pre-Training of Image Transformers,'' ICLR 2022.
+    \item Baevski et al., ``data2vec: A General Framework for Self-supervised Learning in Speech, Vision and Language,'' ICML 2022.
+    \item Chen et al., ``A Simple Framework for Contrastive Learning of Visual Representations (SimCLR),'' ICML 2020.
+    \item Grill et al., ``Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning (BYOL),'' NeurIPS 2020.
+    \item Caron et al., ``Emerging Properties in Self-Supervised Vision Transformers (DINO),'' ICCV 2021.
+    \item Zhou et al., ``iBOT: Image BERT Pre-Training with Online Tokenizer,'' ICLR 2022.
+    \item Bardes, Ponce \& LeCun, ``VICReg: Variance-Invariance-Covariance Regularization for Self-Supervised Learning,'' ICLR 2022.
+    \item Garrido et al., ``On the Duality Between Contrastive and Non-Contrastive Self-Supervised Learning,'' ICLR 2023. \href{https://arxiv.org/abs/2206.02574}{arXiv:2206.02574}
+    \item Devlin et al., ``BERT,'' NAACL 2019.
+    \item Dosovitskiy et al., ``An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale (ViT),'' ICLR 2021.
+    \item Stanford CS231n, Lecture 12 slides (SSL). \href{https://cs231n.stanford.edu/2024/slides/2024/lecture_12.pdf}{PDF}
+    \item UC Berkeley CS294-158 (SP20), Deep Unsupervised Learning. \href{https://sites.google.com/view/berkeley-cs294-158-sp20/home}{course site}
+    \item CMU 11-785 Deep Learning. \href{https://deeplearning.cs.cmu.edu/}{deeplearning.cs.cmu.edu}
+    \item MIT 6.S191 Introduction to Deep Learning. \href{https://introtodeeplearning.com/}{introtodeeplearning.com}
+    \item Vert, A.\ \& Kuka, V., ``What Is JEPA? LeCun Architecture \& World Models,'' \emph{Turing Post}, 2026. \href{https://www.turingpost.com/p/jepa}{turingpost.com}
+    \item LeCun, Les Houches lecture slides (AMI / world models). \href{https://leshouches2022.github.io/SLIDES/lecun-20220720-leshouches-03.pdf}{PDF}
+    \item LeCun, ``From Machine Learning to Autonomous Intelligence / Objective-Driven AI,'' LMU M\"unchen \& Bayerische Akademie der Wissenschaften, 29 Sep 2023 (lecture slides).
+    \item LeCun, ``Objective-Driven AI: Towards AI systems that can learn, remember, reason, plan, have common sense, yet are steerable and safe,'' Ding-Shum Lecture, Harvard University, 28 Mar 2024 (lecture slides).
+  \end{enumerate}
+\end{frame}
+
+\end{document}

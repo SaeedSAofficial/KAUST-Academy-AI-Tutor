@@ -1,0 +1,895 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/04_Policy_Optimization.pdf
+% Flattened from LaTeX/Reinforcement_Learning/04_Policy_Optimization.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Policy Optimization]{Policy Optimization: Actor-Critic to PPO}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% The Two Worlds Venn (a2c_2.png) appears in its pedagogical context in
+% two_worlds.tex; the standalone teaser copy here was a duplicate (removed).
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/policy-optimization/recap ----
+\section{Recap}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{Recap (REINFORCE)}
+\end{frame}
+
+\begin{frame}{Recap: Vanilla Policy Gradient \& REINFORCE}
+\begin{itemize}
+    \item \textbf{The objective is unchanged from REINFORCE} --- maximize the expected discounted return:
+    $$\mathcal{J}(\theta) = \mathbb{E} \left [ \sum_{t \geq 0} \gamma^t r_t \mid \pi_\theta \right ], \qquad \theta^{\star} = \arg\max_\theta \mathcal{J}(\theta)$$
+    \item We derived its gradient and, after variance reduction, ended at the estimator:
+    $$\nabla_\theta \mathcal{J}(\theta) \approx \sum_{t \geq 0} A^{\pi}(s_t, a_t)\, \nabla_\theta \log \pi_\theta(a_t|s_t)$$
+    \item $A^{\pi}(s,a) = Q^{\pi}(s,a) - V^{\pi}(s)$ is the \textbf{advantage function} --- the best baseline
+    \item Using $A^{\pi}$ instead of raw returns reduces variance without introducing bias
+    \item \textbf{The open question we ended on:} how do we actually estimate $A^{\pi}$?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: What Today Delivers}
+\begin{itemize}
+    \item \textbf{Today we cash that promise.}
+    \item We learn a critic $V_\phi$ alongside the policy --- this is the \textbf{Actor-Critic} architecture
+    \item Good news: we only need to learn $V^{\pi}$, not $Q^{\pi}$ --- one network, one output per state
+    \item The critic is trained by \textbf{TD learning} (which we unpack in a few slides); its one-step error is what gives us an online, low-variance estimate of $A^{\pi}$
+    \item Then we scale up: A2C/A3C $\rightarrow$ trust region (TRPO) $\rightarrow$ clipped objective (PPO)
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \begin{itemize}
+        \setlength{\itemsep}{0.55em}
+        \item Explain \textbf{TD learning} --- what the TD error is, why the critic is trained on its \emph{square}, and how it connects to the Q-learning update from value-based methods
+        \item Explain why a learned critic reduces variance and enables online updates (\textbf{Actor-Critic}), and derive the TD-residual estimate of the advantage
+        \item Use $\lambda$ (\textbf{GAE}) to trade bias against variance, and read $\hat{A}_t$ as ``how much better than usual this action turned out''
+        \item Describe \textbf{A2C} and A3C at a high level and identify when each is preferred
+        \item Explain why we need a \textbf{surrogate objective} $\mathcal{L}(\theta) = \mathbb{E}_t[r_t(\theta)\hat{A}_t]$ to score a candidate policy from already-collected data --- and why it is only trustworthy nearby
+        \item State the \textbf{TRPO} trust-region constraint, and why its cost is what motivates PPO
+        \item Implement the \textbf{PPO} clipped objective, and identify the three terms of its combined loss
+    \end{itemize}
+\end{frame}
+% Part 1: Actor-Critic --- build the full 1-step algorithm first, then improve
+% the advantage estimate. (GAE used to land before students had seen the
+% algorithm at all, which made it read as an unmotivated detour.)
+% ---- sections/policy-optimization/two_worlds ----
+\section{Actor-Critic Methods}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{Actor-Critic Methods}
+\end{frame}
+
+\begin{frame}{The Two Worlds of RL}
+\begin{figure}
+\centering
+\includegraphics[width=0.7\textwidth,height=0.6\textheight,keepaspectratio]{images/policy-optimization/a2c_2.png}
+\end{figure}
+\begin{itemize}
+    \item \textbf{Value-based} methods (Q-learning, DQN): learn $V$ or $Q$, derive policy implicitly
+    \item \textbf{Policy-based} methods (REINFORCE): learn $\pi_\theta$ directly, no value function
+    \item \textbf{Actor-Critic} sits at the intersection: learn \emph{both} a policy \emph{and} a value function
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/baselines_to_critics ----
+\begin{frame}{From Baselines to Critics}
+\begin{itemize}
+    \item From REINFORCE: subtracting a \textbf{state-dependent baseline} $b(s)$ from the reward-to-go reduces variance with zero bias:
+    $$\nabla_\theta \mathcal{J}(\theta) \approx \sum_{t \geq 0} \Bigl( \underbrace{\textstyle\sum_{t' \geq t} \gamma^{t'-t} r_{t'}}_{\text{reward-to-go}} - b(s_t) \Bigr)\, \nabla_\theta \log \pi_\theta(a_t|s_t)$$
+    \pause
+    \item The reward-to-go is one \emph{sampled} rollout starting from $(s_t, a_t)$. Its \emph{expectation} is, by definition, the Q-value: $Q^{\pi}(s_t,a_t) = \mathbb{E}\!\left[\sum_{t' \geq t} \gamma^{t'-t} r_{t'} \mid s_t, a_t, \pi\right]$
+    \item So the same estimator, written in expectation, is:
+    $$\nabla_\theta \mathcal{J}(\theta) = \mathbb{E}_t\!\left[\bigl(Q^{\pi}(s_t,a_t) - b(s_t)\bigr)\, \nabla_\theta \log \pi_\theta(a_t|s_t)\right]$$
+    \item Best choice of baseline: $b(s) = V^{\pi}(s)$, giving the advantage $A^{\pi}(s,a) = Q^{\pi}(s,a) - V^{\pi}(s)$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{From Baselines to Critics}
+\begin{itemize}
+    \item So the ideal weight on each $\nabla_\theta \log \pi_\theta(a_t|s_t)$ is $A^{\pi}(s_t,a_t) = Q^{\pi}(s_t,a_t) - V^{\pi}(s_t)$
+    \item But we don't know $V^{\pi}$ --- we have to \textbf{learn it}
+    \item This turns the baseline into a \textbf{critic}: a second network $V_\phi(s)$ trained alongside the actor $\pi_\theta$
+    \vspace{0.5em}
+    \item \textbf{Actor} $\pi_\theta(a|s)$: selects actions, updated by the policy gradient (as in REINFORCE)
+    \item \textbf{Critic} $V_\phi(s)$: evaluates states, updated by \textbf{TD learning} --- the subject of the next slide
+    \pause
+    \vspace{0.5em}
+    \item \textbf{Why only $V$, and not $Q$ as well?} $A^{\pi} = Q^{\pi} - V^{\pi}$ looks like it needs both. It doesn't: one observed reward plus the critic at the next state already stands in for $Q^{\pi}$. That is exactly what the TD error does.
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/td_learning ----
+% Introduces TD learning before it is used to train the critic.
+% The value-based lectures used TD updates (Q-learning, SARSA, DQN) without ever naming them,
+% so this slide names the idea and connects it to what students already saw.
+\begin{frame}{What Is TD Learning? (You Have Already Seen It)}
+\textbf{Temporal Difference (TD) learning} = update a prediction using a \emph{later, better-informed} prediction, instead of waiting for the final outcome.
+\vspace{0.4em}
+\begin{itemize}
+    \item \textbf{Monte Carlo:} to learn ``how good is $s_t$?'', play the episode to the end and use the actual \textbf{reward-to-go} $R_t = \sum_{t' \geq t} \gamma^{t'-t} r_{t'}$ --- the same quantity REINFORCE used. Correct on average, but you wait, and the answer swings wildly.
+    \item \textbf{TD:} take \emph{one} step. You now know the real reward $r_t$ and you can look up your own estimate of the next state. That combination is already a better estimate of $s_t$'s value than your current guess:
+    $$\underbrace{V_\phi(s_t)}_{\text{old guess}} \quad\text{vs.}\quad \underbrace{r_t + \gamma V_\phi(s_{t+1})}_{\text{TD target: 1 real reward + guess for the rest}}$$
+    \item The gap between them is the \textbf{TD error}:
+    $$\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$$
+    \item Using your own later estimate inside the target is called \textbf{bootstrapping}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{TD Learning: The Same Rule as Q-Learning and SARSA}
+\begin{itemize}
+    \item Every value-based update in this course has been a TD update --- we simply had not named it:
+    \begin{align*}
+        \textbf{Q-learning:}\quad & Q(s,a) \leftarrow Q(s,a) + \alpha \big[\, r + \gamma \max_{a'} Q(s',a') - Q(s,a) \,\big] \\
+        \textbf{SARSA:}\quad & Q(s,a) \leftarrow Q(s,a) + \alpha \big[\, r + \gamma Q(s',a') - Q(s,a) \,\big] \\
+        \textbf{TD for our critic:}\quad & V_\phi(s_t) \leftarrow V_\phi(s_t) + \alpha \big[\, \underbrace{r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)}_{\delta_t} \,\big]
+    \end{align*}
+    \item Same shape every time: \emph{move the prediction a little toward the target}. We first called the bracket the \textbf{Bellman error}; for a one-step sample it is the TD error.
+    \pause
+    \item \textbf{Why TD suits an actor-critic:} it gives a learning signal at \emph{every} timestep (no waiting for the episode to end), and it works in continuing tasks with no terminal state.
+    \item \textbf{The catch:} the target contains our own guess $V_\phi(s_{t+1})$. If the critic is wrong, we are chasing a wrong target --- TD is \textbf{biased} but \textbf{low variance}, the mirror image of Monte Carlo.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Training the Critic: Why the \emph{Squared} Error?}
+The critic is trained by gradient descent on the \emph{squared} TD error --- the DQN loss $\big(y_i - Q\big)^2$, applied to $V$:
+$$\mathcal{L}(\phi) = \mathbb{E}_t\!\left[\delta_t^2\right] = \mathbb{E}_t\!\left[\bigl(\underbrace{r_t + \gamma V_\phi(s_{t+1})}_{\text{target } y_t} - V_\phi(s_t)\bigr)^2\right]$$
+\begin{itemize}
+    \item \textbf{Why not just $\delta_t$?} It is signed --- over-estimates give $\delta_t < 0$, under-estimates $\delta_t > 0$ --- so over a batch they \emph{cancel}: a critic wrong in both directions would report a loss of zero.
+    \pause
+    \item \textbf{Why not $|\delta_t|$?} Non-negative too, but its gradient has constant magnitude (a tiny error and a huge one pull equally hard) and is undefined at $0$. Squaring gives $\nabla_\phi \mathcal{L} = -2\,\mathbb{E}[\delta_t\, \nabla_\phi V_\phi(s_t)]$: \textbf{the correction scales with the size of the mistake} --- the ``nudge by $\alpha\,\delta_t$'' rule above.
+    \pause
+    \item \textbf{The deeper reason:} $V^{\pi}(s)$ \emph{is} an expectation, and the minimizer of a squared error is exactly the mean of the target --- squared error is the loss whose optimum is the quantity we want. ($|\delta_t|$ would converge to the \emph{median} return.)
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/td_advantage ----
+\begin{frame}{The TD Residual as Advantage}
+\begin{itemize}
+    \item We introduced $\delta_t$ as the critic's \emph{training} signal. Here is the second, less obvious role it plays --- the one that makes actor-critic work:
+    $$\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t) \qquad \text{(the \textbf{TD residual})}$$
+    \item When $V_\phi = V^{\pi}$ (a perfect critic), the \textbf{expected} TD residual equals the advantage:
+    \begin{align*}
+        \mathbb{E}\!\left[\delta_t \mid s_t, a_t\right]
+        &= r(s_t,a_t) + \gamma \mathbb{E}_{s_{t+1}}\!\left[V^{\pi}(s_{t+1})\right] - V^{\pi}(s_t) \\
+        &= Q^{\pi}(s_t,a_t) - V^{\pi}(s_t) \;=\; A^{\pi}(s_t,a_t)
+    \end{align*}
+    where $r(s_t,a_t) = \mathbb{E}[r_t \mid s_t, a_t]$ is the expected reward function. In practice we use the observed $r_t$ and a learned $V_\phi$, so $\delta_t$ is an approximation of $A^{\pi}$.
+    \pause
+    \item So we can use $\delta_t$ as a \textbf{low-variance, online} estimate of $A^{\pi}$ --- no full trajectory needed
+    \item This is what REINFORCE left open: we now have a way to estimate $A^{\pi}$ at every timestep
+    \vspace{0.5em}
+    \item \textbf{One number, two jobs:} $\delta_t$ trains the critic (via $\mathcal{L}(\phi) = \mathbb{E}_t[\delta_t^2]$) \emph{and} weights the actor's gradient. That is the whole actor-critic loop.
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/actor_critic_algorithm ----
+\begin{frame}{Actor-Critic Algorithm}
+\begin{columns}
+\begin{column}{0.54\textwidth}
+\begin{algorithm}[H]
+\scriptsize
+\caption{One-step Actor-Critic (online)}
+Initialise actor $\theta$, critic $\phi$\;
+\For{each episode}{
+    observe initial state $s_0$\;
+    \For{$t = 0, 1, 2, \dots$}{
+        sample $a_t \sim \pi_\theta(\cdot|s_t)$\;
+        take $a_t$, observe $r_t, s_{t+1}$\;
+        $\delta_t \leftarrow r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$\;
+        $\theta \leftarrow \theta + \alpha_\theta\, \nabla_\theta \log \pi_\theta(a_t|s_t)\, \delta_t$\;
+        $\phi \leftarrow \phi - \alpha_\phi\, \delta_t\, \nabla_\phi V_\phi(s_t)$\;
+    }
+}
+\end{algorithm}
+\end{column}
+\begin{column}{0.43\textwidth}
+\begin{itemize}
+    \item \textbf{Actor} steps along the policy gradient, weighted by $\delta_t$
+    \item \textbf{Critic} regresses $V_\phi(s_t)$ toward $r_t + \gamma V_\phi(s_{t+1})$
+    \item The same $\delta_t$ drives \emph{both} updates --- no full trajectory needed
+    \item Note the signs: the actor \emph{ascends} ($+$) to maximize return; the critic \emph{descends} ($-$) to minimize $\mathbb{E}[\delta_t^2]$
+    \item This is the pure \textbf{1-step TD} form. It is complete and it works --- but the single $\delta_t$ is a crude advantage estimate, which is what we fix next
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+% ---- sections/policy-optimization/why_actor_critic ----
+\begin{frame}{Why Actor-Critic Helps}
+\begin{itemize}
+    \item \textbf{Variance reduction vs REINFORCE:} the TD residual $\delta_t$ is a much lower-variance signal than REINFORCE's reward-to-go minus baseline, $R_t - b(s_t)$, because it bootstraps off $V_\phi$ rather than waiting for the full trajectory
+    \item \textbf{Online updates:} no need to wait until the end of an episode --- the critic provides a training signal at every timestep
+    \item \textbf{Bootstrapping:} propagating value estimates forward allows the agent to learn from partial trajectories and even in continuing (non-episodic) tasks
+    \pause
+    \item \textbf{Trade-off:} if $V_\phi$ is a bad critic, the TD residual is a biased advantage estimate --- the actor is being guided by a noisy critic
+    \item Both networks must be trained together carefully; instability can arise if the critic lags the actor
+    \item[$\Rightarrow$] So we have swapped REINFORCE's \emph{variance} problem for a \emph{bias} problem. Neither extreme is right --- the next section builds the dial between them.
+\end{itemize}
+\end{frame}
+% Part 1b: GAE --- motivated as the fix for the bias/variance dial
+% ---- sections/policy-optimization/gae_motivation ----
+% Motivates GAE. Without this, the n-step / GAE slides arrive with no stated
+% problem to solve; the question they answer is "how far do we look ahead
+% before handing off to the critic?".
+\section{Better Advantage Estimates (GAE)}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{Better Advantage Estimates}
+\end{frame}
+
+\begin{frame}{The Question We Have Been Dodging: How Far Do We Look Ahead?}
+The actor's update is only as good as the number $\hat{A}_t$ we multiply it by. We have met \textbf{two} ways to produce that number, and they are opposite extremes:
+\vspace{0.4em}
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\begin{block}{Monte Carlo (REINFORCE)}
+$$\hat{A}_t = \underbrace{R_t}_{\text{all real rewards}} - V_\phi(s_t)$$
+\vspace{-0.9em}
+\begin{center}\footnotesize $R_t = \sum_{t' \geq t} \gamma^{t'-t} r_{t'}$ (reward-to-go)\end{center}
+Never trusts the critic beyond $s_t$.\\
+$\Rightarrow$ \textbf{unbiased}, but every random event in the rest of the episode is baked into the number: \textbf{huge variance}.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{1-step TD (this lecture)}
+$$\hat{A}_t = \delta_t = \underbrace{r_t}_{\text{1 real reward}} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$$
+Trusts the critic completely after one step.\\
+$\Rightarrow$ \textbf{low variance}, but inherits every mistake $V_\phi$ makes: \textbf{biased}.
+\end{block}
+\end{column}
+\end{columns}
+\vspace{0.6em}
+\begin{itemize}
+    \item Neither is obviously right --- and \emph{which} is better changes \textbf{during training}: a freshly initialised critic is worthless (trust the real rewards), a well-trained one is excellent (trust the critic, keep the variance low).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why This Matters in Practice}
+\begin{itemize}
+    \item \textbf{Concrete failure of 1-step TD:} a robot knocks over a cup at step $t$, but the penalty only arrives at step $t{+}30$. The 1-step residual $\delta_t$ can only see that penalty \emph{through} $V_\phi(s_{t+1})$. If the critic has not learned about the delayed penalty yet, $\delta_t \approx 0$ --- the actor is told the disastrous action was fine.
+    \pause
+    \item \textbf{Concrete failure of Monte Carlo:} the same robot later gets a random $+100$ from an unrelated event at step $t{+}200$. That windfall is added to $\hat{A}_t$ for \emph{every} earlier action, good or bad --- pure noise drowning the real signal.
+    \pause
+    \vspace{0.4em}
+    \item[$\Rightarrow$] The real knob is: \textbf{how many real rewards do we look at before handing off to the critic?}
+    \item One step is one answer. The whole episode is another. \textbf{Everything in between is also allowed} --- and that family is what the next slide builds.
+    \item \textbf{Generalized Advantage Estimation (GAE)} is the standard way to navigate this family. It is not an exotic add-on: PPO, A2C, and nearly every modern on-policy implementation use it.
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/nstep_returns ----
+\begin{frame}{From $n$-step Returns to GAE}
+\vspace{-2mm}
+\begin{itemize}
+    \item Between 1-step TD and full Monte Carlo lies a whole family of \textbf{$n$-step advantage estimators}:
+    $$\hat{A}^{(n)}_t = \underbrace{r_t + \gamma r_{t+1} + \dots + \gamma^{n-1} r_{t+n-1} + \gamma^{n} V_\phi(s_{t+n})}_{n\text{-step return}} \;-\; V_\phi(s_t)$$
+    \begin{itemize}
+        \item Take $n$ real rewards, then hand off to the critic. Small $n$: low variance, high bias; large $n$: high variance, low bias
+        \item $n=1$ recovers $\delta_t$; $n=\infty$ recovers Monte Carlo --- our two extremes are just members of this family
+    \end{itemize}
+    \pause
+    \item Each $\hat{A}^{(n)}_t$ telescopes into a sum of TD residuals we already compute:
+    $$\hat{A}^{(n)}_t = \sum_{l=0}^{n-1} \gamma^{l}\, \delta_{t+l}$$
+    \item \textbf{So which $n$?} Any single choice is a hard cutoff --- full trust in real rewards up to step $n$, then abrupt total trust in the critic --- and it is one more hyperparameter to tune per task.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{GAE: Don't Pick $n$ --- Average Over All of Them}
+\begin{itemize}
+    \item \textbf{Generalized Advantage Estimation} takes a \textbf{weighted average of every $\hat{A}^{(n)}_t$}, with weights decaying geometrically at rate $\lambda \in [0,1]$ so shorter (lower-variance) estimates count most:
+    $$\hat{A}^{\mathrm{GAE}(\gamma,\lambda)}_t = (1-\lambda)\sum_{n=1}^{\infty} \lambda^{n-1}\, \hat{A}^{(n)}_t \;=\; \sum_{l=0}^{\infty} (\gamma\lambda)^l\, \delta_{t+l}$$
+    \pause
+    \item \textbf{Why an average helps:} no cliff at step $n$ --- the handover from real rewards to the critic is gradual, and no single $n$ has to be right.
+    \item \textbf{Why it is free:} the average looks expensive but --- via the telescoping on the previous slide --- collapses into \textbf{one discounted sum of the TD residuals we already have}. Same cost as 1-step TD.
+    \item $\lambda$ smoothly tunes the bias--variance trade-off (next slide: the limits)
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/gae_preview ----
+\begin{frame}{GAE: The Two Limits}
+\begin{itemize}
+    \item The single knob $\lambda$ in $\hat{A}^{\mathrm{GAE}(\gamma,\lambda)}_t = \sum_{l \geq 0} (\gamma\lambda)^l\, \delta_{t+l}$ interpolates the bias--variance trade-off:
+    \item $\lambda = 0$: pure 1-step TD --- low variance, biased
+    \item $\lambda = 1$: full Monte Carlo ($R_t - V_\phi(s_t)$) --- unbiased, high variance
+    \item $\lambda \approx 0.95$: standard in PPO implementations
+    \item \textbf{Read $\lambda$ as ``how much do I trust my critic?''} --- small $\lambda$ leans on $V_\phi$, large $\lambda$ leans on the observed rewards
+    \pause
+    \item \textbf{Computed backwards in one pass} over a rollout:
+    $$\hat{A}_t = \delta_t + \gamma\lambda\, \hat{A}_{t+1}, \qquad \hat{A}_T = 0$$
+    \item We write $\hat{A}_t$ for short: our \textbf{practical estimate} of the true advantage $A^{\pi}(s_t,a_t)$
+\end{itemize}
+\end{frame}
+% Part 2: A2C/A3C overview
+% ---- sections/policy-optimization/a2c ----
+\section{A2C and A3C}
+\begin{frame}{A2C: Synchronous Advantage Actor-Critic}
+\begin{itemize}
+    \item \textbf{Key idea:} run $N$ parallel actors sharing the same $\theta$ and $\phi$
+    \item All actors step simultaneously; gradients are aggregated and a single synchronous update is applied
+    \item The shared critic sees diverse experience from all environments --- more stable training signal
+    \vspace{0.5em}
+    \item \textbf{Policy loss:} $\mathcal{L}^{\pi}(\theta) = -\mathbb{E}_t\!\left[\log \pi_\theta(a_t|s_t)\, \hat{A}_t\right]$
+    \item \textbf{Value loss:} $\mathcal{L}^{V}(\phi) = \mathbb{E}_t\!\left[\delta_t^2\right]$
+    \vspace{0.5em}
+    \item A2C is what most modern Actor-Critic implementations actually use
+    \item Parallel actors de-correlate experience without a replay buffer (on-policy)
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/a3c ----
+\begin{frame}{A3C: Asynchronous Variant}
+\begin{itemize}
+    \item \textbf{A3C} (Mnih et al., 2016): Asynchronous Advantage Actor-Critic
+    \item Workers run asynchronously on CPU threads, applying gradients to a shared model without locks (Hogwild-style updates)
+    \item The asynchrony acts as an implicit decorrelation mechanism --- each worker is at a different point in its trajectory
+    \pause
+    \item \textbf{In practice:} A2C (synchronous) performs at least as well as A3C and is simpler to implement and reproduce
+    \item A3C's asynchrony introduces \textbf{gradient staleness}: a worker may apply a gradient computed under an older version of $\theta$
+    \pause
+    \item \textbf{Going forward:} we use A2C as the basis for PPO; A3C is historical context
+    \pause
+    \item But parallel actors only \emph{accelerate} data collection --- they do not fix the underlying issue that \textbf{a single gradient step can still destroy the policy}. That motivates the next section.
+\end{itemize}
+\end{frame}
+% Part 3: Trust region motivation
+% ---- sections/policy-optimization/step_size_matters ----
+\section{Why Big Steps Break Policies}
+\begin{frame}{Why Step Size Matters}
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\begin{figure}
+\centering
+\includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{images/policy-optimization/step_1.png}
+\end{figure}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{figure}
+\centering
+\includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{images/policy-optimization/step_2.png}
+\end{figure}
+\end{column}
+\end{columns}
+\vspace{0.5em}
+\begin{itemize}
+    \item A large gradient step in \emph{parameter space} can cause a catastrophically large shift in \emph{policy space}
+    \item Once a policy collapses (e.g., always picks one bad action), the agent collects bad data and the policy is hard to recover
+    \item We need to control how much the policy distribution changes, not just how much $\theta$ changes
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/surrogate_objective ----
+\section{The Surrogate Objective}
+% Bridge frame: the relative-performance identity used to appear with no
+% motivation. The chain is: we want small safe steps -> to take a step we must
+% be able to *score* a candidate policy from old data -> identity + importance
+% sampling give us exactly that score -> it is only valid nearby -> constraint.
+\begin{frame}{What We Actually Need Before We Can Take a Safe Step}
+\begin{itemize}
+    \item Last slide's conclusion: \emph{don't let the policy move too far in one update}. But to act on that we first need to answer a prior question:
+    \vspace{0.3em}
+    \item[] \begin{center}\textbf{Given a candidate $\pi_\theta$, how much better or worse is it than $\pi_{\theta_\text{old}}$ --- \emph{without running it}?}\end{center}
+    \vspace{0.3em}
+    \item Why we can't just run it: evaluating $\mathcal{J}(\theta)$ means collecting a fresh batch of rollouts for \emph{every} candidate $\theta$ we consider. That is prohibitively expensive --- and if the candidate is bad, we only find out by damaging the agent.
+    \vspace{0.3em}
+    \item[$\Rightarrow$] So we need a \textbf{score we can compute from the batch we already collected} --- a stand-in for $\mathcal{J}(\theta)$, called a \textbf{surrogate objective}. Next slide builds it from scratch.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Building That Score Out of What the Batch Already Contains}
+\textbf{What the batch contains:} for every timestep, the state $s_t$, the action $a_t$ we took, and $\hat{A}_t$ --- whether that action turned out better ($+$) or worse ($-$) than usual.
+\begin{itemize}
+    \item A candidate $\pi_\theta$ cannot change what happened. The \emph{only} thing it changes is \textbf{how likely each of those actions would have been}.
+    \pause
+    \item So the question collapses to: \emph{does $\pi_\theta$ put more probability on the actions that went well, and less on the ones that went badly?}
+    \pause
+    \item Measure that per action with the \textbf{probability ratio}:\footnotemark
+    $$r_t(\theta) = \frac{\pi_\theta(a_t|s_t)}{\pi_{\theta_\text{old}}(a_t|s_t)} \qquad
+    \begin{array}{l} 1 : \text{would take } a_t \text{ just as often} \\ 2 : \text{twice as often} \quad 0.5 : \text{half as often} \end{array}$$
+    \pause
+    \item Score each sample by \textbf{(how much more the new policy wants it) $\times$ (how good it was)}, and average:
+    $$\mathcal{L}(\theta) = \mathbb{E}_t\!\left[\, r_t(\theta)\; \hat{A}_t \,\right]$$
+\end{itemize}
+\footnotetext{$r_t(\theta)$ is the probability ratio, not the reward $r_t$ from earlier lectures --- distinguished by the $\theta$ argument.}
+\end{frame}
+
+\begin{frame}{Why Multiply? A Two-Action Batch}
+Every column is a number we can just compute: $\hat{A}_t$ from the critic, the probabilities by evaluating each network on $(s_t,a_t)$.
+\begin{center}
+\small
+\begin{tabular}{lccccc}
+\hline
+ & $\hat{A}_t$ & $\pi_{\theta_\text{old}}(a_t|s_t)$ & $\pi_\theta(a_t|s_t)$ & $r_t(\theta)$ & $r_t(\theta)\,\hat{A}_t$ \\
+\hline
+went well      & $+2.0$ & $0.20$ & $0.40$ & $2.0$ & $+4.0$ \\
+went badly     & $-1.0$ & $0.50$ & $0.40$ & $0.8$ & $-0.8$ \\
+\hline
+\end{tabular}
+\end{center}
+\begin{itemize}
+    \item $\mathcal{L}(\theta) = \tfrac{1}{2}(4.0 - 0.8) = +1.6 > 0$: the candidate \textbf{doubles down on what worked, backs off what didn't}. Ascending $\mathcal{L}$ searches for exactly that.
+    \pause
+    \item \textbf{Why the ratio is the right multiplier:} the batch was collected by the \emph{old} policy, so each action appears about as often as \emph{it} would have chosen it. If the new policy would pick that action twice as often, the sample should count twice. That re-counting is all the ratio does.
+    \pause
+    \item At $\theta = \theta_\text{old}$ every $r_t = 1$, so $\mathcal{L}$ starts at $\approx 0$ and its gradient is exactly the vanilla policy gradient. \textbf{This is the objective PPO maximizes.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why the Surrogate Only Works Nearby}
+$\mathcal{L}(\theta)$ is an \emph{approximation} of the true improvement, and it degrades in two ways as $\pi_\theta$ moves away from $\pi_{\theta_\text{old}}$:
+\vspace{0.3em}
+\begin{block}{1. The re-weighting becomes statistically useless}
+If $\pi_{\theta_\text{old}}(a|s)$ is tiny where $\pi_\theta(a|s)$ is large, $r_t(\theta)$ blows up: one rare sample gets an enormous weight and swings the entire gradient. The estimate stays unbiased but its \textbf{variance explodes}.
+\end{block}
+\begin{block}{2. We quietly swapped the state distribution}
+Importance sampling corrects for the \emph{actions}, but we still evaluate them at the states $\pi_{\theta_\text{old}}$ happened to visit. A very different policy visits very different states --- so the surrogate scores the new policy on a world it will no longer see.
+\end{block}
+\vspace{0.3em}
+\begin{itemize}
+    \item Both errors are \textbf{small when the two policies are close}, and unbounded when they are not.
+    \item[$\Rightarrow$] This is the principled version of ``big steps break things''. Everything that follows --- TRPO and PPO --- is one idea: \textbf{maximize $\mathcal{L}(\theta)$ while keeping $\pi_\theta$ close to $\pi_{\theta_\text{old}}$}, differing only in how ``close'' is enforced.
+\end{itemize}
+\end{frame}
+% Part 4: TRPO overview
+% ---- sections/policy-optimization/trpo ----
+\section{Trust Region Policy Optimization (TRPO)}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{TRPO}
+\end{frame}
+
+\begin{frame}{TRPO: KL Trust Region}
+TRPO writes ``improve, but don't move far'' as a \textbf{constrained optimization problem}:
+$$\underbrace{\max_\theta\; \mathcal{L}(\theta)}_{\text{what we want}} \quad \underbrace{\text{s.t.}}_{\text{``subject to''}} \quad \underbrace{\mathbb{E}_t\!\left[ D_{KL}\!\left(\pi_{\theta_\text{old}}(\cdot|s_t) \,\|\, \pi_\theta(\cdot|s_t)\right) \right] \leq \delta}_{\text{the rule the answer must obey}}$$
+\vspace{-0.5em}
+\begin{itemize}
+    \item \textbf{Reading it:} ``pick the $\theta$ that maximizes the surrogate $\mathcal{L}$, \emph{among only those} $\theta$ whose policy stays within $\delta$ of the old one.'' Without the constraint the maximizer is unbounded --- $\mathcal{L}$ keeps rewarding a bigger ratio.
+    \item \textbf{$D_{KL}(p \,\|\, q)$ (KL divergence)} measures how different two probability distributions are: $0$ when identical, growing as they disagree. Here it compares the old and new \emph{action distributions} in the same state $s_t$ --- so it measures change in \textbf{behaviour}, not in weights.
+    \item \textbf{$\delta$ is our step-size budget}\footnotemark --- a small number we choose (typically $0.01$), the radius of the \textbf{trust region}. Bigger $\delta$ = faster but riskier updates.
+\end{itemize}
+\footnotetext{Unrelated to the TD residual $\delta_t$ from earlier today --- unfortunate but standard notation; the KL bound never carries a time subscript.}
+\end{frame}
+
+\begin{frame}{TRPO: Why Nobody Uses It}
+\begin{itemize}
+    \setlength{\itemsep}{0.7em}
+    \item The constraint is on \textbf{behaviour} (``the policy must not change much''), but the only thing we can actually turn is the \textbf{weights}. Those are not the same thing: some weights barely affect what the agent does, others flip it completely.
+    \item So before every update TRPO has to work out the \textbf{conversion rate} between ``changed the weights this much'' and ``changed the behaviour this much'' --- that conversion table is the \textbf{Fisher information matrix}.
+    \pause
+    \item \textbf{The problem:} that table has one entry for every \emph{pair} of weights. A modest 1M-parameter network needs $10^{12}$ of them --- it cannot be built, let alone solved.
+    \item TRPO has clever machinery to avoid ever building it, but each update still costs several extra passes over the data plus a search to check the constraint was respected.
+    \pause
+    \item[$\Rightarrow$] \textbf{Great theory, painful engineering:} hundreds of lines of second-order code for one policy update. \emph{PPO's question: can we get the same ``don't move too far'' effect with a one-line change to the loss?}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{TRPO: Trust Region in Policy Space}
+\begin{center}
+\begin{tikzpicture}[scale=0.92]
+    % surrogate-objective improvement direction (background gradient hint)
+    \draw[->, gray!55, line width=3pt] (-3.3,-1.65) -- (3.5,1.75);
+    % gradient label: horizontal, parked in the clear lower-left wedge
+    % (below the arrow band and outside the KL ball)
+    \node[gray!75, anchor=north] at (-1.85,-1.7) {$\nabla \mathcal{L}$ (improvement direction)};
+
+    % KL trust region: a ball around theta_old
+    \draw[dashed, thick, blue!70] (0,0) circle (1.6);
+    \node[blue!70] at (-1.4,1.9) {KL ball, radius $\delta$};
+
+    % old policy --- label offset perpendicular to the arrow (lower-right clear zone)
+    \fill (0,0) circle (2.3pt);
+    \node[black] at (0.66,-0.74) {$\pi_{\theta_\text{old}}$};
+    \draw[gray!60, line width=0.4pt] (0.07,-0.05) -- (0.52,-0.58);
+
+    % constrained TRPO step: stops at the boundary
+    \draw[->, thick, blue!70!black] (0,0) -- (1.43,0.715);
+    \fill[blue!70!black] (1.43,0.715) circle (2.3pt);
+    \node[blue!70!black, below right=1pt] at (1.5,0.52) {$\pi_{\theta_\text{new}}$ (TRPO step)};
+
+    % unconstrained step: overshoots -> collapse
+    \draw[->, thick, red!75, dotted] (0,0) -- (2.95,1.475);
+    \fill[red!75] (2.95,1.475) circle (2.3pt);
+    \node[red!75, align=center] at (2.5,2.2) {unconstrained step\\$\Rightarrow$ policy collapse};
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+    \item Each update stays within a \textbf{KL ball} around $\pi_{\theta_\text{old}}$ (\emph{policy} space, not parameter space): the step climbs $\mathcal{L}$ but is clipped at the boundary, preventing the overshoot that collapses the policy
+\end{itemize}
+\end{frame}
+% Part 5: PPO focus
+% ---- sections/policy-optimization/ppo_idea ----
+\section{Proximal Policy Optimization (PPO)}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{PPO}
+\end{frame}
+
+\begin{frame}{PPO: First-Order Trust Region}
+\begin{itemize}
+    \item TRPO achieves monotonic improvement but requires second-order optimisation (conjugate gradient, Fisher matrix) --- expensive and complex to implement
+    \item \textbf{Question:} can we get TRPO-level stability with plain SGD?
+    \pause
+    \item \textbf{PPO} (Schulman et al., 2017) proposes two variants:
+    \begin{itemize}
+        \item \textbf{PPO-KL:} add a KL penalty to the objective and adapt the penalty coefficient $\beta$ over training
+        \item \textbf{PPO-Clip:} clip the probability ratio $r_t(\theta)$ to prevent large policy updates
+    \end{itemize}
+    \item PPO-Clip is the standard variant --- simpler, no hyperparameter tuning on $\beta$, works at least as well empirically
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/ppo_clipped_objective ----
+\begin{frame}{PPO Clipped Objective}
+\begin{itemize}
+    \item Recall the probability ratio: $r_t(\theta) = \dfrac{\pi_\theta(a_t|s_t)}{\pi_{\theta_\text{old}}(a_t|s_t)}$
+    \item The \textbf{PPO-Clip objective} is:
+    $$\mathcal{L}^{\mathrm{CLIP}}(\theta) = \mathbb{E}_t\!\left[ \min\!\left( r_t(\theta)\,\hat{A}_t,\; \mathrm{clip}(r_t(\theta), 1-\varepsilon, 1+\varepsilon)\,\hat{A}_t \right) \right]$$
+    \item $\varepsilon$ is a small hyperparameter (typically $\varepsilon = 0.2$)
+    \pause
+    \item \textbf{Why clip + min?}
+    \begin{itemize}
+        \item When $\hat{A}_t > 0$: clipping caps $r_t$ at $1+\varepsilon$, removing the incentive to increase the ratio further
+        \item When $\hat{A}_t < 0$: clipping floors $r_t$ at $1-\varepsilon$, removing the incentive to decrease the ratio further
+        \item The \textbf{min} ensures the objective is a lower bound --- we never benefit from going outside $[1-\varepsilon, 1+\varepsilon]$
+    \end{itemize}
+    \item This enforces a soft trust region without any second-order computation
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/ppo_clip_visualization ----
+\begin{frame}{Visualising the Clip}
+\begin{center}
+\begin{tikzpicture}
+\pgfplotsset{
+    width=5.8cm, height=4.2cm,
+    axis lines=center,
+    xlabel={$r_t(\theta)$},
+    xtick={0.8,1,1.2},
+    xticklabels={$1{-}\varepsilon$, $1$, $1{+}\varepsilon$},
+    tick label style={font=\small},
+    label style={font=\small},
+    title style={font=\small\bfseries},
+    xmin=0.4, xmax=1.8,
+    every axis/.append style={thick}
+}
+% Left plot: A > 0
+\begin{axis}[
+    at={(0,0)},
+    title={$\hat{A}_t > 0$},
+    ylabel={$\mathcal{L}^{\mathrm{CLIP}}$},
+    ymin=-0.1, ymax=0.6
+]
+\addplot[blue, very thick, domain=0.4:1.2] {x - 1};
+\addplot[blue, very thick, domain=1.2:1.8] {0.2};
+\addplot[dashed, gray, domain=0.4:1.8] {x - 1};
+\draw[dashed, gray] (axis cs:1.2,-0.1) -- (axis cs:1.2,0.6);
+\end{axis}
+
+% Right plot: A < 0
+\begin{axis}[
+    at={(6.5cm,0)},
+    title={$\hat{A}_t < 0$},
+    ylabel={$\mathcal{L}^{\mathrm{CLIP}}$},
+    ymin=-0.6, ymax=0.1
+]
+\addplot[red, very thick, domain=0.8:1.8] {-(x - 1)};
+\addplot[red, very thick, domain=0.4:0.8] {0.2};
+\addplot[dashed, gray, domain=0.4:1.8] {-(x - 1)};
+\draw[dashed, gray] (axis cs:0.8,-0.6) -- (axis cs:0.8,0.1);
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\vspace{-0.5em}
+\begin{itemize}
+    \item \textbf{Left ($\hat{A}_t > 0$):} benefit grows linearly with $r_t$ until $1+\varepsilon$, then is clipped flat --- no reward for pushing the policy further
+    \item \textbf{Right ($\hat{A}_t < 0$):} penalty grows as $r_t$ decreases until $1-\varepsilon$, then is clipped flat
+    \item Gray dashed line = unclipped surrogate; colored solid = clipped (what PPO optimises)
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/ppo_algorithm ----
+\begin{frame}{PPO Full Algorithm}
+\begin{figure}
+\centering
+\includegraphics[width=0.9\textwidth,height=0.55\textheight,keepaspectratio]{images/policy-optimization/ppo_2.png}
+\end{figure}
+\begin{itemize}
+    \item \textbf{Sample efficiency:} PPO runs multiple SGD epochs over the same rollout --- unlike A2C, which discards data after one update
+    \item GAE is used to compute $\hat{A}_t$ once per rollout, before the epoch loop
+\end{itemize}
+\end{frame}
+
+\begin{frame}{PPO: The Three Terms of One Loss}
+Actor and critic share one optimizer step, so their objectives are added into a single number to differentiate --- that is all ``combined loss'' means:
+$$\mathcal{L}(\theta,\phi) = \underbrace{\mathcal{L}^{\mathrm{CLIP}}(\theta)}_{\text{1. make good actions likelier}} \;-\; c_1 \underbrace{\mathcal{L}^{V}(\phi)}_{\text{2. train the critic}} \;+\; c_2 \underbrace{\mathcal{H}(\pi_\theta)}_{\text{3. stay exploratory}}$$
+\begin{itemize}
+    \item \textbf{1. $\mathcal{L}^{\mathrm{CLIP}}$} --- the clipped surrogate we just built. \emph{Maximized}, so it enters with $+$.
+    \item \textbf{2. $\mathcal{L}^{V} = \mathbb{E}_t[\delta_t^2]$} --- the critic's squared TD error. We \emph{minimize} it, hence the minus sign: subtracting it from a quantity we maximize is the same as minimizing it. $c_1 \approx 0.5$ balances the two scales.
+    \pause
+    \item \textbf{3. $\mathcal{H}(\pi_\theta)$} --- the \textbf{entropy} of the action distribution: high when the policy is still undecided, near zero when it always picks one action. Adding it \emph{rewards} indecision, which stops the policy from collapsing onto one action before it has explored. $c_2$ is small ($\approx 0.01$); the term reappears as a first-class citizen in SAC.
+    \item In code this is three lines summed and passed to one \texttt{loss.backward()} --- no separate actor and critic updates.
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/ppo_in_practice ----
+\begin{frame}{PPO in Practice}
+\begin{itemize}
+    \item The clipped objective is only half the story --- these implementation details matter \emph{as much as} $\varepsilon$, and explain why two ``correct'' PPO implementations can differ by an order of magnitude\footnotemark
+    \vspace{0.3em}
+    \item \textbf{Advantage normalisation:} standardise $\hat{A}_t$ per minibatch (stabilises gradient scale)
+    \item \textbf{Value-loss clipping:} clip the critic update like the policy
+    \item \textbf{Gradient clipping:} bound global grad-norm (typically $0.5$)
+    \item \textbf{KL early stopping:} end the epoch loop once mean KL exceeds a target --- a cheap trust-region safeguard
+    \item \textbf{Obs / reward normalisation:} running normalisation keeps inputs and returns well-scaled
+    \item \textbf{Orthogonal init:} small policy-head gain avoids an over-confident initial policy
+\end{itemize}
+\footnotetext{Andrychowicz et al.\ (2020), \emph{What Matters in On-Policy RL?}}
+\end{frame}
+% ---- sections/policy-optimization/ppo_empirical ----
+\begin{frame}{PPO Empirical Performance}
+\begin{figure}
+\centering
+\includegraphics[width=0.9\textwidth,height=0.62\textheight,keepaspectratio]{images/policy-optimization/ppo_3.png}
+\end{figure}
+\begin{itemize}
+    \item PPO matches or exceeds TRPO with far less complexity; outperforms vanilla PG and CEM on most benchmarks\footnotemark
+\end{itemize}
+\footnotetext{Schulman, Wolski, Dhariwal, Radford, Klimov, 2017}
+\end{frame}
+% ---- sections/policy-optimization/grpo ----
+\section{Group Relative Policy Optimization (GRPO)}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{GRPO}
+\end{frame}
+
+\begin{frame}{PPO Without a Critic: GRPO}
+\begin{itemize}
+    \item The fragile part of the Actor-Critic loop is the \textbf{critic} $V_\phi$ --- training two networks together is the main source of instability
+    \item \textbf{Group Relative Policy Optimization} (GRPO; Shao et al., 2024) removes the critic entirely
+    \pause
+    \item Per prompt/state, sample a \textbf{group} of $G$ outputs under $\pi_{\theta_\text{old}}$, scored with rewards $R_i$
+    \item Use the \textbf{group mean as the baseline} --- a Monte Carlo advantage, no value function:
+    $$\hat{A}_i = \frac{R_i - \overbrace{\mathrm{mean}(R_1,\dots,R_G)}^{\text{the ``Group Relative'' baseline}}}{\underbrace{\mathrm{std}(R_1,\dots,R_G)}_{\text{per-group advantage normalisation}}}$$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{GRPO: What Is and Isn't the Baseline}
+\begin{itemize}
+    \item Only the \textbf{mean-subtraction} is the GRPO contribution --- that is the ``Group Relative'' baseline replacing the critic $V_\phi$
+    \item The \textbf{std-normalisation} is a \emph{separate} stabilisation trick: it is exactly the per-minibatch advantage normalisation from the PPO-in-Practice slide, applied per group --- not part of the baseline
+    \item So a Monte Carlo baseline does \emph{not} ``need'' variance correction; the std term is an orthogonal, optional stabiliser
+    \pause
+    \item Plug $\hat{A}_i$ into the \emph{same} PPO-Clip objective (plus a KL term to a reference policy)
+    \item \textbf{Why it matters:} no critic $\Rightarrow$ no two-network instability and $\approx$half the memory
+    \item Since 2024 GRPO is the default for \textbf{LLM RL} (DeepSeek-R1, many open recipes) --- revisited in \textbf{RLHF}, where the reward is a learned preference model
+\end{itemize}
+\end{frame}
+% Wrap
+% ---- sections/policy-optimization/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{The Algorithm Family Tree}
+\begin{center}
+REINFORCE $\;\rightarrow\;$ +baseline $\;\rightarrow\;$ +critic (A2C) $\;\rightarrow\;$ +GAE $\;\rightarrow\;$ +trust region (TRPO) $\;\rightarrow\;$ +clipping (PPO) $\;\rightarrow\;$ $-$critic (GRPO)
+\end{center}
+
+\vspace{0.5em}
+
+\begin{table}[]
+    \centering
+    \renewcommand{\arraystretch}{1.8}
+    \small
+    \begin{tabular}{lcccc}
+        \hline
+        \textbf{Algorithm} & \textbf{On-policy?} & \textbf{Variance} & \textbf{Sample eff.} & \textbf{Complexity} \\
+        \hline
+        REINFORCE        & Yes & High   & Low    & Simple \\
+        A2C              & Yes & Medium & Medium & Moderate \\
+        TRPO             & Yes & Medium & Medium & High \\
+        PPO              & Yes & Medium & Medium & Low \\
+        GRPO             & Yes & Medium & Medium & Low (no critic) \\
+        \hline
+    \end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}{Summary (1/2): Getting a Good Advantage Estimate}
+\begin{itemize}
+    \item \textbf{TD learning} --- update a prediction using a later, better-informed one. The TD error $\delta_t = r_t + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$ is the same bracket you saw in Q-learning and SARSA; the critic is trained by minimising its \emph{square}
+    \item A \textbf{critic} $V_\phi$ turns REINFORCE's baseline into something learnable, and $\delta_t$ doubles as an online, low-variance estimate of the advantage --- one number, two jobs
+    \item \textbf{GAE} replaces the crude 1-step $\delta_t$ with a $\lambda$-weighted average over all lookahead lengths, computed backwards in one pass: $\hat{A}_t = \delta_t + \gamma\lambda \hat{A}_{t+1}$. Read $\lambda$ as ``how much do I trust my critic''
+    \item $\hat{A}_t$ is what \emph{every} algorithm from here on multiplies the log-probability gradient by
+    \item \textbf{A2C} parallelises data collection with $N$ synchronous actors; A3C uses asynchronous workers (empirically A2C $\geq$ A3C)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Summary (2/2): Taking a Safe Step}
+\begin{itemize}
+    \item A large step in \emph{weights} can be a catastrophic step in \emph{behaviour} --- and a collapsed policy collects bad data, so it rarely recovers
+    \item To take a step safely we must score a candidate policy \textbf{without running it}. The \textbf{surrogate objective} $\mathcal{L}(\theta) = \mathbb{E}_t[r_t(\theta)\,\hat{A}_t]$ does this by re-counting already-collected samples by the ratio $r_t(\theta) = \pi_\theta(a_t|s_t)/\pi_{\theta_\text{old}}(a_t|s_t)$
+    \item That score is only trustworthy while the two policies stay close --- hence every method below is ``maximize $\mathcal{L}$, but don't move far''
+    \item \textbf{TRPO} enforces this with a hard KL constraint. Correct, but it needs the Fisher matrix: second-order, expensive, painful to implement
+    \item \textbf{PPO-Clip} gets the same effect first-order: clip $r_t(\theta)$ to $[1{-}\varepsilon, 1{+}\varepsilon]$ and take the $\min$ with the unclipped term. One combined loss = clipped objective $-\,c_1\times$ critic error $+\,c_2\times$ entropy
+    \item \textbf{GRPO} drops the critic entirely, using a group-mean baseline --- now the default for LLM RL (DeepSeek-R1)
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations of Actor-Critic \& PPO}
+\begin{itemize}
+    \item \textbf{Function approximation bias:} the TD residual $\delta_t$ is only an unbiased advantage estimate if $V_\phi = V^{\pi}$. An inaccurate critic introduces bias into the policy gradient
+    \item \textbf{Two-network instability:} if the critic lags behind the actor (or vice versa), the feedback loop can diverge --- both networks must be trained carefully together (GRPO sidesteps this by dropping the critic entirely)
+    \item \textbf{Hyperparameter sensitivity:} PPO performance is sensitive to $\varepsilon$ (clip range), $\lambda$ (GAE), number of epochs per rollout, and entropy coefficient $c_2$
+    \item \textbf{On-policy sample inefficiency:} all methods in this lecture discard experience after each update. In complex environments this can require billions of environment steps
+    \item \textbf{Dense-reward assumption:} variance reduction via advantage estimation works well when rewards are frequent. Sparse-reward tasks remain challenging for all on-policy methods
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/whats_next ----
+\begin{frame}{What's Next}
+\begin{itemize}
+    \item \textbf{Key limitation:} on-policy methods discard all experience after each update --- data-hungry for complex environments
+    \pause
+    \item \textbf{DDPG \& TD3:} off-policy deterministic policies for continuous control --- replay buffer, action-value critic $Q_\phi(s,a)$, gradient through $Q_\phi(s,\mu_\theta(s))$
+    \item \textbf{SAC:} max-entropy Actor-Critic --- the same $c_2\mathcal{H}(\pi_\theta)$ bonus you saw in PPO, now \textbf{central} to the objective
+    \item \textbf{Exploration:} that entropy bonus \emph{is} exploration via a stochastic policy; later we make exploration the explicit objective
+    \item \textbf{RLHF:} PPO is the algorithm underneath the original InstructGPT/ChatGPT pipeline; GRPO is its critic-free successor
+\end{itemize}
+\end{frame}
+% ---- sections/policy-optimization/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Policy Optimization: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\begin{thebibliography}{99}
+
+\bibitem{SuttonBarto2018}
+Sutton, R. S., \& Barto, A. G. (2018).
+\newblock \emph{Reinforcement Learning: An Introduction} (2nd ed.). MIT Press.
+\newblock \textit{(TD learning and the TD error: Ch.\ 6. $n$-step returns: Ch.\ 7. Actor-Critic: Ch.\ 13.)}
+
+\bibitem{Sutton2000}
+Sutton, R. S., McAllester, D. A., Singh, S. P., \& Mansour, Y. (2000).
+\newblock Policy Gradient Methods for Reinforcement Learning with Function Approximation.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)} 12, 1057--1063.
+\newblock \textit{(The policy gradient theorem behind REINFORCE's estimator, and the baseline/critic form.)}
+
+\bibitem{kakade2002}
+Kakade, S., \& Langford, J. (2002).
+\newblock Approximately Optimal Approximate Reinforcement Learning.
+\newblock In \emph{Proceedings of the 19th International Conference on Machine Learning (ICML)}, 267--274.
+\newblock \textit{(Performance Difference Lemma --- the result behind the surrogate objective; see appendix.)}
+
+\bibitem{mnih2016a3c}
+Mnih, V., Badia, A. P., Mirza, M., Graves, A., Lillicrap, T., Harley, T., Silver, D., \& Kavukcuoglu, K. (2016).
+\newblock Asynchronous Methods for Deep Reinforcement Learning.
+\newblock In \emph{Proceedings of the 33rd International Conference on Machine Learning (ICML)}, PMLR 48, 1928--1937.
+
+\bibitem{schulman2015trpo}
+Schulman, J., Levine, S., Abbeel, P., Jordan, M., \& Moritz, P. (2015).
+\newblock Trust Region Policy Optimization.
+\newblock In \emph{Proceedings of the 32nd International Conference on Machine Learning (ICML)}, PMLR 37, 1889--1897.
+\newblock \textit{(The KL trust region, and the Fisher-matrix machinery whose cost motivates PPO.)}
+
+\bibitem{schulman2016gae}
+Schulman, J., Moritz, P., Levine, S., Jordan, M., \& Abbeel, P. (2016).
+\newblock High-Dimensional Continuous Control Using Generalized Advantage Estimation.
+\newblock In \emph{4th International Conference on Learning Representations (ICLR)}. \emph{arXiv:1506.02438}.
+\newblock \textit{(GAE: the $\lambda$ dial and the backward recursion $\hat{A}_t = \delta_t + \gamma\lambda\hat{A}_{t+1}$.)}
+
+\bibitem{schulman2017ppo}
+Schulman, J., Wolski, F., Dhariwal, P., Radford, A., \& Klimov, O. (2017).
+\newblock Proximal Policy Optimization Algorithms.
+\newblock \emph{arXiv preprint arXiv:1707.06347}.
+\newblock \textit{(PPO-Clip, and the combined clipped $+$ value $+$ entropy loss.)}
+
+\bibitem{haarnoja2018sac}
+Haarnoja, T., Zhou, A., Abbeel, P., \& Levine, S. (2018).
+\newblock Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor.
+\newblock In \emph{Proceedings of the 35th International Conference on Machine Learning (ICML)}, PMLR 80, 1861--1870.
+
+\bibitem{andrychowicz2020onpolicy}
+Andrychowicz, M., Raichuk, A., Sta\'nczyk, P., Orsini, M., Girgin, S., Marinier, R., et al. (2021).
+\newblock What Matters In On-Policy Reinforcement Learning? A Large-Scale Empirical Study.
+\newblock In \emph{9th International Conference on Learning Representations (ICLR)}. \emph{arXiv:2006.05990}.
+\newblock \textit{(The implementation details on the ``PPO in Practice'' slide.)}
+
+\bibitem{shao2024grpo}
+Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., et al. (2024).
+\newblock DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.
+\newblock \emph{arXiv preprint arXiv:2402.03300}. (Introduces GRPO.)
+
+\bibitem{deepseek2025r1}
+DeepSeek-AI. (2025).
+\newblock DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning.
+\newblock \emph{arXiv preprint arXiv:2501.12948}.
+
+\bibitem{openai_baselines}
+OpenAI Baselines.
+\newblock \url{https://github.com/openai/baselines}
+
+\bibitem{spinningup}
+Spinning Up by OpenAI.
+\newblock \url{https://spinningup.openai.com}
+
+\bibitem{berkeley_cs285}
+Sergey Levine, Berkeley CS285: Deep Reinforcement Learning.
+\newblock \url{https://rail.eecs.berkeley.edu/deeprlcourse/}
+
+\bibitem{finn_cs224r}
+Chelsea Finn \& Karol Hausman, Stanford CS224R: Deep Reinforcement Learning.
+\newblock \url{http://cs224r.stanford.edu/}
+
+\bibitem{brunskill_cs234}
+Emma Brunskill, Stanford CS234: Reinforcement Learning.
+\newblock \url{https://web.stanford.edu/class/cs234/}
+
+\end{thebibliography}
+\end{frame}
+
+% Appendix / backup slides (not in the main Table of Contents)
+\appendix
+% ---- sections/policy-optimization/foundations_backup ----
+% Backup / appendix slides: the formal statements behind the surrogate objective.
+% These were previously a "Theoretical Foundations" section in the main flow, but
+% the intuition they carry now lives on the Surrogate Objective slides. Kept here
+% for students who want the named results and the variance algebra.
+\begin{frame}{Backup --- Performance Difference Lemma}
+\begin{itemize}
+    \item The relative performance identity is the \textbf{Performance Difference Lemma}\footnotemark[1]
+    $$\mathcal{J}(\theta) - \mathcal{J}(\theta_\text{old}) = \mathbb{E}_{\tau \sim \pi_\theta}\!\left[\sum_{t \geq 0} \gamma^t A^{\pi_{\theta_\text{old}}}(s_t, a_t)\right]$$
+    \item \textbf{Why it matters:} it makes the surrogate $\mathcal{L}(\theta)$ a \textbf{principled approximation} to the true objective $\mathcal{J}(\theta)$ --- not a heuristic
+    \item When $\pi_\theta \approx \pi_{\theta_\text{old}}$, the state distributions induced by the two policies are similar, so samples from $\pi_{\theta_\text{old}}$ can stand in for samples from $\pi_\theta$ with \emph{bounded} error --- TRPO makes this bound explicit in terms of the maximum KL divergence
+    \item As $\pi_\theta$ drifts away, the bound degrades. This is the theoretical reason for a trust region
+\end{itemize}
+\footnotetext[1]{Lemma originally due to Kakade \& Langford (2002); foundation of TRPO in Schulman et al.\ (2015).}
+\end{frame}
+
+\begin{frame}{Backup --- Importance Sampling Variance}
+\begin{itemize}
+    \item The IS-weighted estimator has variance
+    $$\mathrm{Var}\!\left[\tfrac{P(x)}{Q(x)}\, f(x)\right] = \mathbb{E}_{x \sim P}\!\left[\tfrac{P(x)}{Q(x)}\, f(x)^2\right] - \mathbb{E}[f]^2$$
+    \item It \textbf{explodes} when the ratio $\tfrac{P}{Q}$ is large where $f^2$ is large --- a single bad sample dominates the estimate
+    \item For \textbf{trajectory-level} IS: $\frac{p(\tau|\pi_\theta)}{p(\tau|\pi_{\theta_\text{old}})} = \prod_{t=0}^{T} r_t(\theta)$. Small per-step differences \textbf{compound multiplicatively} over $T$ steps --- the variance is hopeless
+    \item This is why TRPO and PPO use \textbf{single-step ratios} and constrain them to stay near $1$\footnotemark[2]
+\end{itemize}
+\footnotetext[2]{Full derivation in OpenAI's \href{https://spinningup.openai.com/en/latest/algorithms/trpo.html}{Spinning Up: TRPO} and Schulman et al.\ (2015).}
+\end{frame}
+% ---- sections/policy-optimization/trpo_backup ----
+% Backup / appendix slide: full TRPO algorithm pseudocode.
+% Moved off the main "Trust Region in Policy Space" slide so that slide can
+% show the geometric KL-ball intuition its title promises; kept here for
+% students who want the natural-gradient + line-search details.
+\begin{frame}{Backup --- TRPO Algorithm (pseudocode)}
+\begin{figure}
+\centering
+\includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{images/policy-optimization/trpo_2.png}
+\end{figure}
+\begin{itemize}
+    \item Reference only: the full TRPO algorithm (see Schulman et al., 2015)
+\end{itemize}
+\end{frame}
+
+\end{document}

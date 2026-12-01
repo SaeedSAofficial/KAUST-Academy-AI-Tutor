@@ -1,0 +1,575 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/06_Recurrent_Neural_Networks.pdf
+% Flattened from LaTeX/Computer_Vision/06_Recurrent_Neural_Networks.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Recurrent Neural Networks]{Recurrent Neural Networks}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/advanced-cv/rnn_cover ----
+% Cover: CNN + LSTM over video frames (vision-context RNN)
+% Source: https://junfengzhang.com/wp-content/uploads/2023/10/40b83-1gf4wya-sw3erk_zwuuujkw.png
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{images/advanced-cv/cover_rnn.png}
+    \end{figure}
+    \vfill
+    {\centering\scriptsize\color{gray} Source: \href{https://junfengzhang.com/}{junfengzhang.com}\par}
+\end{frame}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/advanced-cv/rnn_motivation ----
+\section{Motivation}
+\begin{frame}{Motivation}
+    \large Why this topic matters:
+        \begin{itemize}
+            \item Many real-world signals are sequential: text, speech, video, and time series.
+            \item Standard CNNs and MLPs expect fixed-size inputs and have no memory across time steps.
+            \item RNNs process variable-length sequences while sharing weights across time.
+            \item They are the foundation for sequence-to-sequence learning and the attention mechanism.
+            \item Their failure modes are what the architectures covered later are built to avoid.
+        \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/rnn_learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}[allowframebreaks]{\textcolor{green}{$\Rightarrow$} Learning Outcomes}
+    By the end of this session, you will be able to:
+    \begin{itemize}
+        \item Describe how an RNN processes sequential data with a recurrent hidden state.
+        \item Explain the advantages and limitations of vanilla RNNs (e.g., vanishing/exploding gradients).
+        \item Understand how gated units (LSTM, GRU) mitigate long-term dependency problems.
+        \item Apply RNNs to vision-language tasks such as image captioning.
+        \item Describe the sequence-to-sequence framework and the motivation for attention.
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/rnn_overview ----
+\section{Recurrent Neural Networks (RNN)}
+\begin{frame}{}
+    \LARGE Advanced Computer Vision: \textbf{Recurrent Neural Networks (RNN)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Recurrent Neural Networks (RNN)}
+    \textbf{What are RNNs?}
+        \begin{itemize}
+            \item Neural networks designed for sequence data.
+            \item Maintain a hidden state $h_t$ that carries information from previous time steps.
+            \item Recurrent architecture: $h_t = f(h_{t-1}, x_t)$
+        \end{itemize}
+    \vspace{0.5cm}
+    \textbf{Use Cases:}
+        \begin{itemize}
+            \item Language modeling
+            \item Time series prediction
+            \item Sequence classification
+        \end{itemize}
+    
+\framebreak
+
+    \begin{columns}
+        \begin{column}{0.4\textwidth}
+            \begin{figure}
+            \centering
+            \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/advanced-cv/rnn_1.png}
+            \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+            \end{figure}
+        \end{column}
+        \begin{column}{0.6\textwidth}
+            \begin{figure}
+            \centering
+            \includegraphics[width=1.0\textwidth,height=1.0\textheight,keepaspectratio]{images/advanced-cv/rnn_2.png}
+            \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+            \end{figure}
+        \end{column}
+    \end{columns}
+
+\framebreak
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/rnn_3.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+    \end{figure}
+
+\framebreak
+
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/rnn_4.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+    \end{figure}
+
+\framebreak
+    
+    \large RNN Advantages:
+        \begin{itemize}
+            \item Can process any length input
+            \item Computation for step t can (in theory) use information from many steps back 
+            \item Model size doesn’t increase for longer input 
+            \item Same weights applied on every timestep, so there is symmetry in how inputs are processed. 
+        \end{itemize}
+
+\framebreak
+
+    \large RNN Disadvantages:
+        \begin{itemize}
+            \item Recurrent computation is slow, and cannot be parallelized across time steps
+            \item In practice, difficult to access information from many steps back
+            \item Vanishing and exploding gradients on long sequences
+        \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/lstm_gru ----
+\section{Gated RNNs: LSTM and GRU}
+\begin{frame}{}
+    \LARGE Recurrent Neural Networks: \textbf{Gated Units: LSTM \& GRU}
+\end{frame}
+
+\begin{frame}{The Problem: Long-Term Dependencies}
+    \begin{columns}
+        \begin{column}{0.46\textwidth}
+            The vanilla (Elman) RNN written out:
+            \begin{align*}
+                h_t & = \tanh(W_{hh} h_{t-1} + W_{xh} x_t + b_h) \\
+                y_t & = W_{hy} h_t + b_y
+            \end{align*}
+            \begin{itemize}
+                \item The same $W_{hh}$, $W_{xh}$, $W_{hy}$ are reused at every time step.
+                \item Backpropagating from $h_T$ back to $h_1$ multiplies by $W_{hh}^{\top}$ once per step.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.54\textwidth}
+            \begin{itemize}
+                \item That product of $T-1$ copies of one matrix decides whether the gradient survives:
+                      \begin{itemize}
+                          \item largest singular value of $W_{hh} > 1$: \textbf{exploding} gradients;
+                          \item largest singular value $< 1$: \textbf{vanishing} gradients.
+                      \end{itemize}
+                \item Exploding gradients have a cheap fix, \textbf{gradient clipping}: rescale the
+                      gradient whenever its norm exceeds a threshold.
+                \item Vanishing gradients do not, so plain RNNs struggle to connect information across
+                      many time steps.
+                \item \textbf{Idea:} add gating mechanisms that let the network \emph{choose} what to keep, forget, and output.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Long Short-Term Memory (LSTM)}
+    \begin{columns}
+        \begin{column}{0.55\textwidth}
+            \begin{itemize}
+                \item Maintains a separate \textbf{cell state} $c_t$ that acts as a memory ``conveyor
+                      belt''.
+                \item Three gates control the flow of information:
+                      \begin{itemize}
+                          \item \textbf{Forget gate} $f_t$: what to erase from memory.
+                          \item \textbf{Input gate} $i_t$: what new information to store.
+                          \item \textbf{Output gate} $o_t$: what to expose as the hidden state.
+                      \end{itemize}
+                \item Additive cell updates create a gradient ``highway'', easing long-range
+                      learning.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.45\textwidth}
+            \small
+            \begin{align*}
+                f_t         & = \sigma(W_f [h_{t-1}, x_t] + b_f)          \\
+                i_t         & = \sigma(W_i [h_{t-1}, x_t] + b_i)          \\
+                o_t         & = \sigma(W_o [h_{t-1}, x_t] + b_o)          \\
+                \tilde{c}_t & = \tanh(W_c [h_{t-1}, x_t] + b_c)           \\
+                c_t         & = f_t \odot c_{t-1} + i_t \odot \tilde{c}_t \\
+                h_t         & = o_t \odot \tanh(c_t)
+            \end{align*}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Gated Recurrent Unit (GRU)}
+    \begin{columns}
+        \begin{column}{0.55\textwidth}
+            \begin{itemize}
+                \item A lighter alternative to the LSTM with \textbf{two} gates and no separate cell
+                      state.
+                \item \textbf{Reset gate} $r_t$: how much past state to ignore.
+                \item \textbf{Update gate} $z_t$: how much to blend old and new state.
+                \item Fewer parameters $\Rightarrow$ faster to train, often with comparable accuracy.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.45\textwidth}
+            \small
+            \begin{align*}
+                z_t         & = \sigma(W_z [h_{t-1}, x_t])                     \\
+                r_t         & = \sigma(W_r [h_{t-1}, x_t])                     \\
+                \tilde{h}_t & = \tanh(W [r_t \odot h_{t-1}, x_t])              \\
+                h_t         & = (1 - z_t)\odot h_{t-1} + z_t \odot \tilde{h}_t
+            \end{align*}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{LSTM vs GRU}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.8\textwidth,height=0.8\textheight,keepaspectratio]{images/rnn-lstm-gru/lstm_gru_cells.png}
+        \caption*{\tiny Source: Michael Phi, \href{https://medium.com/data-science/illustrated-guide-to-lstms-and-gru-s-a-step-by-step-explanation-44e9eb85bf21}{Illustrated Guide to LSTM's and GRU's: A step by step explanation}}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{LSTM vs GRU}
+    \begin{table}[]
+        \centering
+        \begin{tabular}{|l|c|c|}
+            \hline
+            \textbf{Aspect}     & \textbf{LSTM}             & \textbf{GRU}                 \\
+            \hline
+            Gates               & 3 (input, forget, output) & 2 (reset, update)            \\
+            Separate cell state & Yes                       & No                           \\
+            Parameters          & More                      & Fewer                        \\
+            Training speed      & Slower                    & Faster                       \\
+            Typical use         & Long, complex sequences   & Smaller data / faster models \\
+            \hline
+        \end{tabular}
+    \end{table}
+    \vspace{0.5cm}
+    \begin{itemize}
+        \item Both dramatically outperform vanilla RNNs on long-range dependencies.
+        \item The choice is empirical: GRU is a strong, cheaper default, while LSTM can edge
+              ahead on hard tasks.
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/captioning ----
+\section{Image Captioning}
+\begin{frame}{}
+    \LARGE Advanced Computer Vision: \textbf{Image Captioning}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Image Captioning}
+    \begin{itemize}
+        \item A computer vision task in which we generate captions for images
+    \end{itemize}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/cap_1.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+    \end{figure} 
+
+\framebreak
+    \begin{itemize}
+        \item The task is to generate a natural language description of the content of an image
+        \item It combines techniques from computer vision and natural language processing
+        \item The process typically involves:
+        \begin{itemize}
+            \item Extracting features from the image using a convolutional neural network (CNN)
+            \item Using these features to generate a sequence of words that describe the image, often with a recurrent neural network (RNN) or transformer model
+        \end{itemize}
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/cap_2.png}
+        \caption*{\tiny Source: Stanford CS231n (2022), Lecture 10: Recurrent Neural Networks}
+    \end{figure}  
+\end{frame}% ---- sections/advanced-cv/sequence_to_sequence ----
+\section{Sequence-to-Sequence with RNNs}
+\begin{frame}{}
+    \LARGE Advanced Computer Vision: \textbf{Sequence-to-Sequence with RNNs}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Sequence-to-Sequence with RNNs}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/rnn_5.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/rnn_6.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/rnn_7.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}     
+\end{frame}
+
+\begin{frame}{Introduction to Attention}
+    \begin{itemize}
+        \item \textbf{Problem:} the encoder squeezes the whole input into one final hidden state, and the decoder never sees anything else.
+        \item \textbf{Key idea:} let the decoder look back at all of the encoder's hidden states, and decide at each step which ones matter.
+    \end{itemize}
+    \vspace{0.6em}
+    Given encoder hidden states $h_1, \dots, h_N$ and decoder state $s_{t-1}$:
+    \begin{align*}
+        e_{t,i} = f_{\text{att}}(s_{t-1}, h_i), \qquad
+        a_{t,i} = \frac{\exp(e_{t,i})}{\sum_{j=1}^{N} \exp(e_{t,j})}, \qquad
+        c_t = \sum_{i=1}^{N} a_{t,i}\, h_i
+    \end{align*}
+    \begin{itemize}
+        \item $e_{t,i}$ scores how well input $i$ matches what the decoder needs now; $f_{\text{att}}$ is a small trained network.
+        \item The weights $a_{t,i}$ are positive and sum to 1, so the context vector $c_t$ is a weighted average of encoder states.
+        \item Introduced for machine translation by Bahdanau et al.\ (2015).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Sequence-to-Sequence with RNNs and Attention}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_1.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_2.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_3.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_4.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_5.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_6.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_7.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{itemize}
+        \item Use a different context vector at each timestep of the decoder.
+        \item The input sequence is not bottlenecked through a single vector.
+        \item At each timestep of the decoder, the context vector ``looks at'' different parts of the input sequence.
+    \end{itemize}
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.45\textheight,keepaspectratio]{images/advanced-cv/attention_8.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure}  
+\framebreak
+    \begin{figure}
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_9.png}
+    \caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+    \end{figure} 
+\end{frame}% ---- sections/advanced-cv/captioning_with_attention ----
+\section{Image Captioning with RNNs and Attention}
+\begin{frame}{}
+    \LARGE Advanced Computer Vision: \textbf{Image Captioning with RNNs and Attention}
+\end{frame}
+
+\begin{frame}{Image Captioning with RNNs and Attention}
+
+\only<1>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_10.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<2>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_11.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<3>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_12.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<4>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_13.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<5>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_14.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<6>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_15.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<7>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_16.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<8>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_17.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<9>{
+\begin{figure}
+\centering
+\includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_18.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers}
+\end{figure}  
+}
+
+\only<10>{
+\begin{figure}
+\centering
+\includegraphics[width=1.0\textwidth,height=0.78\textheight,keepaspectratio]{images/advanced-cv/attention_19.png}
+\caption*{\tiny Source: Stanford CS231n (2022), Lecture 11: Attention and Transformers, after
+Xu et al., ``Show, Attend and Tell: Neural Image Caption Generation with Visual Attention'', ICML 2015}
+\end{figure}
+}
+
+\end{frame}% ---- sections/advanced-cv/rnn_limitations ----
+\section{Limitations and Future Directions}
+\begin{frame}{}
+    \LARGE Recurrent Neural Networks: \textbf{Limitations and Future Directions}
+\end{frame}
+
+\begin{frame}{Limitations of RNNs}
+    \begin{itemize}
+        \item \textbf{Sequential computation}: cannot be parallelized across time steps (slow to train).
+        \item \textbf{Long-range dependencies}: even LSTMs/GRUs struggle on very long sequences.
+        \item \textbf{Limited memory}: the entire context is squeezed into a fixed-size hidden state.
+        \item \textbf{Bottleneck in seq2seq}: a single context vector limits the decoder.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Future Directions}
+    \begin{itemize}
+        \item \textbf{Attention}: let the decoder look at all encoder states (\href{https://arxiv.org/abs/1409.0473}{Bahdanau et al.}; covered earlier).
+        \item \textbf{Transformers}: drop recurrence entirely for full parallelism (\href{https://arxiv.org/abs/1706.03762}{Vaswani et al.}).
+        \item \textbf{Efficient sequence models}: e.g., state-space models (\href{https://arxiv.org/abs/2111.00396}{S4}, \href{https://arxiv.org/abs/2312.00752}{Mamba}).
+    \end{itemize}
+\end{frame}
+% ---- sections/advanced-cv/rnn_references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Recurrent Neural Networks: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \begin{thebibliography}{99}
+        \bibitem{hochreiter1997lstm}
+        Hochreiter, S., \& Schmidhuber, J. (1997).
+        Long Short-Term Memory.
+        \emph{Neural Computation}, 9(8), 1735--1780.
+
+        \bibitem{pascanu2013difficulty}
+        Pascanu, R., Mikolov, T., \& Bengio, Y. (2013).
+        On the Difficulty of Training Recurrent Neural Networks.
+        \emph{International Conference on Machine Learning}.
+        \url{https://arxiv.org/abs/1211.5063}
+
+        \bibitem{cho2014gru}
+        Cho, K., van Merri\"enboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H., \& Bengio, Y. (2014).
+        Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation.
+        \emph{EMNLP}.
+        \url{https://arxiv.org/abs/1406.1078}
+
+        \bibitem{sutskever2014seq2seq}
+        Sutskever, I., Vinyals, O., \& Le, Q. V. (2014).
+        Sequence to Sequence Learning with Neural Networks.
+        \emph{Advances in Neural Information Processing Systems}, 27.
+        \url{https://arxiv.org/abs/1409.3215}
+
+        \bibitem{bahdanau2015attention}
+        Bahdanau, D., Cho, K., \& Bengio, Y. (2015).
+        Neural Machine Translation by Jointly Learning to Align and Translate.
+        \emph{International Conference on Learning Representations}.
+        \url{https://arxiv.org/abs/1409.0473}
+
+        \bibitem{xu2015show}
+        Xu, K., Ba, J., Kiros, R., Cho, K., Courville, A., Salakhutdinov, R., Zemel, R., \& Bengio, Y. (2015).
+        Show, Attend and Tell: Neural Image Caption Generation with Visual Attention.
+        \emph{International Conference on Machine Learning}.
+        \url{https://arxiv.org/abs/1502.03044}
+
+        \bibitem{cs231n}
+        Li, F.-F., Wu, J., \& Gao, R. (2022).
+        Stanford CS231n: Deep Learning for Computer Vision.
+        Lecture 10, \emph{Recurrent Neural Networks}; Lecture 11, \emph{Attention and Transformers}.
+        \url{https://cs231n.stanford.edu/}
+    \end{thebibliography}
+\end{frame}
+
+
+
+\end{document}

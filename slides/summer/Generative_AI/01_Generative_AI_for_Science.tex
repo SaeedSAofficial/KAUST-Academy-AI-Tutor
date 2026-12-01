@@ -1,0 +1,848 @@
+% Slide text of the official KAUST Academy deck Generative_AI/01_Generative_AI_for_Science.pdf
+% Flattened from LaTeX/Generative_AI/01_Generative_AI_for_Science.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[Generative AI for Science]{Generative AI for Science \\ {\small Applications and Techniques}}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% \input{sections/cover}
+
+% ---- sections/science/toc ----
+% Table of Contents
+\begin{frame}[allowframebreaks]{Table of Contents}
+\begin{enumerate}
+    \item Motivation
+    \item Learning Outcomes
+    \item Protein Design (AlphaFold \& Beyond)
+    \item Drug Discovery
+    \item Climate Simulation (Earth‑2 / NVIDIA)
+    \item Chemical Pathways with SMILES
+    \item Generative Models in Physical Simulations
+    \item Summary
+    \item References
+\end{enumerate}
+\end{frame}% ---- sections/science/motivation ----
+\begin{frame}[allowframebreaks]{}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://pubs.acs.org/cms/10.1021/acs.jpcb.2c04346/asset/images/large/jp2c04346_0004.jpeg}{images/science/cover.png}{height=0.9\textheight,width=1\textwidth,keepaspectratio}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Generative AI for Science: Motivation}
+\textbf{Where We Are}
+\begin{itemize}
+    \item Generative AI is helping scientists make new discoveries faster.
+    \item We use it for things like designing proteins, finding new medicines, and predicting the weather.
+    \item Some popular tools are AlphaFold (for proteins), Earth-2 (for climate), and SMILES (for chemicals).
+\end{itemize}
+\textbf{Where We Are Going}
+\begin{itemize}
+    \item Generative AI could help us solve big problems and understand complex systems.
+    \item As AI gets better and computers get faster, we can do even more with these tools.
+    \item We need to use AI responsibly and think about the impact on society.
+\end{itemize}
+\end{frame}% ---- sections/science/learning_outcomes ----
+\begin{frame}{Learning Outcomes}
+\begin{itemize}
+    \item See how generative AI is changing scientific research.
+    \item Find out where generative AI is used, like in protein design, drug discovery, and climate studies.
+    \item Learn how generative AI helps solve tough science problems.
+    \item Talk about the impact and ethics of using AI in science.
+    \item Look at what’s next for generative AI in science.
+\end{itemize}
+
+\end{frame}% ---- sections/science/alphafold ----
+\begin{frame}{}
+    \LARGE Protein Design | \textbf{AlphaFold: Revolutionizing Protein Structure Prediction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{AlphaFold - A Brief History}
+    \begin{figure}
+        \centering
+        \includegraphics[angle=90,height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/science/timeline.png}
+        [Source: \href{https://www.the-scientist.com/the-journey-to-a-nobel-prize-a-protein-design-and-structure-research-timeline-72256}{TheScientist}]
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.6\textheight,width=1\textwidth,keepaspectratio]{images/science/central-dogma.png}
+    \end{figure}
+    
+    \begin{itemize}
+        \item DNA is transcribed into RNA, which is then translated into proteins.
+        \item Proteins are made up of amino acids and fold into specific 3D structures.
+        \item The structure of a protein determines its function in the cell.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.6\textheight,width=1\textwidth,keepaspectratio]{images/science/traditional-method.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.6\textheight,width=1\textwidth,keepaspectratio]{images/science/traditional-method-limitation.png}
+    \end{figure}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{AlphaFold v1 (2018) - The Early Spark}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/science/alphafold-1-paper.png}
+    \end{figure}
+
+    \framebreak
+    
+    \textbf{Motivation:}
+    \begin{itemize}
+        \item Predicting a protein's 3D shape from its amino acid sequence was a huge unsolved problem for decades.
+        \item Scientists wanted a faster, more accurate way to figure out protein structures.
+    \end{itemize}
+
+    \textbf{Key Approach:}
+    \begin{itemize}
+        \item Looked for patterns in how amino acids change together across different proteins (co-evolution).
+        \item Used neural networks to guess which amino acids are close to each other.
+        \item Built 3D models by connecting these predicted contacts.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-1-architecture.png}
+        \caption*{AlphaFold v1 Architecture: Neural networks predicting amino acid contacts.}
+    \end{figure}
+    
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-1-architecture-2.png}
+        \caption*{AlphaFold v1 Architecture Details.}
+    \end{figure}
+    
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-1-msa-depth.png}
+        \caption*{AlphaFold v1: Effect of MSA depth and cross-chain contacts.}
+    \end{figure}
+    
+    \framebreak
+
+    \textbf{Outcome:}
+    \begin{itemize}
+        \item AlphaFold v1 was the best performer in the CASP13 competition.
+        \item Proved that AI could help solve the protein folding problem.
+    \end{itemize}
+
+    \textbf{Limitations:}
+    \begin{itemize}
+        \item Did not predict 3D structures directly—used contact maps as a middle step.
+        \item Needed lots of evolutionary data to work well.
+        \item Was less accurate than later versions.
+    \end{itemize}
+\end{frame}
+
+
+\begin{frame}[allowframebreaks]{AlphaFold 2 (2020) - A Revolution}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/science/alphafold-2-paper.png}
+    \end{figure}
+    
+    \framebreak
+
+    \textbf{Why AlphaFold 2?}
+    \begin{itemize}
+        \item Scientists wanted a tool that was much faster and more accurate than before.
+        \item The goal: Predict protein shapes quickly, with very high accuracy, and less manual work.
+    \end{itemize}
+
+    \textbf{How does it work?}
+    \begin{itemize}
+        \item Looks at lots of related protein sequences (MSA) and uses known structures as hints.
+        \item Uses a special "Evoformer" module to find patterns in the data.
+        \item Directly predicts the 3D positions of all atoms in the protein.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-2-architecture.png}
+        \caption*{AlphaFold 2 Architecture: Directly predicts 3D coordinates from amino acid sequences.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-2-application-1.png}
+        \caption*{The overall architecture of AF2.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-2-application-2.png}
+        \caption*{Components of a block in Evoformer.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-2-application-3.png}
+        \caption*{Components of a block in the structure module.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-2-architecture-2.png}
+        \caption*{AlphaFold 2 Architecture: Directly predicts 3D coordinates from amino acid sequences.}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{How well did it do?}
+    \begin{itemize}
+        \item In the CASP14 competition, AlphaFold 2 was twice as accurate as any other method.
+        \item It could predict protein shapes with errors as small as 1.5\,Å (that’s really close!).
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/science/alphafold-2-result.png}
+        \caption*{Performances of protein structure prediction indicated as backbone agreement with that of structures determined by experiments for
+the best models in CASPs.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/science/alphafold-2-applications.png}
+        \caption*{Applications of AlphaFold 2.}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{What are its limits?}
+    \begin{itemize}
+        \item Works best for single protein chains, not big complexes.
+        \item Has trouble with floppy or unusual protein regions.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{AlphaFold 3 (May 2024) – All Molecules Under One Roof}
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{images/science/alphafold-3-paper.png}
+        [Source: \href{https://blog.google/technology/ai/google-deepmind-isomorphic-alphafold-3-ai-model/}{Google}]
+    \end{figure}
+
+    \framebreak
+
+    \textbf{Why AlphaFold 3?}
+    \begin{itemize}
+        \item Scientists wanted to predict not just proteins, but also DNA, RNA, and small molecules.
+        \item Needed a tool to see how all these molecules interact together.
+    \end{itemize}
+
+    \textbf{What's new in AlphaFold 3?}
+    \begin{itemize}
+        \item Uses a new "Pairformer" module to better understand how pairs of molecules interact.
+        \item Adds a diffusion-based step to build 3D shapes of molecules.
+        \item Can handle proteins, DNA, RNA, small molecules, and ions—all in one model.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/science/alphafold-3-protein.png}
+    \end{figure}
+    [Source: \href{https://blog.google/technology/ai/google-deepmind-isomorphic-alphafold-3-ai-model/}{Google}]
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/science/alphafold-3-7r6r.png}
+    \end{figure}
+    [Source: \href{https://blog.google/technology/ai/google-deepmind-isomorphic-alphafold-3-ai-model/}{Google}]
+
+    \framebreak
+
+    \textbf{What can it do?}
+    \begin{itemize}
+        \item Predicts how different types of molecules fit and work together.
+        \item Helps study big molecular machines made of many parts.
+    \end{itemize}
+
+    \textbf{How can you use it?}
+    \begin{itemize}
+        \item Free public server for researchers (up to 20 predictions per day).
+        \item Commercial access available for companies.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/science/alphafold-3-playground-1.png}
+    \end{figure}
+    [Playground: \href{https://alphafoldserver.com/example/examplefold_pdb_8aw3}{Protein-RNA-Ion: PDB 8AW3}]
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/science/alphafold-3-playground-2.png}
+    \end{figure}
+    [Playground: \href{https://alphafoldserver.com/example/examplefold_pdb_7bbv}{Protein-Glycan-Ion: PDB 7BBV}]
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{images/science/alphafold-3-playground-3.png}
+    \end{figure}
+    [Playground: \href{https://alphafoldserver.com/example/examplefold_pdb_7rce}{Protein-DNA-Ion: PDB 7RCE}]
+\end{frame}
+
+% \begin{frame}[allowframebreaks]{AlphaFold: Key Features and Impact}
+% \begin{itemize}
+%     \item AlphaFold is a generative AI model that predicts protein structures from amino acid sequences.
+%     \item It uses deep learning to understand the complex relationships between amino acids.
+%     \item The model was trained on a large dataset of known protein structures.
+%     \item AlphaFold achieved unprecedented accuracy in the Critical Assessment of protein Structure Prediction (CASP) competition.
+%     \item It can predict the 3D structure of proteins in a matter of hours, a task that previously took months or years.
+% \end{itemize}
+% \framebreak
+% \begin{figure}
+%     \centering
+%     \includegraphics[width=0.8\linewidth,height=0.7\textheight,keepaspectratio]{images/science/alphafold.png}
+%     \caption{AlphaFold's predicted structure of a protein.}
+% \end{figure}
+% \framebreak
+% \textbf{Applications of AlphaFold}
+% \begin{itemize}
+%     \item Drug discovery: Helps identify potential drug targets by understanding protein interactions.
+%     \item Disease research: Aids in understanding diseases caused by protein misfolding, like Alzheimer's.
+%     \item Synthetic biology: Assists in designing new proteins with specific functions.
+%     \item Environmental science: Helps in understanding proteins involved in biogeochemical cycles.
+% \end{itemize}
+% \framebreak
+% \textbf{Limitations and Challenges}
+% \begin{itemize}
+%     \item AlphaFold's predictions are based on existing data, so it may struggle with novel protein folds.
+%     \item It does not predict protein dynamics or interactions with other molecules.
+%     \item The model requires significant computational resources, which may not be accessible to all researchers.
+%     \item Ethical considerations: The potential misuse of protein design for harmful purposes.
+% \end{itemize}
+% \end{frame}% ---- sections/science/drug_discovery ----
+\begin{frame}{}
+    \LARGE Generative AI for Science: \textbf{Drug Discovery}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Drug Discovery}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-paper.png}
+    \end{figure}
+    [Source: \href{https://pubs.acs.org/doi/epdf/10.1021/acs.jcim.0c01496?ref=article_openPDF}{JCIM}]
+
+    \framebreak
+
+    \textbf{Where We Are}
+    \begin{itemize}
+        \item Drug discovery is the process of finding new medicines.
+        \item It involves identifying potential drug candidates, testing them, and bringing them to market.
+        \item Traditional methods are slow and expensive, often taking over a decade and billions of dollars.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Where We Are Going}
+    \begin{itemize}
+        \item Generative AI can speed up drug discovery by predicting how molecules will behave and interact.
+        \item AI can analyze large datasets to find patterns and suggest new drug candidates.
+        \item This could lead to faster development of new treatments for diseases.
+    \end{itemize}
+
+    \framebreak
+    
+    \begin{itemize}
+        \item Understand how generative AI integrates into the drug discovery pipeline (e.g., SMILES $\rightarrow$ molecules $\rightarrow$ optimization).
+        \item Recognize real-world successes of generative AI in drug discovery.
+        \item Identify current challenges and hurdles in applying generative AI to this field.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-architecture.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-sequence-gen.png}
+        \caption*{Three layer RNN, unfolded over four time-steps.}
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.65\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-seq-graph.png}
+        \caption*{Left: In sequential graph generation, a graph is built by evaluating a current partial graph, adding a node/edge and repeating until the networkoutputs a stop signal. Right: In the one-shot generation of graphs, probabilities over the full adjacency matrix and node/edge attribute tensors areproduced.}
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.65\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-3d-shape-gen.png}
+        \caption*{Left: General procedure for the generation of 3D shapes as proposed by Skalic et al. Right: General process for generating molecules as 3D point sets,proposed by Gebauer et al.}
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.65\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-transfer-learning.png}
+        \caption*{In transfer learning, a general model is ﬁrst trained on a large data set and then ﬁne-tuned toward generating the desired properties with asmaller, focused, data set.}
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.74\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-rl-pretrain-gan.png}
+        {\footnotesize
+        \caption*{Top: Pretraining with maximum likelihood, then optimizing with RL for specific properties. Bottom: RL and GANs enable directed molecule generation toward desired objectives.}
+        }
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-latent-space.png}
+        \caption*{Here, the latent space of an AE is used as a reversible and continuous molecular representation allowing for the application of variousoptimization algorithms.}
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-conditioned-ae.png}
+        \caption*{In conditioned generation, desired properties are provided as inputs during training, enabling the model to generate molecules with targeted properties.}  
+    \end{figure}
+
+    \framebreak
+    
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.75\textheight,width=1\textwidth,keepaspectratio]{images/science/drug-discovery-semisup-ae.png}
+        \caption*{In semisupervised conditioned generation, a predictor network infers missing properties for unlabeled data.}
+    \end{figure}
+
+    \framebreak
+
+    \begin{center}
+        \href{https://www.youtube.com/watch?v=4CHuIyW1oNg}{\texttt{Generative AI for Molecular Design and Synthesis}}
+    \end{center}
+
+    \framebreak
+    \textbf{Limitations}
+    \begin{itemize}
+        \item \textbf{Synthetic feasibility}: Not all AI-generated molecules can be easily synthesized in the lab.
+        \item \textbf{Lab validation}: Experimental validation is required to confirm predicted properties and efficacy.
+        \item \textbf{Regulatory barriers}: Approval processes for new drugs are lengthy and complex.
+        \item \textbf{Data bias}: Training data may not represent all relevant chemical space, leading to biased predictions.
+        \item \textbf{Model collapse}: Generative models can produce limited diversity or converge to trivial solutions.
+    \end{itemize}
+\end{frame}% ---- sections/science/climate_simulation ----
+\begin{frame}{}
+    \LARGE Generative AI for Science: \textbf{Climate Simulation}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Climate Simulation}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/climate-sim-cover.png}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{Applications of Generative AI in Climate Simulation}
+    \begin{itemize}
+        \item \textbf{High-Resolution Climate Modeling:} Generative AI enables kilometer-scale global climate simulations, providing much finer detail than traditional models.
+        \item \textbf{Faster Simulations:} AI-driven models can generate climate predictions much faster, supporting rapid scenario analysis and decision-making.
+        \item \textbf{Extreme Weather Prediction:} Enhanced resolution and speed help in forecasting extreme weather events, such as hurricanes and floods, with greater accuracy.
+        \item \textbf{Data Gap Filling:} AI models can fill in missing observational data, improving the completeness and reliability of climate datasets.
+        \item \textbf{Scenario Exploration:} Researchers can quickly test the impact of different interventions or policy decisions on future climate outcomes.
+        \item \textbf{Support for Climate Research and Policy:} These advances empower scientists and policymakers with better tools for understanding climate risks and planning mitigation strategies.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \href{https://build.nvidia.com/nvidia/fourcastnet?snippet_tab=Try}{\includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/climate-sim-nvidia-1.png}}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \href{https://build.nvidia.com/nvidia/fourcastnet?snippet_tab=Try}{\includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/climate-sim-nvidia-2.png}}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \href{https://build.nvidia.com/nvidia/fourcastnet?snippet_tab=Try}{\includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/climate-sim-nvidia-3.png}}
+    \end{figure}
+
+    \framebreak
+
+    \begin{center}
+        \href{https://build.nvidia.com/nvidia/fourcastnet?snippet_tab=Try}{\texttt{nvidia/fourcastnet}}
+    \end{center}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/climate-sim-earth-2.png}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{NVIDIA Earth-2 Platform}
+
+    \begin{itemize}
+        \item \textbf{Overview:} Earth-2 is NVIDIA’s platform for kilometer-resolution global climate simulations, leveraging GPU acceleration and scalable microservices architecture.
+        \item \textbf{Key Features:}
+        \begin{itemize}
+            \item High-performance, real-time climate modeling.
+            \item Modular microservices for flexible deployment.
+            \item Integration with advanced generative AI models.
+        \end{itemize}
+        \item \textbf{Use Cases:}
+        \begin{itemize}
+            \item \textbf{NOAA Adoption:} Used by the National Oceanic and Atmospheric Administration for advanced weather and climate forecasting.
+            \item \textbf{Digital Twin Demonstrations:} Enables creation of digital twins of the Earth for scenario analysis and visualization.
+        \end{itemize}
+    \end{itemize}
+
+    \framebreak
+    \textbf{Latest Advances: cBottle \& CorrDiff}
+
+    \begin{itemize}
+        \item \textbf{Climate in a Bottle (cBottle):}
+        \begin{itemize}
+            \item 5\,km resolution global climate model designed to provide actionable insights for policymakers.
+            \item Enables rapid scenario analysis and supports climate-related decision-making.
+            \item See: \href{https://climatesciencefair.emersoncollective.com}{climatesciencefair.emersoncollective.com}
+        \end{itemize}
+        \item \textbf{CorrDiff:}
+        \begin{itemize}
+            \item Ultra-high-resolution local weather forecasting using generative AI.
+            \item Delivers detailed, accurate predictions for specific regions and extreme events.
+        \end{itemize}
+    \end{itemize}
+
+    \begin{center}
+        \href{https://www.youtube.com/results?search_query=climate+in+a+bottle}{\texttt{youtube.com: Climate in a Bottle}}
+        \hspace{1cm}
+        \href{https://www.youtube.com/results?search_query=CorrDiff}{\texttt{youtube.com: CorrDiff}}
+    \end{center}
+
+    \framebreak
+
+    \textbf{Limitations and Challenges}
+
+    \begin{itemize}
+        \item \textbf{Uncertainty Propagation:} Generative AI models may not fully capture or propagate uncertainties inherent in climate systems, which is critical for robust scientific predictions.
+        \item \textbf{Data Assimilation:} Integrating real-time observational data into AI-driven simulations remains a significant challenge, limiting model adaptability and accuracy.
+        \item \textbf{Cost and Trust:} High computational costs and the need for rigorous validation can hinder adoption. For example, models like CorrDiff are still under testing and not yet fully trusted for operational use.
+        \item \textbf{Interpretability:} Understanding the decision-making process of complex AI models is difficult, which can impact scientific transparency and acceptance.
+    \end{itemize}
+
+\end{frame}% ---- sections/science/chemical_pathways ----
+\begin{frame}{}
+    \LARGE Generative AI for Science: \textbf{Chemical Pathways with SMILES}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Chemical Pathways with SMILES}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/smile-cover.png}
+    \end{figure}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/smile-paper.png}
+    \end{figure}
+
+    \framebreak
+    \textbf{Motivation:}
+
+    \begin{itemize}
+        \item Automate synthesis planning to reduce manual effort and errors.
+        \item Accelerate chemistry research and development by rapidly exploring chemical pathways.
+        \item Enable discovery of novel compounds and efficient reaction routes using generative models.
+        \item Leverage SMILES representations for scalable and machine-readable chemistry workflows.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/smile-architecture.png}
+    \end{figure}
+
+    \framebreak
+    \textbf{Key Components:}
+    \begin{itemize}
+        \item \textbf{SMILES Representation:} A text-based format for encoding chemical structures, enabling easy manipulation and analysis.
+        \item \textbf{Generative Models:} AI models that learn from existing chemical data to generate new SMILES strings representing valid chemical compounds.
+        \item \textbf{Reaction Prediction:} Models that predict possible reactions and their outcomes based on input SMILES strings.
+        \item \textbf{Synthesis Planning:} Algorithms that suggest synthetic routes for target molecules by analyzing reaction networks.
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/smile-attention.png}
+    \end{figure}
+
+    \framebreak
+    \textbf{Recent Breakthroughs:}
+
+    \begin{itemize}
+        \item \textbf{Leveraging Negative Reactions:} \\
+        \href{https://doi.org/10.1126/sciadv.adt5578}{Science Advances} paper demonstrates that incorporating negative reaction data significantly improves reactivity predictions. \\
+        \vspace{0.5em}
+        \item \textbf{Emerging Foundation Model: ChemDFM} \\
+        Introduction of ChemDFM, a large-scale foundation model for chemistry, enabling broad generalization across chemical tasks. \\
+        \href{https://www.cell.com/}{cell.com}
+    \end{itemize}
+
+    \framebreak
+
+    \begin{figure}
+        \centering
+        \href{https://github.com/sanjaradylov/smiles-gpt/blob/master/notebooks/language-modeling.ipynb}{github/sanjaradylov/smiles-gpt}
+    \end{figure}
+
+    \framebreak
+    \textbf{Limitations:}
+
+    \begin{itemize}
+        \item \textbf{Long SMILES Strings (LLD):} Generative models may struggle with very long or complex SMILES representations, leading to invalid or incomplete outputs.
+        \item \textbf{Coverage Gaps:} Rare or less-studied chemical reactions and compounds may be underrepresented, limiting the model's ability to generalize.
+        \item \textbf{Experimental Validation:} AI-generated pathways and compounds require laboratory validation to confirm feasibility and safety.
+    \end{itemize}
+\end{frame}% ---- sections/science/generative_models_physical_simulations ----
+\begin{frame}{}
+    \LARGE Generative AI for Science: \textbf{Generative Models in Physical Simulations}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Generative Models in Physical Simulations}
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/generative-models-cover.png}
+    \end{figure}
+
+    \framebreak
+
+    \textbf{Why use Generative Models for Physical Simulations?}
+
+    \begin{itemize}
+        \item Simulating things like fluids or materials is slow and needs a lot of computer power.
+        \item Traditional methods solve tough math equations (PDEs) step by step, which takes time.
+        \item Generative models can learn how these systems behave, so we can get results much faster.
+        \item This means scientists can try out more ideas and make discoveries quicker.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{What can Generative AI do in Simulations?}
+    \begin{itemize}
+        \item \textbf{Faster Simulations:} Quickly create realistic simulations without heavy calculations.
+        \item \textbf{Learn from Data:} Use real data to make new, believable scenarios.
+        \item \textbf{Work at Different Scales:} Model things from tiny atoms to big objects.
+        \item \textbf{Predict the Future:} Guess what might happen next in a system.
+        \item \textbf{Mix with Experiments:} Combine with real-world data to make better predictions.
+        \item \textbf{Help Scientists and Engineers:} Make it easier to test new ideas and designs.
+    \end{itemize}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.85\textheight,width=1\textwidth,keepaspectratio]{images/science/generative-models-diffphycon.png}
+        \caption*{DiffPhyCon: A tool that uses generative models to simulate physical systems.}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.65\textheight,width=1\textwidth,keepaspectratio]{images/science/generative-models-intuit.png}
+        \caption*{How prior reweighting helps: By adjusting how we sample, we can find better solutions in our simulations.}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/science/generative-models-algo.png}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/science/generative-models-gen-control.png}
+        \caption*{Comparing control curves for three jellyfish. Each curve shows how well the control works.}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.8\textheight,width=1\textwidth,keepaspectratio]{images/science/generative-models-jellyfish.png}
+        \caption*{See how the jellyfish moves and how the water flows around it, using DiffPhyCon.}
+    \end{figure}
+
+    \framebreak
+    \begin{figure}
+        \centering
+        \includegraphics[height=0.9\textheight,width=1.05\textwidth,keepaspectratio]{images/science/generative-models-jellyfish-2.png}
+    \end{figure}
+
+    \framebreak
+    \textbf{Challenges and Things to Watch Out For}
+    \begin{itemize}
+        \item \textbf{Needs Lots of Data:} Training these models often needs a lot of good data.
+        \item \textbf{Complex Systems:} Some systems are so complicated that models struggle to learn them.
+        \item \textbf{Hard to Understand:} It can be tricky to see why the model makes certain choices.
+        \item \textbf{Still Needs Computers:} Even though it's faster, training and running these models can still use a lot of computer power.
+        \item \textbf{Checking Results:} We must always check if the model's results match real experiments.
+        \item \textbf{Follow the Laws of Physics:} The model should respect things like energy conservation to be realistic.
+    \end{itemize}
+\end{frame}% ---- sections/science/summary ----
+\begin{frame}{}
+    \LARGE Generative AI for Science: \textbf{Summary and Future Directions}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Summary and Future Directions}
+    \textbf{Key Takeaways}
+    \begin{itemize}
+        \item Generative AI is transforming scientific research across various domains.
+        \item It enhances the speed and accuracy of simulations, predictions, and data analysis.
+        \item Applications range from protein design to climate modeling and drug discovery.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Future Directions}
+    \begin{itemize}
+        \item Continued advancements in AI models will lead to even more sophisticated simulations and predictions.
+        \item Integration of AI with experimental data will enhance the reliability of scientific findings.
+        \item Ethical considerations and responsible AI use will be crucial as these technologies evolve.
+    \end{itemize}
+
+    \framebreak
+
+    \textbf{Conclusion}
+    \begin{itemize}
+        \item Generative AI holds immense potential to accelerate scientific discovery and innovation.
+        \item Ongoing research and development will unlock new possibilities in understanding complex systems.
+        \item Collaboration between AI experts and domain scientists is essential for maximizing impact.
+    \end{itemize}
+\end{frame}% ---- sections/science/references ----
+\begin{frame}{}
+    \LARGE Generative AI for Science: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \begin{itemize}
+        \item AlphaFold: Jumper, J., Evans, R., Pritzel, A., Green, T., Figurnov, M., Ronneberger, O., ... \& Hassabis, D. (2021). Highly accurate protein structure prediction with AlphaFold. Nature, 596(7873), 583-589.
+        \item Earth-2: NVIDIA. (2021). NVIDIA to Build Earth-2 Supercomputer to See Our Future. NVIDIA Blog, 12 November 2021. \url{https://blogs.nvidia.com/blog/earth-2-supercomputer/}
+        \item SMILES: Weininger, D. (1988). SMILES, a chemical language and information system. 1. Introduction to methodology and encoding rules. Journal of Chemical Information and Computer Sciences, 28(1), 31-36.
+    \end{itemize}
+    \framebreak
+    \begin{itemize}
+        \item FourCastNet: Pathak, J., Subramanian, S., Harrington, P., Raja, S., Chattopadhyay, A., Mardani, M., ... \& Anandkumar, A. (2022). FourCastNet: A global data-driven high-resolution weather model using adaptive Fourier neural operators. arXiv:2202.11214.
+        \item ChemDFM: Zhao, Z., Ma, D., Chen, L., Sun, L., Li, Z., Xia, Y., ... \& Chen, X. (2025). Developing ChemDFM as a large language foundation model for chemistry. Cell Reports Physical Science, 6(4), 102523.
+        \item Science Advances: Toniato, A., Vaucher, A. C., Laino, T., \& Graziani, M. (2025). Negative chemical data boosts language models in reaction outcome prediction. Science Advances, 11(24), eadt5578.
+    \end{itemize}
+    \framebreak
+    \textbf{Additional Resources:}
+    \begin{itemize}
+        \item NVIDIA Earth-2: \url{https://build.nvidia.com/nvidia/fourcastnet?snippet_tab=Try}
+        \item SMILES: \url{https://www.daylight.com/dayhtml/doc/theory/theory.smiles.html}
+        \item AlphaFold: \url{https://alphafold.ebi.ac.uk/}
+        \item Earth-2: \url{https://blogs.nvidia.com/blog/earth-2-supercomputer/}
+    \end{itemize}
+\end{frame}
+
+
+\end{document} 

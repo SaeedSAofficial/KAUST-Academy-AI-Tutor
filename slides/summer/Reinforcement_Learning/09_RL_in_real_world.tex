@@ -1,0 +1,1386 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/09_RL_in_real_world.pdf
+% Flattened from LaTeX/Reinforcement_Learning/09_RL_in_real_world.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[RL in the Real World]{RL in the Real World: RLHF, Multi-Agent RL \& Robotics}
+
+\usetikzlibrary{positioning,fit,shapes.geometric,arrows.meta,calc,backgrounds}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}
+% Framing: recap of model-based & offline RL, today's map, learning outcomes (defines shared palette)
+% ---- sections/rl-real-world/intro ----
+\section{From Algorithms to Deployment}
+
+% Shared colour palette for this lecture's hand-built diagrams.
+% (No theme colour macros exist in the preamble; we use plain xcolor names
+%  plus this small section-local palette throughout the new TikZ.)
+\definecolor{sysblue}{RGB}{189,215,238}   % model / policy boxes
+\definecolor{mlgreen}{RGB}{169,208,142}   % positive / verifiable
+\definecolor{boxgreen}{RGB}{197,224,180}
+\definecolor{boxblue}{RGB}{180,199,231}
+\definecolor{boxred}{RGB}{244,177,177}    % warning / fragile
+\definecolor{boxtan}{RGB}{248,203,173}    % human / preference inputs
+\definecolor{accentred}{RGB}{192,0,0}     % punchline callouts
+
+% Source/citation footnote with no visible mark (suppresses the stray "0"
+% that \footnote[0] leaves behind). Counter is restored so numbering is unaffected.
+\newcommand{\srcnote}[1]{%
+  \begingroup
+  \renewcommand{\thefootnote}{}%
+  \footnote{#1}%
+  \addtocounter{footnote}{-1}%
+  \endgroup}
+
+% ---------------------------------------------------------------- Recap opener
+\begin{frame}{Where We Are: The Algorithms So Far}
+\begin{itemize}\itemsep0.5em
+    \item So far we have built the \emph{machinery}: value-based methods, policy
+          gradients, actor--critic, continuous control, exploration, model-based
+          RL, and offline RL.
+    \item \textbf{Model-based \& offline RL closed on one spine:} \emph{optimism} explores,
+          \emph{pessimism} stays safe; the sign of the uncertainty bonus was
+          the whole story. Offline RL learned a policy from a \emph{fixed dataset}
+          with no environment interaction.
+    \item Every method so far assumed one thing for free: \textbf{a reward
+          function we could write down.}
+\end{itemize}
+\vfill
+\begin{center}
+\itshape Today: where does all of this actually get deployed, and what breaks
+when the reward itself is the hard part?
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- Today's map
+\begin{frame}{RL in the Real World: Three Threads}
+\begin{itemize}\itemsep0.6em
+    \item \textbf{RLHF (the focus).} When reward is hard to specify, \emph{learn}
+          it from human (or AI, or verifiable) feedback. This is how modern
+          LLMs are aligned, the deep dive for today.
+    \item \textbf{Multi-Agent RL (overview).} What changes when other learning
+          agents share your environment and the ground keeps shifting underneath
+          you.
+    \item \textbf{Robotics (overview).} What breaks when the environment is
+          physical: sample cost, safety, resets, and the sim-to-real gap.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Learning outcomes
+\begin{frame}{Learning Outcomes}
+\textbf{RLHF: the deep dive.} By the end you should be able to:
+\begin{itemize}\itemsep0.2em\small
+    \item explain the RLHF pipeline: \textbf{SFT $\rightarrow$ reward model
+          $\rightarrow$ PPO/GRPO}, and the role of the KL-to-reference penalty;
+    \item turn human comparisons into a trainable loss with \textbf{Bradley--Terry},
+          and say why the preference model needs a \emph{sigmoid} rather than a raw
+          score gap;
+    \item explain \textbf{reward hacking} (over-optimization) and why the KL leash
+          exists;
+    \item show that ``reward minus $\beta$-KL'' is maximized by $\pi_{\text{ref}}$
+          \emph{tilted} by $e^{\,r/\beta}$, and \textbf{derive} the
+          \textbf{RM $\leftrightarrow$ DPO} identity from it, so ``your LM is
+          secretly a reward model'';
+    \item place \textbf{RLHF $\rightarrow$ RLAIF $\rightarrow$ RLVR} on the
+          scaling-oversight spectrum.
+\end{itemize}
+\vspace{0.5em}
+\textbf{MARL \& robotics: conceptual overviews.} Know \emph{why each is hard}
+and name 2--3 methods for each.
+\end{frame}
+
+% Focus: Learning rewards from feedback (RLHF / RLAIF / RLVR)
+% ---- sections/rl-real-world/rlhf ----
+\section{Learning Rewards from Feedback: RLHF}
+
+% ================================================================ 3.1a  The wall
+\begin{frame}{First, a Reward We Cannot Write Down}
+\begin{itemize}\itemsep0.5em
+    \item Every method so far assumed a reward function $r$ we could
+          \emph{write down}: the game score, $-$distance to a target, $+1$ for a
+          win.
+    \item Now suppose the goal is \empr{``be a helpful, honest, harmless
+          assistant.''} What number measures that? There is no formula.
+\end{itemize}
+\vspace{0.5em}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}\centering
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxgreen!50}{\parbox{0.92\linewidth}{\footnotesize
+\textbf{Answer A.} ``It's the force that pulls things down. It's why a ball
+falls when you let go of it.''}}
+\end{column}
+\begin{column}{0.5\textwidth}\centering
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxred!40}{\parbox{0.92\linewidth}{\footnotesize
+\textbf{Answer B.} ``Gravity is the curvature of spacetime sourced by the
+stress--energy tensor, $G_{\mu\nu} = 8\pi T_{\mu\nu}$\dots''}}
+\end{column}
+\end{columns}
+\vspace{0.5em}
+\begin{center}\small
+\emph{Prompt: ``Explain gravity to a 6-year-old.''}\\
+Almost everyone prefers \textbf{A}, yet \empr{no one can write the formula that
+says so.}
+\end{center}
+\end{frame}
+
+% ================================================================ 3.1b  The idea
+\begin{frame}{The Idea: Don't Write the Reward, Learn It}
+\begin{itemize}\itemsep0.45em
+    \item \empr{Recall inverse RL:} when you cannot write the reward,
+          \emph{recover it from data.} RLHF is the most consequential example of
+          this.
+    \item People are bad at giving a \emph{number} (``this answer is a 7.3'') but
+          good at \emph{comparing}: ``A is better than B.'' Comparisons are cheap
+          and consistent.
+    \item \textbf{The plan, in three moves:}
+    \begin{enumerate}\footnotesize\itemsep0.2em
+        \item Collect many human \emph{comparisons} of model answers.
+        \item Train a model to predict those comparisons; this learned model
+              \emph{becomes our reward signal}.
+        \item Use RL to push the policy toward answers that score well under it.
+    \end{enumerate}
+    \item This is \textbf{Reinforcement Learning from Human Feedback (RLHF)}, the
+          method behind ChatGPT-style assistants.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Divider: into LLMs
+\begin{frame}{}
+\vfill
+\centering
+{\LARGE Reinforcement Learning \textbf{from} Human Feedback}\\[0.4em]
+{\large for Language Models}
+\vfill
+\end{frame}
+
+% ================================================================ 3.3a  Vocabulary
+\begin{frame}{First, the Vocabulary: an LLM Is a Policy}
+Everything that follows is just the familiar RL language, applied to text.
+\vfill
+\begin{itemize}\itemsep0.4em\small
+    \item \textbf{Prompt $x$}, the input (a question or instruction).
+          \hfill \emph{the \textbf{state}}
+    \item \textbf{Response $y$}, the model's full answer.
+          \hfill \emph{the \textbf{action}}
+    \item \textbf{Policy $\pi_\theta(y \mid x)$}, the language model itself:
+          given a prompt, it assigns a probability to possible responses and
+          samples one. The weights $\theta$ are what we train.
+    \item It writes the answer one \emph{token} (word-piece) at a time; at each step
+          a final layer, the \textbf{LM head}, outputs a probability over the
+          next token.
+\end{itemize}
+\vfill
+\begin{center}
+\empr{So ``train the policy'' simply means ``adjust the language model's weights
+$\theta$.''}
+\end{center}
+\end{frame}
+
+% ================================================================ 3.3  Roadmap (plain English)
+\begin{frame}{The RLHF Pipeline: The Map}
+Three stages. We build each one up over the next slides; for now, just the plain
+English.
+\vfill
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    box/.style={draw, rounded corners, minimum width=3.6cm, minimum height=1.7cm, align=center, fill=sysblue},
+    ar/.style={-{Stealth[length=2.8mm]}, very thick}]
+  \node[box] (s1) at (0, 0)  {\textbf{1.\ Imitate}\\[0.25em]\scriptsize teach it to\\\scriptsize follow instructions};
+  \node[box] (s2) at (5.2, 0){\textbf{2.\ Score}\\[0.25em]\scriptsize learn what\\\scriptsize people prefer};
+  \node[box] (s3) at (10.4, 0){\textbf{3.\ Optimize}\\[0.25em]\scriptsize push toward\\\scriptsize preferred answers};
+  \draw[ar] (s1) -- (s2);
+  \draw[ar] (s2) -- (s3);
+\end{tikzpicture}%
+}
+\vfill
+\begin{itemize}\itemsep0.25em\small
+    \item \textbf{Start:} a raw language model that can produce text but doesn't
+          reliably do what you ask.
+    \item \textbf{End:} a model that follows instructions \emph{and} leans toward
+          the answers people actually want.
+\end{itemize}
+\srcnote{\scriptsize Standard pipeline: Ouyang et al.\ (InstructGPT), 2022; Stiennon et al.\ 2020; Bai et al.\ 2022.}
+\end{frame}
+
+% ================================================================ 3.3 Stage 1: SFT
+\begin{frame}{Stage 1 (Imitate): Supervised Fine-Tuning (SFT)}
+\begin{itemize}\itemsep0.5em
+    \item \textbf{Problem:} a raw pretrained model can \emph{continue} text, but
+          doesn't reliably answer questions or follow instructions.
+    \item \textbf{Fix: show it examples.} Collect prompts paired with
+          \emph{human-written ideal answers}, and train the model to imitate them.
+          This is ordinary supervised learning (next-token prediction), no RL
+          yet.
+    \item The result is a decent instruction-follower. We \textbf{freeze a copy of
+          it} and call it the \empr{reference model $\pi_{\text{ref}}$}; it will
+          be our anchor in Stages 2 and 3.
+\end{itemize}
+\vspace{0.5em}
+\begin{center}\footnotesize
+SFT can only \emph{copy} the demonstrations it was given. To go \emph{beyond} them,
+we need to capture what people \emph{prefer}. That is Stage 2.
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.3 Stage 2a: the RM in words
+\begin{frame}{Stage 2 (Score): A Model That Rates Answers}
+\begin{itemize}\itemsep0.5em
+    \item We want a \textbf{reward model} $r_\phi$: a network (its own weights
+          $\phi$) that reads a (prompt, response) and outputs \emph{a single
+          number} (\emph{how good is this answer?}). Higher means better.
+    \item \textbf{Where does its training data come from?} Comparisons. For one
+          prompt $x$, show a human two candidate responses; they pick the better
+          one. We label the pair:
+    \begin{itemize}\footnotesize\itemsep0.15em
+        \item $y^+$, the response the human \textbf{preferred},
+        \item $y^-$, the response they \textbf{rejected}.
+    \end{itemize}
+    \item \textbf{What we want from $r_\phi$:} give $y^+$ a higher score than $y^-$,
+          on every pair. Next slide: how to turn ``preferred'' into a trainable
+          loss.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.3 Stage 2b: Bradley-Terry loss
+\begin{frame}{Turning Comparisons into a Loss: Bradley--Terry}
+How likely is a person to prefer $y^+$ over $y^-$? It should grow with the
+\textbf{gap in their scores}, squeezed into a probability by the sigmoid $\sigma$
+(``$\succ$'' reads \emph{``is preferred over''}):
+\[
+    \underbrace{P\big(y^+ \succ y^- \mid x\big)}_{\text{chance the human picks } y^+}
+    \;=\; \sigma\big(\, r(y^+) - r(y^-) \, \big),
+    \qquad \sigma(z) = \frac{1}{1 + e^{-z}}
+\]
+Train $r_\phi$ to make these probabilities match the human labels (maximum
+likelihood). The negative log-likelihood is the \textbf{reward-model loss}:
+\[
+    L_{\mathrm{RM}} \;=\; -\log\sigma\big(\, r_\phi(y^+) - r_\phi(y^-) \, \big)
+\]
+\begin{itemize}\itemsep0.2em\small
+    \item In plain words: \empr{push the preferred answer's score above the rejected
+          one's.}
+    \item Remember this $-\log\sigma(\Delta)$ shape: the \textbf{exact same form}
+          comes back when we reach DPO.
+    \item Only the \emph{gap} between scores matters; the absolute scale is free.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.3 aside: why the sigmoid
+\begin{frame}{Why a Sigmoid? Why Not Just Subtract the Scores?}
+\textbf{Because we need a probability, and the gap is not one.}
+\vspace{0.6em}
+\begin{itemize}\itemsep0.45em\small
+    \item Each label is a \emph{binary event}: the human clicked $y^+$. Fitting by
+          \textbf{maximum likelihood} means choosing $\phi$ to make the clicks we
+          actually observed as likely as possible under the model, i.e.\ maximizing
+          \[
+              \prod_{\text{comparisons}} P_\phi(\text{the choice the human made})
+          \]
+    \item \empr{Every factor in that product has to be a probability.} If the model
+          emits an unbounded number instead, the product is not a likelihood of
+          anything: it has no maximum (push the number up forever), and its $\log$ is
+          undefined once it goes negative. There is nothing to fit.
+    \item So the model must output $P\in[0,1]$ per comparison, while the score gap
+          $r(y^+)-r(y^-)$ is a free real number. $\sigma$ is the monotone map
+          $\mathbb{R}\to(0,1)$ with the right endpoints: gap $0 \to 0.5$
+          (a coin flip, the model is indifferent), gap $\to+\infty \to 1$,
+          gap $\to-\infty \to 0$.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.3 RM architecture aside
+\begin{frame}{What Is the Reward Model, Concretely?}
+\vspace{0.8em}
+\begin{center}\small
+We've said \emph{what} the reward model does (rates answers) and \emph{how} it's
+trained (the Bradley--Terry loss). \textbf{Here is what it physically is.}
+\end{center}
+\vspace{0.6em}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\begin{itemize}\itemsep0.35em\small
+    \item Start from the SFT model $\pi_{\text{ref}}$, the same transformer
+          backbone.
+    \item A \textbf{head} is the small output layer stacked on top of that backbone.
+          The \textbf{LM head} turns the backbone's features into a probability over
+          the next token.
+    \item Swap it for a \textbf{scalar head}: a layer that emits \emph{one number},
+          $r_\phi(x, y)$, for the whole (prompt, response). Train it with the
+          Bradley--Terry loss from the last slide.
+    \item So the reward model is \emph{``the same network, one number out instead
+          of a token distribution.''}
+\end{itemize}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    box/.style={draw, rounded corners, minimum width=2.8cm, minimum height=0.9cm, align=center},
+    ar/.style={-{Stealth[length=2.2mm]}, thick}]
+  \node[box, fill=sysblue, minimum height=1.4cm] (body) at (0, 0) {Transformer body\\\scriptsize (init.\ from SFT)};
+  \node[box, fill=gray!25] (lm)  at (-1.5, 2.0) {LM head};
+  \node[box, fill=mlgreen] (sc)  at ( 1.6, 2.0) {scalar head};
+  \draw[ar, gray] (body) -- (lm);
+  \draw[ar] (body) -- (sc);
+  \node[font=\large, gray] at (-1.5, 2.0) {};
+  \draw[red, thick] (-2.5, 1.5) -- (-0.5, 2.5);
+  \draw[red, thick] (-2.5, 2.5) -- (-0.5, 1.5);
+  \node[above=0.05cm of sc, font=\scriptsize] {$r_\phi(x, y)\in\mathbb{R}$};
+\end{tikzpicture}%
+}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.3 supporting: PM scaling
+\begin{frame}{Stage 2, in practice: reward models scale}
+\begin{itemize}\itemsep0.3em\small
+    \item \emph{Note:} the source paper calls this a ``preference model (PM)'' (the same thing as our \textbf{reward model}).
+    \item \textbf{What's measured:} accuracy = how often the model picks the same
+          response the human preferred. The axes below are amount of preference data
+          (left) and model size (right).
+    \item \textbf{Model size} = number of parameters (weights); here $13\text{M}
+          \to 52\text{B}$, in $4\times$ steps. \empr{Bigger model + more data $\to$
+          a more accurate reward model.}
+\end{itemize}
+\vfill
+\begin{center}
+\includegraphics[width=0.78\linewidth, keepaspectratio]{images/rl-real-world/figures/step2-pms.jpg}
+\end{center}
+\end{frame}
+
+% ================================================================ 3.3 Stage 3 bridge
+\begin{frame}{Stage 3 (Optimize): Finally, Reinforcement Learning}
+\begin{itemize}\itemsep0.5em
+    \item We now have a reward model $r_\phi$ that scores answers. \textbf{The RL
+          loop:} the policy generates a response, $r_\phi$ scores it, and we update
+          the policy's weights to earn higher scores, with PPO or GRPO.
+    \item The policy starts as $\pi_{\text{ref}}$ (the frozen SFT model) and
+          improves from there.
+    \item \empr{One catch:} $r_\phi$ is only a \emph{learned proxy} for human taste,
+          not the real thing. Optimize it too hard and the model learns to
+          \emph{game} it. The next slide shows how that happens, and the fix.
+\end{itemize}
+\end{frame}
+
+% ================================================================ 3.4
+% Reward hacking / why the KL term exists (NEW) - TikZ Goodhart curve
+\begin{frame}{Why the KL Penalty Exists: Reward Over-Optimization}
+The RL objective is the reward-model score minus a leash to the reference policy
+($\beta$ sets how hard we pull back toward $\pi_{\text{ref}}$):
+\[
+    r_{\text{total}} \;=\; r_\phi
+        \;-\; \beta\, D_{\text{KL}}\!\left(\pi_\theta \, \|\, \pi_{\text{ref}}\right)
+\]
+\vspace{-0.8em}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\resizebox{0.88\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize]
+  % axes
+  \draw[-{Stealth[length=2mm]}] (0, 0) -- (7, 0) node[right]{\scriptsize KL from $\pi_{\text{ref}}$};
+  \draw[-{Stealth[length=2mm]}] (0, 0) -- (0, 5)  node[above]{\scriptsize reward};
+  % proxy reward: monotonically increasing
+  \draw[thick, blue, smooth] plot coordinates
+    {(0, 0.3) (1, 1.4) (2, 2.4) (3, 3.2) (4, 3.8) (5, 4.2) (6, 4.5)};
+  \node[blue, right] at (6, 4.6) {\scriptsize proxy (RM)};
+  % true reward: rises then falls
+  \draw[thick, accentred, smooth] plot coordinates
+    {(0, 0.3) (1, 1.5) (2, 2.6) (3, 3.2) (3.2, 3.25) (4, 2.9) (5, 2.0) (6, 1.0)};
+  \node[accentred, right] at (6, 1.0) {\scriptsize true (human-intended)};
+  % KL operating point
+  \draw[dashed, gray] (3.2, 0) -- (3.2, 3.25);
+  \node[gray, align=center, font=\tiny] at (3.2, -0.5) {KL penalty\\keeps us here};
+  % reward-hacking gap
+  \draw[<->, gray] (5, 4.2) -- (5, 2.0);
+  \node[align=center, font=\tiny] at (5.95, 3.1) {reward\\hacking};
+\end{tikzpicture}%
+}
+\end{column}
+\begin{column}{0.46\textwidth}
+\footnotesize
+The reward model is a \textbf{proxy}. Optimize it too hard and you climb the proxy
+while the \emph{real} objective collapses, \empr{Goodhart's law}.
+\vspace{0.5em}
+\begin{itemize}\itemsep0.2em
+    \item Proxy reward (RM) keeps rising.
+    \item True reward rises, then \emph{falls}.
+    \item \textbf{Why the leash works:} the penalty grows with KL distance, so each
+          step away from $\pi_{\text{ref}}$ costs more. Past the peak, the extra
+          proxy gain is outweighed by the penalty, so the best-scoring policy sits
+          \emph{near the peak}, not in the hacked region.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{-0.3em}
+\srcnote{\scriptsize Gao, Schulman, Hilton. \href{https://arxiv.org/abs/2210.10760}{Scaling Laws for Reward Model Overoptimization}, 2022.}
+\end{frame}
+
+% ================================================================ 3.5
+% PPO -> GRPO (pays off the Policy Optimization deck) - TikZ side by side
+\begin{frame}{The RL Back-End: PPO $\rightarrow$ GRPO}
+\centering
+\resizebox{0.96\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    box/.style={draw, rounded corners, minimum width=2.4cm, minimum height=1.0cm, align=center},
+    ar/.style={-{Stealth[length=2.2mm]}, thick}]
+
+  % ---- PPO panel ----
+  \node[font=\bfseries] at (1.6, 3.5) {PPO};
+  \node[box, fill=sysblue] (actor) at (1.6, 2.3) {Actor $\pi_\theta$};
+  \node[box, fill=boxred]  (critic) at (1.6, 0.6) {Critic $V_\phi$};
+  \draw[ar] (actor) -- node[right, font=\scriptsize]{advantage} (critic);
+  \draw[ar] (critic) -- (actor);
+  \node[align=center, font=\tiny, accentred] at (1.6, -0.7)
+        {the fragile, expensive\\half of PPO};
+
+  % divider
+  \draw[gray, dashed] (4.0, -1.1) -- (4.0, 3.8);
+
+  % ---- GRPO panel ----
+  \node[font=\bfseries] at (8.5, 3.5) {GRPO};
+  \node[box, fill=sysblue] (gactor) at (8.5, 2.3) {Actor $\pi_\theta$};
+  \node[draw, rounded corners, fill=boxgreen, align=center, minimum width=3.6cm]
+        (grp) at (8.5, 0.6) {samples $\{y_1, \dots, y_G\}$\\for the same prompt};
+  \node[box, fill=boxtan, minimum width=3.0cm] (base) at (8.5, -0.9)
+        {group-mean baseline};
+  \draw[ar] (gactor) -- (grp);
+  \draw[ar] (grp) -- (base);
+  \draw[ar] (base.east) -- ++(0.5, 0) |- (gactor.east);
+  \node[align=center, font=\tiny] at (12.6, 1.5)
+        {$\hat{A}_i = \dfrac{r_i - \mathrm{mean}(r)}{\mathrm{std}(r)}$\\[0.3em]\textbf{no critic}};
+\end{tikzpicture}%
+}
+\vfill
+{\footnotesize \empr{The critic estimates a response's expected reward to form the
+advantage: PPO's brittle, expensive component.} GRPO deletes it: the baseline is
+just the average reward over a group of samples for the same prompt. PPO was the
+original RLHF back-end; \textbf{GRPO is now common for LLM RL.}}
+\srcnote{\scriptsize Shao et al. \href{https://arxiv.org/abs/2402.03300}{DeepSeekMath} (GRPO), 2024; DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{DeepSeek-R1}, 2025.}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.5b GRPO objective
+\begin{frame}[allowframebreaks]{GRPO, Written Out}
+For each prompt, sample a \textbf{group} of $G$ responses
+$\{y_1, \dots, y_G\}\sim\pi_{\text{old}}$ ($\pi_{\text{old}}$ = the policy from the
+\emph{previous} update step, which we sample from, not the frozen
+$\pi_{\text{ref}}$) and score each: $r_i = r_\phi(y_i)$ (or a verifiable check). The
+\textbf{group-relative advantage} replaces the critic:
+\[
+    \hat{A}_i \;=\; \frac{r_i - \operatorname{mean}(r_1, \dots, r_G)}
+                          {\operatorname{std}(r_1, \dots, r_G)}
+\]
+($\hat{A}_i$ = how much better response $i$ scored than the group average, in
+standard-deviation units: positive $\to$ reinforce it, negative $\to$ suppress it.)
+\vspace{0.2em}
+
+\framebreak
+
+Same clipped ratio as PPO, now driven by $\hat{A}_i$ and leashed to
+$\pi_{\text{ref}}$:
+\[
+    J_{\mathrm{GRPO}} =
+    \mathbb{E}\!\left[ \tfrac{1}{G}\sum_{i=1}^{G}
+        \min\!\big(\rho_i \hat{A}_i, \;
+        \operatorname{clip}(\rho_i, 1{-}\varepsilon, 1{+}\varepsilon)\, \hat{A}_i\big)
+    \right]
+    - \beta\, D_{\mathrm{KL}}\!\left(\pi_\theta \, \|\, \pi_{\text{ref}}\right),
+    \quad \rho_i = \frac{\pi_\theta(y_i)}{\pi_{\text{old}}(y_i)}
+\]
+\begin{itemize}\itemsep0.15em\small
+    \item Every response in the group shares \textbf{one baseline} (the group mean):
+          no learned value network.
+    \item Same machinery as PPO: $\rho_i$ is PPO's probability ratio
+          $r_t(\theta)$, and the clip is identical. Only the advantage source changed.
+\end{itemize}
+\srcnote{\scriptsize Shao et al. \href{https://arxiv.org/abs/2402.03300}{DeepSeekMath} (GRPO), 2024. Token-level clipping omitted for clarity.}
+\end{frame}
+
+% ================================================================ 3.6 intro: what is DPO
+\begin{frame}{A Simpler Path: Direct Preference Optimization (DPO)}
+\begin{itemize}\itemsep0.45em\small
+    \item \textbf{The pain.} The full pipeline is heavy: Stage 2 trains a
+          \emph{separate} reward model, and Stage 3 runs an RL loop juggling several
+          models at once (policy, reference, reward model, and, for PPO, a
+          critic), which is finicky to tune.
+    \item \textbf{The question.} The reward model exists only to score the
+          preferences we \emph{already collected}. What if we skip it, and the RL
+          loop, and tune the policy \emph{straight from the preference pairs}
+          $(y^+, y^-)$?
+    \item \textbf{DPO (Rafailov et al., 2023):} exactly that, a single
+          supervised-style loss on preference pairs, applied directly to
+          \textbf{the policy $\pi_\theta$} (the SFT model we are fine-tuning).
+          \empr{No reward model. No RL loop.}
+\end{itemize}
+\vspace{0.4em}
+\begin{center}\small
+\setlength{\fboxsep}{5pt}%
+\colorbox{boxblue!40}{\parbox{0.92\textwidth}{\centering
+\textbf{RLHF:}\; preferences $\to$ train reward model $\to$ RL loop $\to$ policy\\[0.3em]
+\textbf{DPO:}\;\; preferences $\to$ one loss $\to$ policy}}
+\end{center}
+\vspace{0.3em}
+{\footnotesize But how can you train toward a reward you never built? First the
+plain-English idea (next slide), then we \emph{derive} it from the RLHF objective, and the last slide reveals what the policy secretly becomes.}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 intuition (plain English)
+\begin{frame}{The DPO Trick, in Plain English}
+\textbf{Delete the judge: the chatbot is already its own judge.}
+\begin{itemize}\itemsep0.55em
+    \item Look at how much \textbf{more likely} the current chatbot is to give an
+          answer than the \emph{original} (starting) model was. If it has become much
+          more likely to say answer A, that \emph{is} the chatbot ``rating A
+          highly.'' \empr{That ratio, ``how much more do I favour this than I used
+          to'', is the score.}
+    \item So DPO throws away the separate judge \emph{and} the practice loop, and
+          trains the chatbot directly so that, for each comparison, \textbf{its own
+          favouring of the preferred answer beats its favouring of the rejected
+          one.} One model, one training step, no loop.
+    \item The next slides make this exact, and at the end we'll see why it earns
+          the name \empr{``your LM is secretly a reward model.''}
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 1
+\begin{frame}{Where DPO Comes From (Step 1 of 5): The RLHF Objective}
+We start from the goal Stage 3 already gave us: earn reward, but stay near the
+reference model.
+\[
+    \max_{\pi}\;\; \mathbb{E}_{y\sim\pi(\cdot\mid x)}\big[\, r(y)\, \big]
+    \;-\; \beta\, D_{\mathrm{KL}}\!\big(\pi(\cdot\mid x)\, \big\|\, \pi_{\text{ref}}(\cdot\mid x)\big)
+\]
+\begin{itemize}\itemsep0.45em\small
+    \item \textbf{What:} $\pi$ is the policy we optimize; $r(y)$ is the reward for a
+          response $y$; $D_{\mathrm{KL}}(\pi\|\pi_{\text{ref}})$ measures how far
+          $\pi$ has drifted from the frozen SFT model $\pi_{\text{ref}}$; $\beta$
+          sets the strength of that leash.
+    \item \textbf{Why:} maximize reward \emph{without} drifting into the
+          reward-hacking region: this is exactly the Goodhart trade-off from a few
+          slides back, written as one objective.
+    \item \textbf{How:} nothing new yet: this is just the Stage-3 RLHF objective.
+          Everything that follows is solving it on paper.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 1 -> 2
+\begin{frame}{Step 1 $\rightarrow$ Step 2, part (a): Setting It Up}
+Fix one prompt $x$ and just \emph{solve} Step 1: maximize over the numbers
+$\pi(y)$. But $\pi$ is not free, it must be a distribution: $\sum_y \pi(y) = 1$.
+\vspace{0.4em}
+\begin{itemize}\itemsep0.25em\small
+    \item \textbf{Where the $\lambda$ term comes from.} The standard tool for
+          ``maximize $f$ \emph{subject to} $g=0$'' is a \textbf{Lagrange multiplier}:
+          add $\lambda\, g$ to the objective, then set derivatives to zero. Here
+          $g(\pi) = \sum_y \pi(y) - 1$, which is zero exactly when $\pi$ is a valid
+          distribution.
+    \item \textbf{Why that is allowed:} on the feasible set $g=0$, so
+          $\lambda\,g$ adds \emph{nothing} to the objective, whatever $\lambda$ is.
+          We lose nothing; what we gain is that the constraint now appears in the
+          derivative. ($\lambda$ is an unknown number, and we will never need its
+          value.)
+\end{itemize}
+\vspace{0.3em}
+So we maximize, written out as sums:
+\vspace{-0.2em}
+\[
+    J(\pi) \;=\; \sum_y \pi(y)\, r(y)
+    \;-\; \beta \sum_y \pi(y)\log\frac{\pi(y)}{\pi_{\text{ref}}(y)}
+    \;+\; \lambda\Big(\sum_y \pi(y) - 1\Big)
+\]
+\vspace{-0.6em}
+
+Differentiate with respect to one $\pi(y)$ and set to zero, using
+$\frac{d}{dp}\big[p\log\frac{p}{q}\big] = \log\frac{p}{q} + 1$:
+\vspace{-0.3em}
+\[
+    r(y) \;-\; \beta\Big[\log\tfrac{\pi(y)}{\pi_{\text{ref}}(y)} + 1\Big] \;+\; \lambda
+    \;=\; 0
+\]
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 1 -> 2 (b)
+\begin{frame}{Step 1 $\rightarrow$ Step 2, part (b): Solving It}
+Rearrange to get $\pi(y)$ \emph{alone on the left}, no $\pi$ on the right: that
+is what ``solve for the policy'' means.
+\begin{align*}
+    \beta\log\frac{\pi(y)}{\pi_{\text{ref}}(y)} &= r(y) + \lambda - \beta
+        && \text{\scriptsize(collect the log on one side)}\\[0.05em]
+    \log\frac{\pi(y)}{\pi_{\text{ref}}(y)} &= \frac{r(y)}{\beta}
+        \;+\; \underbrace{\Big(\tfrac{\lambda}{\beta} - 1\Big)}_{\textstyle \triangleq\, c}
+        && \text{\scriptsize(divide \emph{both sides} by $\beta$)}\\[0.05em]
+    \pi(y) &= \pi_{\text{ref}}(y)\; e^{\,r(y)/\beta}\cdot e^{\,c}
+        && \text{\scriptsize(exponentiate both sides)}
+\end{align*}
+\vspace{-1.6em}
+\begin{itemize}\itemsep0.1em\footnotesize
+    \item \textbf{Nothing went missing.} $r(y)$ became $r(y)/\beta$ when we divided
+          through by $\beta$, which is also why $\beta$ lands in a denominator; and
+          $\lambda$ folded into $c=\lambda/\beta-1$. Neither has a $y$ in it, so
+          neither can depend on the response.
+    \item \empr{That is where the exponential is born:} the KL made us solve for a
+          \emph{log}-probability, so undoing the log puts $r/\beta$ in an exponent.
+    \item $e^{\,c}$ is one number per prompt, pinned by the constraint
+          $\sum_y\pi(y)=1$:
+          $e^{\,c} = 1/\sum_y \pi_{\text{ref}}(y)e^{\,r(y)/\beta} \triangleq 1/Z(x)$.
+          \textbf{That is all $Z$ ever is.}
+    \item This $\pi$ is \emph{the} maximizer, so Step 2 renames it
+          \empr{$\pi^\star$}: the star only means ``the optimal one''.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 2
+\begin{frame}{Where DPO Comes From (Step 2 of 5): The Optimal Policy}
+So the \textbf{Step-1 objective} (maximize reward minus the $\beta$-KL leash) has a
+closed-form maximizer, the one we just built:
+\[
+    \pi^\star(y\mid x) \;=\; \frac{1}{Z(x)}\;\pi_{\text{ref}}(y\mid x)\;
+        e^{\, r(y)/\beta},
+    \qquad
+    Z(x) \;=\; \sum_{y}\pi_{\text{ref}}(y\mid x)\, e^{\, r(y)/\beta}
+\]
+\begin{itemize}\itemsep0.3em\small
+    \item \textbf{What:} $\pi^\star$ is the policy that \emph{maximizes Step 1}, the
+          one we just solved for; the star is only notation for ``the optimal one'',
+          as opposed to a generic candidate $\pi$.
+          $Z(x)$ is the \emph{normalizer} (partition function) that makes the
+          probabilities sum to 1; it depends \emph{only} on the prompt $x$.
+          Remember that. Equivalently
+          $Z(x)=\mathbb{E}_{y\sim\pi_{\text{ref}}}\big[e^{\,r(y)/\beta}\big]$:
+          intractable, but not mysterious.
+    \item \textbf{How / reading the formula:} take the reference policy and reweight
+          each response by $e^{\, r(y)/\beta}$: higher-reward responses get
+          up-weighted, and $\beta$ sets how sharply. $\beta\!\to\!\infty$ gives
+          $\pi^\star\!=\!\pi_{\text{ref}}$ (leash tight, don't move);
+          $\beta\!\to\!0$ collapses onto the single best response.
+    \item \textbf{Nothing here is specific to language.} This $\pi_{\text{ref}}\cdot
+          e^{\,r/\beta}$ shape (Gibbs/Boltzmann) is what ``reward minus KL''
+          \emph{always} produces, whatever the policy is over.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 3
+\begin{frame}{Where DPO Comes From (Step 3 of 5): Invert for the Reward}
+Take $\log$ of Step 2's formula, then solve for $r(y)$ (just algebra):
+\begin{align*}
+    \log\pi^\star(y\mid x)
+        &= \log\pi_{\text{ref}}(y\mid x) \;+\; \frac{r(y)}{\beta} \;-\; \log Z(x)
+        && \text{\scriptsize($\log$ of a product)}\\[0.3em]
+    \Longrightarrow\quad
+    r(y) &= \beta\log\frac{\pi^\star(y\mid x)}{\pi_{\text{ref}}(y\mid x)}
+        \;+\; \beta\log Z(x)
+        && \text{\scriptsize(move terms, multiply by $\beta$)}
+\end{align*}
+\begin{itemize}\itemsep0.15em\small
+    \item \textbf{What:} $r(y)$ is the same \emph{reward} as in Steps 1--2, \emph{not}
+          a probability ratio; and $\pi_{\text{ref}}$ is the \textbf{frozen SFT
+          model}, \emph{not} PPO's $\pi_{\text{old}}$ (total displacement from the
+          base model, not one trust-region step).
+    \item \textbf{Intuition, and it is the whole idea:} Step 2 said the optimum is
+          $\pi_{\text{ref}}$ \emph{tilted} by $e^{\,r/\beta}$, so \empr{the tilt is
+          the reward}: see how much $\pi^\star$ up-weighted a response, take the log,
+          multiply by $\beta$. Behaviour reveals the objective: \textbf{inverse RL}
+          again, now in closed form.
+    \item \textbf{Scale check ($\beta=0.1$):} a response made $e^{10}\!\approx\!
+          22{,}000\times$ more likely $\Rightarrow$ reward $+1.0$; one \emph{halved}
+          $\Rightarrow$ $-0.07$. Nothing moved $\Rightarrow$ $r$ constant: nothing is
+          preferred over anything.
+    \item \textbf{How:} the snag is $\beta\log Z(x)$, impossible to compute. Step 4
+          removes it.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 4
+\begin{frame}{Where DPO Comes From (Step 4 of 5): The $Z(x)$ Cancels}
+Feed Step 3's reward into the Bradley--Terry model
+$P(y^+\!\succ y^-\mid x)=\sigma\big(r(y^+)-r(y^-)\big)$. Only the \emph{difference}
+of rewards appears:
+\[
+    r(y^+) - r(y^-) =
+    \beta\log\frac{\pi^\star(y^+)}{\pi_{\text{ref}}(y^+)}
+    - \beta\log\frac{\pi^\star(y^-)}{\pi_{\text{ref}}(y^-)}
+    + \underbrace{\beta\log Z(x) - \beta\log Z(x)}_{=\, 0}
+\]
+\begin{itemize}\itemsep0.45em\small
+    \item \textbf{What:} Bradley--Terry scores a \emph{pair} by the gap in rewards,
+          never the absolute values.
+    \item \textbf{Why:} $Z(x)$ depends only on the prompt $x$, so it is identical
+          for $y^+$ and $y^-$; in the difference it \textbf{cancels exactly}.
+    \item \textbf{How:} that single cancellation is the whole reason DPO is
+          possible: the intractable term vanishes, leaving an expression in
+          $\pi^\star$ and $\pi_{\text{ref}}$ only.
+    \item \textbf{Not luck.} $\beta\log Z(x)$ is a per-prompt constant, so absolute
+          reward was never recoverable from a policy in the first place: the same
+          ``\emph{only the gap matters, the scale is free}'' we saw in
+          Bradley--Terry. The term \emph{had} to cancel.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 derivation: Step 5
+\begin{frame}{Where DPO Comes From (Step 5 of 5): The DPO Loss}
+$\pi^\star$ is unknown; it is the optimum we are trying to reach. Replace it with
+our trainable policy $\pi_\theta$ and fit the human labels by maximum likelihood:
+\[
+    L_{\mathrm{DPO}} = -\log\sigma\!\Big(
+        \beta\log\tfrac{\pi_\theta(y^+)}{\pi_{\text{ref}}(y^+)}
+        - \beta\log\tfrac{\pi_\theta(y^-)}{\pi_{\text{ref}}(y^-)}\Big)
+\]
+\begin{itemize}\itemsep0.45em\small
+    \item \textbf{What:} the final DPO loss, depending only on $\pi_\theta$,
+          the frozen $\pi_{\text{ref}}$, and the preference pair $(y^+, y^-)$.
+    \item \textbf{Why:} no reward model and no RL loop, just a supervised loss on
+          preference pairs, applied directly to $\pi_\theta$.
+    \item \textbf{How:} the same Bradley--Terry maximum likelihood as the reward
+          model, but with the \emph{implicit} reward
+          $\hat r(y)=\beta\log\pi_\theta(y)/\pi_{\text{ref}}(y)$ in place of a
+          learned $r_\phi$.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 payoff: the identity
+\begin{frame}{The Payoff: Your LM Is Secretly a Reward Model}
+Put the loss we just derived next to the \emph{reward-model} loss from Stage 2. They are the \textbf{same shape}:
+\begin{align*}
+    L_{\mathrm{RM}}  &= -\log\sigma\big(\, r_\phi(y^+) - r_\phi(y^-) \, \big) \\[0.3em]
+    L_{\mathrm{DPO}} &= -\log\sigma\big(\, \hat{r}(y^+) - \hat{r}(y^-) \, \big),
+        \qquad \hat{r}(y) = \beta \log\frac{\pi_\theta(y)}{\pi_{\text{ref}}(y)}
+\end{align*}
+\begin{itemize}\itemsep0.25em\small
+    \item The only change: the learned reward $r_\phi$ is replaced by the
+          \emph{implicit} reward $\hat{r} = \beta\log\pi_\theta/\pi_{\text{ref}}$,
+          read straight off the policy. \empr{So the policy \emph{is} the reward
+          model}; that is why ``your LM is secretly a reward model.''
+    \item \textbf{Honesty caveat:} the equivalence is exact only if the reward model
+          were Bradley--Terry-optimal. In practice \textbf{DPO $\neq$ PPO}: DPO
+          gives up the RL loop's fresh on-policy samples.
+\end{itemize}
+\vspace{0.2em}
+\begin{center}
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxgreen!50}{\parbox{0.9\textwidth}{\centering\small
+RLHF objective $\to\ \pi^\star\ \to\ r(y)\ \to$ Bradley--Terry $\to\ L_{\mathrm{DPO}}$,
+and we never built a reward model. \empr{That's the whole trick.}}}
+\end{center}
+\srcnote{\scriptsize Rafailov et al. \href{https://arxiv.org/abs/2305.18290}{Direct Preference Optimization}, NeurIPS 2023 (full author list in References). Variants: IPO, KTO, ORPO.}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 minimal contrast
+\begin{frame}{RLHF vs DPO}
+\centering
+\resizebox{0.92\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    b/.style={draw, rounded corners, minimum width=1.9cm, minimum height=0.85cm, align=center},
+    ar/.style={-{Stealth[length=2mm]}, thick}]
+  % RLHF row
+  \node[font=\bfseries] at (-1.2, 1.2) {RLHF};
+  \node[b, fill=boxtan]  (p1) at (1.0, 1.2) {prefs};
+  \node[b, fill=sysblue] (rm) at (3.4, 1.2) {RM $r_\phi$};
+  \node[b, fill=boxgreen](rl) at (5.9, 1.2) {RL loop};
+  \node[b, fill=sysblue] (po) at (8.4, 1.2) {policy};
+  \draw[ar] (p1)--(rm); \draw[ar] (rm)--(rl); \draw[ar] (rl)--(po);
+  % DPO row
+  \node[font=\bfseries] at (-1.2, -0.6) {DPO};
+  \node[b, fill=boxtan]  (p2) at (1.0, -0.6) {prefs};
+  \node[b, fill=boxgreen](ls) at (4.0, -0.6) {one loss $L_{\mathrm{DPO}}$};
+  \node[b, fill=sysblue] (po2)at (8.4, -0.6) {policy};
+  \draw[ar] (p2)--(ls); \draw[ar] (ls)--(po2);
+\end{tikzpicture}%
+}
+\vfill
+\begin{center}
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxred!50}{\parbox{0.8\textwidth}{\centering
+\textbf{DPO is the offline RL of alignment.}}}
+\end{center}
+\vspace{0.4em}
+{\footnotesize \empr{Frame it as an analogy, not an identity.} The shared property
+is \emph{offline optimization without distribution coverage} (same family, not
+the same mechanism):
+\begin{itemize}\itemsep0.1em\footnotesize
+    \item \textbf{Offline RL:} the \emph{value function} extrapolates on
+          out-of-distribution (OOD) \emph{actions}.
+    \item \textbf{DPO:} the \emph{policy / implicit reward} is unconstrained on OOD
+          \emph{responses}, because it never samples on-policy.
+\end{itemize}}
+\srcnote{\scriptsize Cf.\ Xu et al., \href{https://arxiv.org/abs/2404.10719}{Is DPO Superior to PPO for LLM Alignment?}, ICML 2024.}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.6 B3: DPO in practice
+\begin{frame}{DPO in Practice: What You Give Up}
+DPO's simplicity has a cost: you lose the control knobs the RL loop gave you.
+\begin{itemize}\itemsep0.5em\small
+    \item \textbf{It constrains only the \emph{gap}, nothing else.} The loss just
+          pushes the preferred answer's favoring above the rejected one's. With no
+          on-policy sampling to pin down absolute behaviour, it can push \emph{both}
+          down, leaking probability onto unrelated answers it never saw. RLHF's
+          RL loop and ``don't-drift'' anchor would catch that; DPO has neither.
+    \item \textbf{Length bias (shared, but harder to patch).} If the data favours
+          long answers, \emph{both} RLHF and DPO turn verbose. RLHF lets you subtract
+          an explicit length penalty from the reward; DPO has no separate reward to
+          adjust, so length control must be bolted on as extra loss terms.
+    \item \textbf{No fresh samples.} The policy only ever sees the fixed preference
+          pairs, so it can drift off that distribution, the price of dropping the
+          RL loop.
+\end{itemize}
+\end{frame}
+
+% ================================================================ 3.7
+% RLAIF / Constitutional AI (de-duplicated to ONE diagram with overlays)
+\begin{frame}{Scaling Oversight: RL from AI Feedback (RLAIF)}
+\begin{itemize}\itemsep0.3em
+    \item \textbf{Motivation:} as models approach or exceed human performance, it
+          gets harder for humans to label every output. \emph{Move the labeller
+          from human to AI; the only human input is the constitution}, a short
+          list of written principles the model uses to critique and revise its own
+          answers.
+    \item \textbf{Constitutional AI} has two phases:
+    \begin{itemize}\footnotesize
+        \item \textbf{Supervised:} sample $\to$ self-critique $\to$ revise $\to$
+              fine-tune on revisions.
+        \item \textbf{RL:} AI labels which response is better $\to$ train a
+              reward model (RM) $\to$ RL-finetune with it (just like RLHF).
+    \end{itemize}
+\end{itemize}
+\vfill
+\begin{center}
+\includegraphics[width=0.78\linewidth, height=0.32\textheight, keepaspectratio]{images/rl-real-world/figures/cai-pipeline.jpg}
+\end{center}
+\srcnote{\scriptsize Bai et al. \href{https://arxiv.org/abs/2212.08073}{Constitutional AI: Harmlessness from AI Feedback}, 2022. In production, not a toy.}
+\end{frame}
+
+\begin{frame}{RLAIF: Takeaway}
+\begin{itemize}
+    \item Fine-tuning with \textbf{AI-generated feedback} can match or exceed
+          models fine-tuned with human feedback, on \emph{both} helpfulness and
+          harmlessness.
+    \item \footnotesize The plot rates models by \textbf{Elo}, a head-to-head
+          win-rate score borrowed from chess (higher = preferred more often in
+          pairwise comparisons).
+\end{itemize}
+\vfill
+\begin{center}
+\includegraphics[width=0.55\linewidth, height=0.55\textheight, keepaspectratio]{images/rl-real-world/figures/rlhf-elo.jpg}
+\end{center}
+\end{frame}
+
+% ================================================================ 3.8
+% RLVR / RL for reasoning (NEW - the lecture's climax) - TikZ spectrum
+\begin{frame}{The Climax: RL with Verifiable Rewards (RLVR)}
+\begin{itemize}\itemsep0.3em\small
+    \item When the answer is \textbf{checkable} (math is right/wrong, code
+          passes tests), the reward needs \emph{no learned model} and
+          \textbf{can't be hacked} the way an RM can.
+    \item This is how modern \textbf{reasoning models} are trained: long
+          \textbf{chain-of-thought} (the model writes out its reasoning steps before
+          answering), optimized with \textbf{GRPO} against a programmatic check.
+\end{itemize}
+\vfill
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    stop/.style={draw, rounded corners, minimum width=3.0cm, minimum height=1.0cm, align=center},
+    ar/.style={-{Stealth[length=2.4mm]}, very thick}]
+  \node[stop, fill=boxtan]   (rlhf) at (0, 0)  {\textbf{RLHF}\\\scriptsize human prefs};
+  \node[stop, fill=boxblue]  (rlaif)at (4.5, 0){\textbf{RLAIF}\\\scriptsize AI prefs};
+  \node[stop, fill=mlgreen]  (rlvr) at (9, 0)  {\textbf{RLVR}\\\scriptsize verifiable};
+  \draw[ar] (rlhf) -- (rlaif);
+  \draw[ar] (rlaif) -- (rlvr);
+  % reward source under each
+  \node[font=\scriptsize, align=center, below=0.3cm of rlhf]  {learned RM\\(Bradley--Terry)};
+  \node[font=\scriptsize, align=center, below=0.3cm of rlaif] {AI judge\\+ constitution};
+  \node[font=\scriptsize, align=center, below=0.3cm of rlvr]  {programmatic check\\(answer / unit tests)};
+  % annotation arrows
+  \draw[-{Stealth[length=2mm]}, gray] (0, 1.4) -- node[above, font=\scriptsize]{scales better $\rightarrow$} (9, 1.4);
+  \draw[-{Stealth[length=2mm]}, gray] (0, 0.9) -- node[above, font=\scriptsize]{harder to hack $\rightarrow$} (9, 0.9);
+\end{tikzpicture}%
+}
+\srcnote{\scriptsize DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{DeepSeek-R1}, 2025; Lambert et al., \href{https://arxiv.org/abs/2411.15124}{T\"ulu 3}, 2024 (RL with verifiable rewards).}
+\end{frame}
+
+% ---------------------------------------------------------------- 3.8b RLVR in action: R1-Zero
+\begin{frame}{RLVR in Action: DeepSeek-R1-Zero}
+\textbf{One RLVR step} (no reward model anywhere):
+\begin{enumerate}\itemsep0.1em\small
+    \item the policy samples several answers to a \emph{checkable} question;
+    \item a \emph{rule} grades each (right answer? right format?), giving reward
+          $1$ or $0$;
+    \item GRPO uses those rewards to update the policy. \empr{Nothing to hack: the
+          checker is exact.}
+\end{enumerate}
+\vspace{0.3em}
+\textbf{DeepSeek-R1-Zero} ran exactly this on a \emph{base} model, \textbf{no SFT
+at all}, with reward = ``answer correct'' $+$ ``reasoning in \texttt{<think>}
+tags'':
+\begin{itemize}\itemsep0.1em\small
+    \item \empr{Reasoning emerged on its own}: longer chains of thought,
+          self-checking, backtracking, even an ``\emph{aha moment}'' where it stops
+          and corrects itself. Nobody taught it to.
+    \item AIME 2024 math: \textbf{15.6\% $\to$ 71.0\%} (86.7\% with majority vote), matching OpenAI o1.
+    \item Catch: raw R1-Zero was hard to read (language-mixing), so the full
+          \textbf{R1} adds a small SFT ``cold start.'' But R1-Zero proved the point:
+          \empr{reasoning can be grown by pure RL from verifiable rewards.}
+\end{itemize}
+\srcnote{\scriptsize DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning}, 2025.}
+\end{frame}
+
+% Overview: Multi-Agent RL
+% ---- sections/rl-real-world/marl ----
+\section{Multi-Agent Reinforcement Learning}
+
+% ---------------------------------------------------------------- Thread transition
+\begin{frame}{}
+\vfill
+\centering
+{\large Thread 2 of 3}\\[0.5em]
+{\LARGE \textbf{Multi-Agent RL}}\\[0.8em]
+{\footnotesize\itshape The RLHF deep dive is done. A shorter overview now: what
+changes when \emph{other learning agents} share your environment.}
+\vfill
+\end{frame}
+
+% ================================================================ 4.1
+% Why MARL is hard (non-stationarity) - TikZ
+\begin{frame}{Why Multi-Agent RL Is Hard: Non-Stationarity}
+\centering
+\resizebox{0.92\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    box/.style={draw, rounded corners, minimum width=2.2cm, minimum height=1.0cm, align=center},
+    ar/.style={-{Stealth[length=2.2mm]}, thick}]
+
+  % ---- single-agent ----
+  \node[font=\bfseries] at (1.6,3.2) {Single-agent};
+  \node[box, fill=sysblue] (a1) at (0,1.6) {Agent};
+  \node[box, fill=boxgreen](e1) at (3.2,1.6){Environment\\\scriptsize stationary};
+  \draw[ar] (a1.north) to[bend left=35] node[above,font=\scriptsize]{action} (e1.north);
+  \draw[ar] (e1.south) to[bend left=35] node[below,font=\scriptsize]{state, reward} (a1.south);
+
+  % divider
+  \draw[gray, dashed] (5.4,-0.6) -- (5.4,3.4);
+
+  % ---- multi-agent ----
+  \node[font=\bfseries] at (9.5,3.2) {Multi-agent};
+  \node[box, fill=sysblue] (a2) at (7.0,1.6) {Agent $i$};
+  \node[draw, rounded corners, fill=boxred, align=center, minimum width=3.6cm, minimum height=1.7cm]
+        (e2) at (11.0,1.6) {Environment\\\scriptsize \emph{contains other}\\\scriptsize \emph{learning agents}\\\scriptsize non-stationary};
+  \draw[ar] (a2.north) to[bend left=25] node[above,font=\scriptsize]{action} (e2.north west);
+  \draw[ar] (e2.south west) to[bend left=25] node[below,font=\scriptsize]{state, reward} (a2.south);
+\end{tikzpicture}%
+}
+\vfill
+\begin{itemize}\itemsep0.25em\small
+    \item Each agent's environment is \textbf{non-stationary}: the others are
+          updating their policies at the same time, so the ground shifts as they
+          learn; single-agent convergence guarantees break.
+    \item Formalized as a \textbf{Markov game} (stochastic game), the multi-agent
+          generalization of the MDP.
+    \item Three regimes along one axis: \textbf{cooperative} / \textbf{competitive}
+          / \textbf{mixed}.
+\end{itemize}
+\end{frame}
+
+% ================================================================ 4.2
+% CTDE - TikZ
+\begin{frame}{Centralized Training, Decentralized Execution (CTDE)}
+\centering
+\resizebox{0.78\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    ag/.style={draw, rounded corners, minimum width=1.8cm, minimum height=0.9cm, align=center, fill=sysblue},
+    cr/.style={draw, rounded corners, minimum width=4.2cm, minimum height=1.0cm, align=center, fill=boxtan},
+    ar/.style={-{Stealth[length=2.2mm]}, thick}]
+
+  % ---- training ----
+  \node[font=\bfseries] at (2.2,3.4) {Training (centralized)};
+  \node[ag] (t1) at (0.6,1.4) {Actor 1};
+  \node[ag] (t2) at (3.4,1.4) {Actor 2};
+  \node[cr] (cc) at (2.0,-0.2) {Centralized critic\\\scriptsize sees all obs.\ \& actions};
+  \draw[ar] (t1) -- (cc);
+  \draw[ar] (t2) -- (cc);
+  \draw[ar] (cc.west) to[bend left=20] (t1.south west);
+  \draw[ar] (cc.east) to[bend right=20] (t2.south east);
+
+  % divider
+  \draw[gray, dashed] (6.0,-0.9) -- (6.0,3.6);
+
+  % ---- execution ----
+  \node[font=\bfseries] at (9.8,3.4) {Execution (decentralized)};
+  \node[ag] (e1) at (8.2,1.4) {Actor 1};
+  \node[ag] (e2) at (11.4,1.4) {Actor 2};
+  \node[draw, rounded corners, dashed, gray, minimum width=4.2cm, minimum height=1.0cm,
+        align=center] (gone) at (9.8,-0.2) {\textcolor{gray}{critic removed}};
+  \node[font=\scriptsize, above=0.05cm of e1] {local obs.};
+  \node[font=\scriptsize, above=0.05cm of e2] {local obs.};
+\end{tikzpicture}%
+}
+\vspace{0.4em}
+\begin{itemize}\itemsep0.2em\small
+    \item \textbf{At training:} a centralized critic sees every agent's
+          observations and actions. Because it accounts for what the others did,
+          each agent's learning signal becomes \emph{stationary}, defusing the
+          non-stationarity problem from the last slide.
+    \item \textbf{At execution:} each agent keeps only its \emph{own actor} acting
+          on its \emph{local observation}; the critic is gone.
+    \item This is the dominant MARL paradigm, the key idea to remember.
+\end{itemize}
+\end{frame}
+
+% ================================================================ 4.3
+% Methods (table)
+\begin{frame}{MARL Methods (Named, Not Derived)}
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{@{}p{3.4cm} p{3.0cm} p{5.0cm}@{}}
+\toprule
+\textbf{Method} & \textbf{Family} & \textbf{What it solves} \\
+\midrule
+Independent learners & each runs own DQN & simple baseline; \emph{ignores}
+        non-stationarity \\
+MADDPG \scriptsize(Lowe 2017) & CTDE actor--critic & centralized critic
+        \emph{per agent}; mixed coop/compete \\
+VDN / QMIX \scriptsize(2018) & value decomposition & factor a joint value into
+        per-agent utilities (QMIX: monotonic mixing) for cooperative tasks \\
+\bottomrule
+\end{tabular}
+\vfill
+{\footnotesize The progression: from pretending other agents are part of the
+environment, to explicitly modelling the joint value during training.}
+\srcnote{\scriptsize Lowe et al.\ 2017 (MADDPG); Sunehag et al.\ 2018 (VDN); Rashid et al.\ 2018 (QMIX).}
+\end{frame}
+
+% ================================================================ 4.4
+% Self-play (examples carry it - no custom diagram)
+\begin{frame}{Self-Play: The MARL Story You Already Know}
+\begin{itemize}\itemsep0.4em
+    \item An agent improves by \textbf{playing against past versions of itself}:
+          \emph{policy $\rightarrow$ plays past versions $\rightarrow$ game data
+          $\rightarrow$ improve $\rightarrow$} (repeat).
+    \item This creates an \textbf{automatic curriculum}: the opponent gets harder
+          exactly as you do, with no hand-designed difficulty schedule.
+\end{itemize}
+\vfill
+\begin{columns}[c]
+\begin{column}{0.34\textwidth}
+\centering
+\includegraphics[width=0.9\linewidth,height=0.34\textheight,keepaspectratio]{images/rl-real-world/figures/go.jpg}\\
+{\scriptsize \textbf{AlphaGo / AlphaZero}\\(Silver et al.)}
+\end{column}
+\begin{column}{0.33\textwidth}
+\centering
+{\scriptsize\textbf{AlphaStar}\\StarCraft II\\(Vinyals et al., 2019)}\\[0.5em]
+{\scriptsize\textbf{OpenAI Five}\\Dota 2 (2019)}
+\end{column}
+\begin{column}{0.33\textwidth}
+\centering
+\includegraphics[width=0.9\linewidth,height=0.34\textheight,keepaspectratio]{images/rl-real-world/figures/chess.jpg}\\
+{\scriptsize \textbf{Chess} (AlphaZero)}
+\end{column}
+\end{columns}
+\vfill
+{\footnotesize \empr{Forward hook:} self-play's automatic curriculum connects to
+\textbf{RL Frontiers} (open problems / emergent complexity).}
+\end{frame}
+
+% Overview: Robotic reinforcement learning
+% ---- sections/rl-real-world/robotics ----
+\section{Robotic Reinforcement Learning}
+
+% ---------------------------------------------------------------- Thread transition
+\begin{frame}{}
+\vfill
+\centering
+{\large Thread 3 of 3}\\[0.5em]
+{\LARGE \textbf{Robotics}}\\[0.8em]
+{\footnotesize\itshape What breaks when the environment is \emph{physical}: sample cost, safety, resets, and the sim-to-real gap.}
+\vfill
+\end{frame}
+
+% ================================================================ 5.1
+% Why real-world robot RL is hard (two-column comparison, not TikZ)
+\begin{frame}{Why Real-World Robot RL Is Hard}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxgreen!50}{\parbox{0.9\linewidth}{\centering\textbf{Simulation}}}\\[0.5em]
+\footnotesize
+\begin{itemize}\itemsep0.2em
+    \item cheap; millions of steps
+    \item parallelizable across machines
+    \item failures are free
+    \item \emph{but:} a \textbf{reality gap}
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxred!40}{\parbox{0.9\linewidth}{\centering\textbf{Real hardware}}}\\[0.5em]
+\footnotesize
+\begin{itemize}\itemsep0.2em
+    \item expensive, slow, safety-critical
+    \item \textbf{resets are a real problem} \scriptsize(who picks the object back up?)
+    \item sparse / hard-to-engineer reward
+\end{itemize}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxblue!50}{\parbox{0.9\textwidth}{\centering\footnotesize
+Four obstacles (\textbf{sample efficiency, safety, resets, reward
+specification}) are why off-the-shelf RL does not transfer to hardware.}}
+\end{center}
+\end{frame}
+
+% ================================================================ 5.2
+% Sim-to-real & domain randomization (fallback schematic - no figure available)
+\begin{frame}{Sim-to-Real: Domain Randomization}
+\centering
+\resizebox{0.94\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+    sim/.style={draw, rounded corners, minimum width=3.2cm, minimum height=0.8cm, align=center, fill=boxblue},
+    ar/.style={-{Stealth[length=2.2mm]}, thick}]
+  \node[sim] (s1) at (0,1.6)  {sim: friction $a$, mass $a$, lighting $a$};
+  \node[sim] (s2) at (0,0.4)  {sim: friction $b$, mass $b$, lighting $b$};
+  \node[sim] (s3) at (0,-0.8) {sim: friction $c$, mass $c$, lighting $c$};
+  \node[draw, rounded corners, fill=sysblue, minimum width=2.2cm, minimum height=1.0cm,
+        align=center] (pol) at (5.2,0.4) {one\\policy $\pi_\theta$};
+  \node[draw, rounded corners, fill=mlgreen, minimum width=2.4cm, minimum height=1.0cm,
+        align=center] (real) at (9.4,0.4) {real robot\\(deploy)};
+  \draw[ar] (s1.east) -- (pol.north west);
+  \draw[ar] (s2.east) -- (pol.west);
+  \draw[ar] (s3.east) -- (pol.south west);
+  \draw[ar] (pol) -- (real);
+\end{tikzpicture}%
+}
+\vfill
+\begin{center}
+\setlength{\fboxsep}{6pt}%
+\colorbox{boxgreen!50}{\parbox{0.86\textwidth}{\centering\footnotesize
+Train across a \emph{distribution} of randomized sims (friction, mass, latency,
+textures, lighting) so the real world looks like just one more sample.}}
+\end{center}
+\vspace{0.3em}
+{\footnotesize \textbf{Headline successes:} OpenAI Dactyl (in-hand cube, Akkaya
+et al.\ 2019); legged locomotion (ANYmal, Hwangbo et al.\ 2019; massively
+parallel sim, Rudin et al.\ 2022).}
+\srcnote{\scriptsize Domain randomization: Tobin et al. \href{https://arxiv.org/abs/1703.06907}{Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World}, 2017.}
+\end{frame}
+
+% ================================================================ 5.3
+% SERL (keep screenshots, add SAC lineage)
+\begin{frame}{Robotic RL in Practice: SERL}
+\vfill
+\centering
+\includegraphics[width=0.9\linewidth,keepaspectratio]{images/rl-real-world/figures/serl-title.jpg}%
+\srcnote{\scriptsize Luo et al. \href{https://serl-robot.github.io/}{SERL: A Software Suite for Sample-Efficient Robotic Reinforcement Learning}, 2024.}
+\vfill
+\end{frame}
+
+\begin{frame}{SERL}
+\begin{itemize}\itemsep0.4em
+    \item A software framework for sample-efficient RL on real robots: an
+          off-policy deep RL method plus tooling for computing rewards, resetting
+          the environment, and a high-quality controller for a widely-adopted arm.
+    \item \empr{SAC lineage:} \textbf{SERL $\leftarrow$ RLPD $\leftarrow$ SAC}, the same maximum-entropy method you already know, now learning on real
+          hardware in \emph{minutes}.
+\end{itemize}
+\vfill
+\centering
+\includegraphics[width=0.92\linewidth,keepaspectratio]{images/rl-real-world/figures/robot-filmstrip.jpg}%
+\srcnote{\scriptsize \href{https://github.com/rail-berkeley/serl}{github.com/rail-berkeley/serl}}
+\end{frame}
+
+\begin{frame}{SERL: Results}
+\vfill
+\centering
+\includegraphics[width=0.6\linewidth,height=0.78\textheight,keepaspectratio]{images/rl-real-world/figures/robot-results.jpg}
+\vfill
+\end{frame}
+
+% Aside: RL for systems (one survey slide)
+% ---- sections/rl-real-world/systems-survey ----
+\section{RL for Systems}
+
+% ---------------------------------------------------------------- Survey slide
+\begin{frame}{RL Also Runs Systems}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\footnotesize
+\textbf{Illustrative example: chip floorplanning} (Mirhoseini et al.,
+\emph{Nature} 2021; later named \textbf{AlphaChip}):
+\begin{itemize}\itemsep0.25em
+    \item Place macros on a chip canvas to minimize wirelength, congestion,
+          and density.
+    \item The striking idea: \emph{pre-train} a placement policy on many
+          netlists, then place a \emph{new} chip in a forward pass, instead
+          of optimizing each one from scratch.
+\end{itemize}
+\vspace{0.4em}
+\textbf{Also deployed for:} datacenter resource scheduling, compiler / device
+placement, real-time ad bidding.
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\resizebox{0.8\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,
+    box/.style={draw, rounded corners, minimum height=0.8cm, align=center},
+    ar/.style={-{Stealth[length=2mm]}, thick}]
+  \node[box, fill=boxtan,  text width=1.8cm] (nl)  at (0,0)   {Netlist\\(graph)};
+  \node[box, fill=sysblue, text width=1.8cm] (pol) at (0,-1.4){Placement\\policy $\pi_\theta$};
+  \node[box, fill=boxgreen,text width=1.8cm] (pl)  at (0,-2.8){Placement\\(layout)};
+  \draw[ar] (nl)  -- (pol);
+  \draw[ar] (pol) -- (pl);
+  \draw[ar] (pl.east) -- ++(0.6,0) |- node[pos=0.25,right,font=\tiny,align=left]{reward:\\$-$wirelength} (pol.east);
+\end{tikzpicture}%
+}
+\end{column}
+\end{columns}
+\vfill
+\begin{center}
+\setlength{\fboxsep}{5pt}%
+\colorbox{boxgreen!50}{\parbox{0.94\textwidth}{\centering\footnotesize
+\textbf{The transferable idea:} all are \emph{combinatorial optimization as
+sequential decision-making}: one MDP framing with an \emph{engineered} reward
+(wirelength, runtime, ROI). The application details are not the lesson.}}
+\end{center}
+\end{frame}
+
+% Wrap-up: summary + RL Frontiers hook
+% ---- sections/rl-real-world/summary ----
+\section{Summary}
+
+% ---------------------------------------------------------------- Closer
+\begin{frame}{Summary: Three Threads}
+\begin{itemize}\itemsep0.45em
+    \item \textbf{RLHF (the focus).} When reward is hard to specify, learn it:
+          \textbf{SFT $\rightarrow$ RM $\rightarrow$ PPO/GRPO}. Comparisons become a
+          loss through \textbf{Bradley--Terry}; the KL leash exists because the RM is
+          a \emph{proxy} (reward hacking). Solving ``reward minus $\beta$-KL'' gives
+          $\pi_{\text{ref}}$ tilted by $e^{\,r/\beta}$, and reading that tilt
+          backwards is \textbf{DPO}: no RM, no RL loop, the same
+          $-\log\sigma(\Delta)$ loss. The frontier climbs the oversight spectrum:
+          \textbf{RLHF $\rightarrow$ RLAIF $\rightarrow$ RLVR} (verifiable rewards,
+          how reasoning models like DeepSeek-R1 are trained).
+    \item \textbf{Multi-Agent RL.} The environment is \emph{non-stationary} as
+          others learn; \textbf{CTDE} is the dominant fix; \textbf{self-play}
+          builds an automatic curriculum.
+    \item \textbf{Robotics.} Sample cost, safety, resets, and the reality gap;
+          \textbf{domain randomization} and max-entropy methods (SAC $\to$ SERL)
+          make real-hardware RL practical.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------- Forward hook
+\begin{frame}{What's Next}
+\textbf{RL Frontiers:} Meta-RL, Multi-task RL, Hierarchical RL.
+\begin{itemize}\itemsep0.4em
+    \item \empr{Do not confuse them:} \textbf{multi-\emph{agent}} RL (today, many
+          agents sharing one environment) is \emph{not} \textbf{multi-\emph{task}}
+          RL (next time, one agent across many tasks).
+    \item Self-play's emergent curriculum (today) is one route to the
+          \textbf{emergent complexity} we explore next.
+    \item The verifiable-reward recipe (RLVR) is the current frontier for training
+          general reasoning agents.
+\end{itemize}
+\end{frame}
+
+% References
+% ---- sections/rl-real-world/references ----
+\section{References}
+
+\begin{frame}[allowframebreaks]{References}
+\footnotesize
+\textbf{RLHF.}
+\begin{itemize}\itemsep0.15em
+    \item Bradley \& Terry. Rank Analysis of Incomplete Block Designs.
+          \emph{Biometrika}, 1952. \quad Christiano et al.\ Deep RL from Human
+          Preferences. NeurIPS 2017.
+    \item Stiennon et al.\ Learning to Summarize from Human Feedback. 2020.
+    \item Ouyang et al.\ Training Language Models to Follow Instructions with Human
+          Feedback (InstructGPT). 2022.
+    \item Bai et al.\ Training a Helpful and Harmless Assistant with RLHF. 2022.
+    \item Gao, Schulman, Hilton. Scaling Laws for Reward Model Overoptimization.
+          ICML 2023.
+\end{itemize}
+\textbf{Modern alignment.}
+\begin{itemize}\itemsep0.15em
+    \item Rafailov, Sharma, Mitchell, Ermon, Manning, Finn. Direct Preference
+          Optimization: Your Language Model is Secretly a Reward Model. NeurIPS 2023.
+    \item Xu et al.\ Is DPO Superior to PPO for LLM Alignment? ICML 2024.
+    \item Shao et al.\ DeepSeekMath (GRPO). 2024.
+    \item Bai et al.\ Constitutional AI: Harmlessness from AI Feedback. 2022.
+    \item DeepSeek-AI. DeepSeek-R1 / R1-Zero. \emph{Nature} 645:633--638, 2025
+          (arXiv 2501.12948). \quad Lambert et al.\ T\"ulu 3 (RLVR). 2024.
+\end{itemize}
+\textbf{Multi-Agent RL.}
+\begin{itemize}\itemsep0.15em
+    \item Lowe et al.\ MADDPG. 2017. \quad Sunehag et al.\ VDN. 2018. \quad
+          Rashid et al.\ QMIX. 2018.
+    \item Vinyals et al.\ AlphaStar (StarCraft II). 2019. \quad OpenAI. Dota 2
+          with Large Scale Deep RL (OpenAI Five). 2019.
+\end{itemize}
+\textbf{Robotics.}
+\begin{itemize}\itemsep0.15em
+    \item Tobin et al.\ Domain Randomization. 2017. \quad Akkaya et al.\ Solving
+          Rubik's Cube with a Robot Hand (Dactyl). 2019.
+    \item Hwangbo et al.\ Learning Agile and Dynamic Motor Skills for Legged Robots
+          (ANYmal). 2019. \quad Rudin et al.\ Massively Parallel Sim. 2022.
+    \item Luo et al.\ SERL. 2024.
+\end{itemize}
+
+\framebreak
+\textbf{Systems.}
+\begin{itemize}\itemsep0.15em
+    \item Mirhoseini et al.\ A Graph Placement Methodology for Fast Chip Design.
+          \emph{Nature}, 2021 (later named \textbf{AlphaChip}; Addendum,
+          \emph{Nature} 634:E10, 2024).
+\end{itemize}
+\vfill
+These slides have been adapted from Anna Goldie,
+\href{https://cs224r.stanford.edu/spring_2023/slides/cs224r_practical_deep_rl.pdf}{\emph{RL
+in the Real World: From Chip Design to LLMs}}, guest lecture in
+\href{https://cs224r.stanford.edu/}{CS224R: Deep Reinforcement Learning}, Stanford.
+\end{frame}
+
+\end{document}

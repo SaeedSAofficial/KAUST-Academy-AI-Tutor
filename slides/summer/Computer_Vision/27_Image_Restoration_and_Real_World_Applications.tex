@@ -1,0 +1,1583 @@
+% Slide text of the official KAUST Academy deck Computer_Vision/27_Image_Restoration_and_Real_World_Applications.pdf
+% Flattened from LaTeX/Computer_Vision/27_Image_Restoration_and_Real_World_Applications.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% 90-120 minute graduate lecture: image restoration (super-resolution, denoising, deblurring,
+% inpainting) and deployed vision in industry, medicine, Earth observation, and transportation.
+% Narrative thread: restoration first, because every deployed system consumes imperfect captures;
+% then four settings where pretrained generative and foundation models meet real data and real costs.
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, calc, fit, backgrounds}
+
+
+\title[Restoration \& Real-World Vision]{Image Restoration and Real-World Applications}
+\subtitle{Super-Resolution, Denoising, Deblurring, Inpainting, and Vision in Industry, Medicine, Earth Observation, and Transportation}
+
+\begin{document}
+
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/image-restoration-applications/toc ----
+\begin{frame}{Table of Contents}
+  \begin{enumerate}\itemsep0.15em\footnotesize
+    \item Motivation: from degraded captures to decisions, and what changed since 2024
+    \item Restoration foundations: degradation models, PSNR and SSIM, the perception-distortion trade-off, and real degradations
+    \item Super-resolution: regression backbones, diffusion priors, one-step models, and video
+    \item Denoising and deblurring: real noise, training without clean images, all-in-one and zero-shot restoration
+    \item Inpainting and object removal: large masks, diffusion fill, and removing objects together with their effects
+    \item Anomaly detection and defect inspection: feature memories, student-teacher models, and zero-shot inspectors
+    \item Medical image analysis: self-configuring segmentation, promptable 3D models, pathology and medical VLMs
+    \item Remote sensing: spectral and temporal data, geospatial foundation models, and embedding fields
+    \item Intelligent transportation: tracking, bird's-eye-view perception, end-to-end driving, and closed-loop evaluation
+    \item Limitations, summary, and references
+  \end{enumerate}
+\end{frame}
+% ---- sections/image-restoration-applications/learning_outcomes ----
+\begin{frame}{Learning Outcomes}
+  \setlength{\parskip}{0pt}
+  By the end of this lecture you should be able to:
+  \begin{itemize}\footnotesize\itemsep0.1em
+    \item \textbf{Formulate} restoration as an inverse problem and \textbf{choose} fidelity or perceptual metrics using the perception-distortion trade-off.
+    \item \textbf{Explain} how real-world super-resolution moved to diffusion priors and one-step models, and when generated detail is hallucination.
+    \item \textbf{Compare} denoisers and deblurrers for real noise and blur, including training without clean targets and zero-shot posterior sampling.
+    \item \textbf{Choose} an inpainting or object-removal model for large masks, shadows and reflections, or video.
+    \item \textbf{Design} an industrial anomaly-detection system, from feature memories and student-teacher models to zero-shot inspectors and pixel metrics.
+    \item \textbf{Describe} what changes for medical images and how self-configuring, promptable and pathology foundation models respond.
+    \item \textbf{Explain} how geospatial foundation models and embedding fields use bands, time and location, and how they compare with a U-Net.
+    \item \textbf{Build} a traffic-analytics pipeline and \textbf{explain} bird's-eye-view perception, end-to-end driving, and why open-loop scores mislead.
+  \end{itemize}
+  \vspace{0.2em}
+  {\footnotesize \textbf{Prerequisite knowledge:} latent diffusion, ControlNet, LoRA, distillation; denoising autoencoders, LPIPS; CLIP, DINOv2, SAM, VLMs; Mahalanobis, $k$-NN and reconstruction anomaly scores, AUROC; U-Net, YOLO.\par}
+\end{frame}
+% ---- sections/image-restoration-applications/introduction ----
+\begin{frame}{From a Degraded Capture to a Decision}
+  \centering
+  \vspace{0.2em}
+  \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+      box/.style={draw, rounded corners=0.1cm, align=center, minimum height=1.05cm},
+      capbox/.style={box, fill=orange!16, text width=2.55cm},
+      img/.style={box, fill=gray!12, text width=1.55cm},
+      res/.style={box, fill=blue!12, text width=2.45cm},
+      dec/.style={box, fill=green!14, text width=2.75cm}]
+    \node[img] (scene) at (0,0) {scene $x$};
+    \node[capbox] (capture) at (2.75,0) {capture: optics, motion, sensor noise, low resolution, compression, occlusion};
+    \node[img] (y) at (5.55,0) {degraded\\image $y$};
+    \node[res] (restore) at (8.2,0) {restoration: super-resolve, denoise, deblur, inpaint};
+    \node[img] (xhat) at (10.85,0) {estimate $\hat{x}$};
+    \node[dec] (decide) at (8.2,-2.0) {decision: inspect a part, read a scan, map a field, steer a car};
+    \draw[->, thick] (scene) -- (capture);
+    \draw[->, thick] (capture) -- (y);
+    \draw[->, thick] (y) -- (restore);
+    \draw[->, thick] (restore) -- (xhat);
+    \draw[->, thick] (xhat.south) |- (decide.east);
+    \draw[->, thick, dashed] (y.south) |- (decide.west);
+    \node[font=\sffamily\scriptsize, align=center] at (4.2,-1.55) {or consume $y$ directly};
+  \end{tikzpicture}\\[0.5em]
+  {\scriptsize Restoration serves two readers: a person looking at the image, and a model making a decision from it.\par}
+  \vspace{0.5em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item Restoration tries to invert the capture process. The decision stage inherits every error it leaves behind, including detail it invented.
+    \item Today both stages start from large pretrained models: diffusion priors for restoration, and encoders such as DINOv2, CLIP and SAM, frozen or fine-tuned, for the decisions.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What Changed Since 2024}
+  Where each part of today's lecture starts, and the 2024--2026 work it covers:\par
+  \vspace{0.3em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{3.7cm} >{\raggedright\arraybackslash}p{6.6cm}}
+    \toprule
+    \textbf{Area} & \textbf{Reference point} & \textbf{2024--2026 developments covered today} \\
+    \midrule
+    Super-resolution & regression networks trained on synthetic pairs (SwinIR, HAT) & frozen diffusion priors steered by the input (DiffBIR, SUPIR), one-step models (OSEDiff), near-real-time streaming video (FlashVSR) \\
+    \addlinespace[0.2em]
+    Denoising, deblurring & one network per degradation & instruction-driven and agentic restorers; one generative prior for any known degradation (posterior sampling, refined in 2025) \\
+    \addlinespace[0.2em]
+    Inpainting & fill the hole from context (LaMa) & plug-in diffusion fill (BrushNet), removal of objects with their shadows and reflections (ObjectDrop, ROSE) \\
+    \addlinespace[0.2em]
+    Anomaly detection & one model per product (PatchCore) & one model per dataset (Dinomaly), zero- and few-shot CLIP and DINOv2 detectors, multimodal LLM inspectors \\
+    \addlinespace[0.2em]
+    Medical imaging & a U-Net configured per dataset (nnU-Net) & promptable 3D segmentation (MedSAM2, nnInteractive), pathology foundation models, an open medical VLM (MedGemma) \\
+    \addlinespace[0.2em]
+    Earth observation & supervised U-Nets per task; early pretraining (SatMAE) & multi-temporal and any-sensor foundation models (Prithvi-EO-2.0, DOFA, TerraMind), released embedding fields (AlphaEarth) \\
+    \addlinespace[0.2em]
+    Driving & modular stacks; UniAD joins them, scored open loop & diffusion and vision-language-action policies (DiffusionDrive, EMMA, Alpamayo-R1), non-reactive (NAVSIM) and closed-loop (Bench2Drive) scoring \\
+    \bottomrule
+  \end{tabular}\par}
+\end{frame}
+
+\begin{frame}{Constraints That Shape Deployed Vision}
+  Five constraints recur in every setting of today's lecture:\par
+  \vspace{0.5em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{4.8cm}}
+    \toprule
+    \textbf{Constraint} & \textbf{Where it bites} & \textbf{Answer in this lecture} \\
+    \midrule
+    Few or no labels & defects are rare and unforeseen; one hand-drawn 3D lesion mask takes minutes & one-class anomaly detection; promptable and self-supervised medical models \\
+    \addlinespace[0.25em]
+    Distribution shift & a new scanner, a new satellite sensor, changed lighting, night & training on realistic degradations; sensor-agnostic Earth-observation models; closed-loop driving tests \\
+    \addlinespace[0.25em]
+    Compute budget & inspection at line rate, phones, roadside cameras & one-step diffusion restorers; millisecond anomaly detectors; open models that run locally \\
+    \addlinespace[0.25em]
+    Asymmetric error costs & a missed crack or tumour costs far more than a false alarm & thresholds set on validation data; pixel-level and region-level metrics \\
+    \addlinespace[0.25em]
+    Trust & generated detail can look right and be wrong & fidelity metrics next to perceptual ones; hallucination checks before use \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.6em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item Each section names representative recent model families and, where open weights exist, models an end user can run on a single consumer GPU or a CPU.
+  \end{itemize}
+\end{frame}
+% ---- sections/image-restoration-applications/restoration_foundations ----
+\begin{frame}{Restoration as an Inverse Problem}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{Observation model:} $y = \mathcal{A}(x) + n$, where $x$ is the clean image, $\mathcal{A}$ a degradation operator, $n$ noise, and $y$ the image we actually have.
+        \item \textbf{One model, four tasks:} denoising ($\mathcal{A}$ is the identity), deblurring ($\mathcal{A}$ convolves with a blur kernel $k$), super-resolution or SR ($\mathcal{A}$ blurs, then keeps every $s$-th pixel in each direction), inpainting ($\mathcal{A}$ multiplies by a binary mask $m$).
+        \item \textbf{Non-blind or blind:} a non-blind method is given $\mathcal{A}$ (the kernel, the noise level); a blind method must cope with an unknown $\mathcal{A}$. Photos from real cameras are the blind case.
+        \item \textbf{Ill-posed:} $\mathcal{A}$ discards information. A $\times 4$ downsampling keeps $1/16$ of the pixels and a mask deletes them outright, so many different $x$ explain the same $y$.
+        \item A learned restorer $f_\theta$ is trained on pairs $(x, \mathcal{A}(x)+n)$ built from clean images. Which of the many valid $x$ it returns is decided by its loss and by the prior it has learned.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \vspace{0.3em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          blk/.style={draw, rounded corners=0.1cm, align=center, minimum width=2.9cm, minimum height=0.72cm},
+          cln/.style={blk, fill=green!14}, obs/.style={blk, fill=orange!16}, est/.style={blk, fill=blue!12}]
+        \node[cln] (x) at (0,3.6) {clean image $x$\\(unknown at test time)};
+        \node[obs] (y) at (0,1.8) {observed image $y$};
+        \node[est] (xh) at (0,0) {estimate $\hat{x} = f_\theta(y)$};
+        \draw[->, thick] (x) -- node[right, align=left, xshift=0.1cm] {$y = \mathcal{A}(x) + n$:\\blur, downsample,\\mask, noise} (y);
+        \draw[->, thick] (y) -- node[right, align=left, xshift=0.1cm] {learned restorer\\ $f_\theta$ picks one $x$} (xh);
+        \draw[->, dashed, gray] (xh.west) to[bend left=40] (x.west);
+      \end{tikzpicture}\\[0.3em]
+      {\scriptsize Training pairs come from applying $\mathcal{A}$ to clean images; evaluation (dashed) compares $\hat{x}$ with the held-out $x$.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Fidelity Metrics: PSNR and SSIM}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{PSNR} (peak signal-to-noise ratio), in decibels:
+        \[ \mathrm{PSNR} = 10 \log_{10} \frac{L^2}{\mathrm{MSE}}, \qquad \mathrm{MSE} = \frac{1}{N}\sum_{i=1}^{N} (x_i - \hat{x}_i)^2 \]
+        $L$ is the peak pixel value (255 for 8-bit images) and $N$ the number of pixels. Halving the MSE adds about 3\,dB.
+        \item \textbf{SSIM} (structural similarity) compares local means, contrasts and correlation:
+        \[ \mathrm{SSIM}(x,\hat{x}) = \frac{(2\mu_x\mu_{\hat{x}} + C_1)(2\sigma_{x\hat{x}} + C_2)}{(\mu_x^2+\mu_{\hat{x}}^2+C_1)(\sigma_x^2+\sigma_{\hat{x}}^2+C_2)} \]
+        $\mu$ and $\sigma^2$ are window means and variances, $\sigma_{x\hat{x}}$ the covariance, $C_1 = (0.01L)^2$ and $C_2 = (0.03L)^2$ keep the ratio stable. It is computed in $11 \times 11$ Gaussian windows ($\sigma = 1.5$) and averaged; 1 means identical.
+      \end{itemize}
+    \column{0.46\textwidth}
+      {\footnotesize Image quality assessment (IQA) metrics come in three families:\par}
+      \vspace{0.3em}
+      {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{>{\raggedright\arraybackslash}p{1.35cm} >{\raggedright\arraybackslash}p{1.85cm} >{\raggedright\arraybackslash}p{2.25cm}}
+        \toprule
+        \textbf{Family} & \textbf{Examples} & \textbf{Rewards} \\
+        \midrule
+        Fidelity (needs $x$) & PSNR, SSIM & agreement with $x$ pixel by pixel, even if blurry \\
+        \addlinespace[0.2em]
+        Perceptual (needs $x$) & LPIPS, DISTS & similarity of deep features \\
+        \addlinespace[0.2em]
+        No-reference & NIQE, MUSIQ, MANIQA, CLIP-IQA, Q-Align & looking natural, with no access to $x$ \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.3em}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item Most SR papers compute PSNR and SSIM on the luminance (Y) channel of the YCbCr colour space.
+        \item \textbf{Q-Align} (ICML 2024) teaches a multimodal LLM to answer with five words, from \emph{excellent} to \emph{bad}; the score is the probability-weighted average of the five levels.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize SSIM: Wang et al., ``Image Quality Assessment: From Error Visibility to Structural Similarity,'' \textit{IEEE TIP} 13(4), 2004, \href{https://doi.org/10.1109/TIP.2003.819861}{doi:10.1109/TIP.2003.819861}, Eq.~13. Families as grouped in Wu et al., \href{https://arxiv.org/abs/2406.08177v3}{arXiv:2406.08177v3}, Sec.~4.1, which also reports the distribution-level FID. Q-Align: Wu et al., \href{https://arxiv.org/abs/2312.17090}{arXiv:2312.17090}.\par}
+\end{frame}
+
+\begin{frame}{The Perception-Distortion Trade-off}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{Distortion} $\mathbb{E}[\Delta(X,\hat{X})]$: average dissimilarity to the true image (MSE, SSIM, \ldots). \textbf{Perception} $d(p_X, p_{\hat{X}})$: divergence between the distribution of outputs and that of natural images, i.e.\ how easily outputs are told apart from real photos.
+        \item Blau and Michaeli define the best perception reachable at distortion $D$:
+        \[ P(D) = \min_{p_{\hat{X}|Y}} d(p_X, p_{\hat{X}}) \;\; \text{s.t.} \;\; \mathbb{E}[\Delta(X,\hat{X})] \leq D \]
+        and prove $P(D)$ is non-increasing, and convex when $d$ is convex in its second argument, for \emph{any} distortion measure $\Delta$. Below the curve is unreachable.
+        \item The minimum-MSE (MMSE) estimate averages all plausible $x$. An average of valid images is usually not a valid image, so the result is blurry.
+        \item Near the curve, lowering distortion costs perceptual quality and vice versa: report one fidelity and one perceptual metric together.
+      \end{itemize}
+    \column{0.45\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{images/image-restoration-applications/blau_fig1_perception_distortion_plane.png}\\[0.2em]
+      {\scriptsize Blau \& Michaeli, ``The Perception-Distortion Tradeoff,'' CVPR 2018, \href{https://arxiv.org/abs/1711.06077v2}{arXiv:1711.06077v2}, Definition~1, Theorem~1, Figure~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The Trade-off in Real Super-Resolution Models}
+  \centering
+  \includegraphics[width=\textwidth,height=0.25\textheight,keepaspectratio]{images/image-restoration-applications/blau_fig9_sr_low_to_high_distortion.png}\\[0.1em]
+  {\scriptsize $\times 4$ SR outputs ordered from low to high distortion. Blau \& Michaeli, \href{https://arxiv.org/abs/1711.06077v2}{arXiv:1711.06077v2}, Figure~9.\par}
+  \vspace{0.3em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/image-restoration-applications/blau_fig8a_sr_methods_rmse_vs_perception.png}\\[0.1em]
+      {\scriptsize Same paper, Figure~8, panel for root-mean-square error (RMSE).\par}
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item 16 SR methods on BSD100 at $\times 4$. Lower on the vertical axis (a no-reference quality score) is perceptually better.
+        \item The lowest-RMSE models sit in the perceptually poor upper-left cluster; those trained with adversarial or deep-feature losses score best perceptually and sit far to the right on RMSE. The empty lower-left corner is the unreachable region.
+        \item A network trained with $\ell_{\mathrm{MSE}} + \lambda\,\ell_{\mathrm{adv}}$ moves along the curve as $\lambda$ grows (shown in the paper for a denoiser, Figure~6).
+        \item The diffusion-prior restorers that follow aim at the perceptual end of this curve.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Synthetic Degradations for Real Photos}
+  \centering
+  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio]{images/image-restoration-applications/realesrgan_fig2_second_order_degradation.png}\\[0.1em]
+  {\scriptsize Wang et al., ``Real-ESRGAN: Training Real-World Blind Super-Resolution with Pure Synthetic Data,'' ICCV Workshops 2021, \href{https://arxiv.org/abs/2107.10833v2}{arXiv:2107.10833v2}, Figure~2; repositories \href{https://github.com/xinntao/Real-ESRGAN}{xinntao/Real-ESRGAN}, \href{https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan}{xinntao/Real-ESRGAN-ncnn-vulkan} and \href{https://github.com/upscayl/upscayl}{upscayl/upscayl}.\par}
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Classic SR models assume ideal bicubic downsampling; real photos carry camera blur, sensor noise, resizing and repeated JPEG compression, so the mismatch breaks them.
+        \item Classical model: $y = \big[(x \ast k)\!\downarrow_s + \, n\big]_{\mathrm{JPEG}}$ (Eq.~1, in this lecture's notation). Models trained on it still amplify noise and ringing on complex photos (Figure~3), so Real-ESRGAN applies it \textbf{twice} with random blur, resize, Gaussian or Poisson noise and JPEG quality, plus sinc filters for ringing.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Still the default: SUPIR, OSEDiff, InvSR, TSD-SR, DreamClear, DiT4SR and LucidFlux, 2024--2026 diffusion restorers, all synthesise their training pairs with this pipeline.
+        \item Also a widely used local upscaler: its portable ncnn-vulkan executables run on Intel, AMD and Nvidia GPUs without CUDA or PyTorch (MIT; the PyTorch code is BSD-3-Clause), and the Upscayl desktop app is built on it (AGPL-3.0).
+      \end{itemize}
+  \end{columns}
+\end{frame}
+% ---- sections/image-restoration-applications/super_resolution ----
+\begin{frame}{Regression SR: Transformers, Then Mamba}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Pixel shuffle} (depth-to-space) upsamples once, at the end: a convolution outputs $C r^2$ channels at low resolution, which are rearranged into an $rH \times rW \times C$ image.
+        \item \textbf{SwinIR} (2021) stacks shifted-window attention with convolutions. \textbf{HAT} (2023) adds channel attention (each feature channel reweighted by a learned global score) and overlapping cross-attention, so each output pixel draws on more input pixels.
+        \item \textbf{Mamba} layers (selective state-space models) run a recurrence over the token sequence in linear time:
+        \[ h_k = \bar{A} h_{k-1} + \bar{B} x_k, \qquad y_k = C h_k \]
+        $x_k$ is the $k$-th token, $h_k$ a hidden state, $y_k$ the output (plus a skip term); $\bar{B}$, $C$ and the step size inside $\bar{A}$ are computed from the input. \textbf{MambaIR} (2024) scans the image in four directions; \textbf{MambaIRv2} (2025) needs one scan.
+      \end{itemize}
+    \column{0.45\textwidth}
+      {\centering\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{l c c c}
+        \toprule
+        \textbf{Model} & \textbf{Params} & \textbf{Urban100} & \textbf{Manga109} \\
+        \midrule
+        SwinIR & 11.9M & 27.45 & 32.03 \\
+        HAT & 20.8M & 27.97 & 32.48 \\
+        MambaIR & 20.4M & 27.68 & 32.32 \\
+        MambaIRv2-B & 23.1M & 27.89 & 32.57 \\
+        MambaIRv2-L & 34.2M & \textbf{28.07} & \textbf{32.66} \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize $\times 4$ PSNR (dB, Y channel), bicubic inputs, trained on DF2K (DIV2K plus Flickr2K). Guo et al., ``MambaIRv2: Attentive State Space Restoration,'' CVPR 2025, \href{https://arxiv.org/abs/2411.15269v2}{arXiv:2411.15269v2}, Table~4.\par}
+      \vspace{0.4em}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Four years bought $+0.62$\,dB on Urban100, with about $3\times$ the parameters.
+        \item Trained with pixel losses, these models still smooth away texture on real photos: they sit at the low-distortion end of the trade-off.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Diffusion Priors for Real-World SR}
+  \centering
+  \includegraphics[width=\textwidth,height=0.17\textheight,keepaspectratio]{images/image-restoration-applications/diffbir_fig3_two_stage_pipeline.png}\\[0.1em]
+  {\scriptsize Lin et al., ``DiffBIR: Towards Blind Image Restoration with Generative Diffusion Prior,'' ECCV 2024, \href{https://arxiv.org/abs/2308.15070v3}{arXiv:2308.15070v3}, Figure~3.\par}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item A pretrained text-to-image diffusion model already knows what natural textures look like; the restorer only learns to steer it with the low-quality (LQ) input.
+    \item \textbf{StableSR} (IJCV 2024) keeps Stable Diffusion (SD) frozen and trains a time-aware encoder that modulates it; one scalar in a feature-wrapping module trades quality for fidelity.
+    \item \textbf{DiffBIR} (ECCV 2024, above) first removes degradations with a restoration module, then regenerates detail with IRControlNet on a latent diffusion model; the guidance scale $s$ sets fidelity.
+    \item \textbf{SeeSR} (CVPR 2024) trains a degradation-aware prompt extractor that reads image tags off the LQ input, so the prior generates the right semantics.
+    \item Shared recipe: frozen prior, a trainable conditioning branch (ControlNet in DiffBIR and SeeSR; feature modulation in StableSR), synthetic training pairs, 50 to 200 sampling steps per image.
+  \end{itemize}
+  {\scriptsize StableSR: \href{https://arxiv.org/abs/2305.07015v4}{arXiv:2305.07015v4}; SeeSR: \href{https://arxiv.org/abs/2311.16518v2}{arXiv:2311.16518v2}.\par}
+\end{frame}
+
+\begin{frame}{SUPIR: Scaling Prior, Data and Prompts}
+  \centering
+  \includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{images/image-restoration-applications/supir_fig2_workflow.png}\\[0.1em]
+  {\scriptsize Yu et al., ``Scaling Up to Excellence: Practicing Model Scaling for Photo-Realistic Image Restoration In the Wild,'' CVPR 2024, \href{https://arxiv.org/abs/2401.13627v2}{arXiv:2401.13627v2}, Figure~2; memory and licence: \href{https://github.com/Fanghua-Yu/SUPIR}{github.com/Fanghua-Yu/SUPIR}.\par}
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Prior:} frozen SDXL (2.6B parameters). Trained parts: a degradation-robust encoder and a trimmed ControlNet, joined to SDXL by ZeroSFT connectors (zero-initialised convolutions plus feature modulation).
+        \item \textbf{Data:} 20M high-quality $1024 \times 1024$ images with text annotations, plus 70K faces. At test time LLaVA-v1.5-13B captions the decoded LQ input.
+        \item \textbf{Cost:} 10 days on 64 A6000 GPUs.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Negative-quality prompts} via CFG (``oil painting, cartoon, blur, dirty, messy, low quality, \ldots''); 100K SDXL-generated bad images join the training set so the model learns what they mean.
+        \item \textbf{Restoration-guided sampling} pulls each step toward the LQ latent with weight $k_t = (t/T)^r$: strong early for structure, weak late for texture.
+        \item The low-memory mode still needs 12\,GB of GPU memory for diffusion plus 16\,GB for LLaVA; non-commercial licence.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{One-Step Diffusion SR: OSEDiff}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.53\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Start from the LQ latent instead of noise and denoise \textbf{once}: $\hat{x} = \mathcal{D}\big(F_\theta(\mathcal{E}_\theta(x_L);\, c_y)\big)$, with $\mathcal{E}_\theta$ the VAE encoder plus LoRA, $F_\theta$ one step of a LoRA-tuned SD~2.1 U-Net, $\mathcal{D}$ the frozen decoder, $c_y$ tags read off the LQ image $x_L$.
+        \item Loss: MSE $+\,\lambda_1$ LPIPS for fidelity, $+\,\lambda_2$ VSD for realism.
+        \item \textbf{Variational score distillation (VSD):} the frozen SD $\epsilon_\phi$ and a LoRA copy $\epsilon_{\phi'}$ trained on the generator's own outputs both denoise the noised output latent $\hat{z}_t$:
+        \[ \nabla_\theta \mathcal{L}_{\mathrm{VSD}} = \mathbb{E}_{t,\epsilon}\Big[\omega(t)\big(\epsilon_\phi(\hat{z}_t) - \epsilon_{\phi'}(\hat{z}_t)\big)\frac{\partial \hat{z}_H}{\partial \theta}\Big] \]
+        Both denoisers are also conditioned on $t$ and $c_y$; $\omega(t)$ weights timesteps and $\hat{z}_H$ is the output latent. The difference moves outputs from ``what the generator makes'' toward ``what the prior expects'', a KL-divergence objective.
+      \end{itemize}
+    \column{0.45\textwidth}
+      {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{l c c c}
+        \toprule
+        \textbf{Method} & \textbf{Steps} & \textbf{Time (s)} & \textbf{Trainable (M)} \\
+        \midrule
+        StableSR & 200 & 11.50 & 150.0 \\
+        DiffBIR & 50 & 2.72 & 380.0 \\
+        SeeSR & 50 & 4.30 & 749.9 \\
+        ResShift & 15 & 0.71 & 118.6 \\
+        SinSR & 1 & 0.13 & 118.6 \\
+        OSEDiff & 1 & \textbf{0.11} & \textbf{8.5} \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize $512 \times 512$ input, one A100. Wu et al., ``One-Step Effective Diffusion Network for Real-World Image Super-Resolution,'' NeurIPS 2024, \href{https://arxiv.org/abs/2406.08177v3}{arXiv:2406.08177v3}, Table~2.\par}
+      \vspace{0.3em}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item ResShift (NeurIPS 2023) diffuses between the low-resolution (LR) and high-resolution (HR) images by shifting their residual, in 15 steps; SinSR (CVPR 2024) distils it into one.
+        \item OSEDiff trains in about a day on 4 A100 GPUs; code is Apache-2.0.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Frontier: Transformer Priors and Fewer Steps}
+  \footnotesize
+  Since 2024, restorers adopt larger priors, often diffusion transformers (DiT), and keep cutting the number of steps.\par
+  \vspace{0.3em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.45cm} >{\raggedright\arraybackslash}p{1.65cm} >{\raggedright\arraybackslash}p{2.15cm} >{\raggedright\arraybackslash}p{6.4cm}}
+    \toprule
+    \textbf{Model} & \textbf{Venue} & \textbf{Prior} & \textbf{Key idea} \\
+    \midrule
+    InvSR & CVPR 2025 & SD-Turbo & a noise predictor maps the LR image to an intermediate diffusion state; 1 to 5 sampling steps, chosen per image \\
+    \addlinespace[0.15em]
+    TSD-SR & CVPR 2025 & SD3 (teacher) & one-step student trained by target score distillation, which adds real-image references; about $40\times$ faster than SeeSR \\
+    \addlinespace[0.15em]
+    DreamClear & NeurIPS 2024 & PixArt-$\alpha$ (DiT) & 1M privacy-safe synthetic training images; a per-token mixture of restoration experts; 50 steps \\
+    \addlinespace[0.15em]
+    DiT4SR & ICCV 2025 & SD3 (MM-DiT) & the LR latent joins joint attention as its own token stream and evolves with the sample \\
+    \addlinespace[0.15em]
+    LucidFlux & ICLR 2026 & FLUX.1 (12B) & caption-free: SigLIP features of a lightly restored proxy replace text prompts; 28 steps \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.25em
+    \item The data recipe did not change: all five train on Real-ESRGAN synthetic pairs. InvSR (S-Lab licence) and LucidFlux (FLUX.1 [dev] licence) are non-commercial.
+  \end{itemize}
+  {\scriptsize Yue et al., \href{https://arxiv.org/abs/2412.09013v2}{arXiv:2412.09013v2}; Dong et al., \href{https://arxiv.org/abs/2411.18263v4}{arXiv:2411.18263v4}; Ai et al., \href{https://arxiv.org/abs/2410.18666v2}{arXiv:2410.18666v2}; Duan et al., \href{https://arxiv.org/abs/2503.23580v2}{arXiv:2503.23580v2}; Fei et al., \href{https://arxiv.org/abs/2509.22414v4}{arXiv:2509.22414v4}.\par}
+\end{frame}
+
+\begin{frame}{Super-Resolution on a Phone: NTIRE 2026}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item The NTIRE 2026 challenge (New Trends in Image Restoration and Enhancement, a CVPR 2026 workshop) asked for $\times 4$ real-world SR under a phone budget: $128 \times 128$ inputs, timed at 16-bit precision on a MediaTek Dimensity 8400 chip.
+        \item Ranking $= 2^{\,\text{perceptual}} \times \text{speedup}^{0.2}$. The perceptual score adds six IQA terms (LPIPS, DISTS, CLIP-IQA, MANIQA, MUSIQ, NIQE); speedup is measured against OSEDiff on the same chip.
+        \item 108 registrants, 16 valid final entries. One-step diffusion with LoRA was the usual starting point, and distillation was needed to fit the phone.
+      \end{itemize}
+    \column{0.52\textwidth}
+      {\centering\scriptsize\setlength{\tabcolsep}{3pt}
+      \begin{tabular}{c >{\raggedright\arraybackslash}p{2.9cm} c c}
+        \toprule
+        \textbf{Rank} & \textbf{Approach} & \textbf{Perc.} & \textbf{Speedup} \\
+        \midrule
+        1 & compact CNN, fine-tuned on IQA metrics & 4.03 & $113.85\times$ \\
+        2 & Real-ESRGAN generator fine-tuned with IQA losses & 4.17 & $21.79\times$ \\
+        3 & OSEDiff distilled into a pruned U-Net and a tiny decoder & 4.24 & $11.67\times$ \\
+        4 & one-step latent diffusion & \textbf{4.35} & $1.00\times$ \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize Li et al., ``The First Challenge on Mobile Real-World Image Super-Resolution at NTIRE 2026: Benchmark Results and Method Overview,'' NTIRE 2026 report, \href{https://arxiv.org/abs/2604.17306}{arXiv:2604.17306}, Table~1, Eqs.~1--3, Secs.~3.4 and 4.1--4.4.\par}
+      \vspace{0.3em}
+      \begin{itemize}\footnotesize
+        \item Small convolutional networks tuned on IQA metrics won the combined score; the best perceptual score still came from one-step diffusion.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Video SR: Consistent Detail Across Frames}
+  \centering
+  \includegraphics[width=\textwidth,height=0.29\textheight,keepaspectratio]{images/image-restoration-applications/flashvsr_fig1_speed_quality.png}\\[0.1em]
+  {\scriptsize MUSIQ against frames per second (FPS) at $768 \times 1408$; bubble size shows parameter count. Zhuang et al., ``FlashVSR: Towards Real-Time Diffusion-Based Streaming Video Super-Resolution,'' CVPR 2026, \href{https://arxiv.org/abs/2510.12747v1}{arXiv:2510.12747v1}, Figure~1 (bottom row).\par}
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item Restoring frames one at a time makes sampled texture flicker; video SR has to be faithful and consistent over time.
+        \item \textbf{Upscale-A-Video} (CVPR 2024): temporal layers in the U-Net and VAE decoder keep short clips consistent; training-free, flow-guided propagation of latents covers the whole video.
+        \item \textbf{SeedVR} (CVPR 2025): a diffusion transformer with shifted-window attention on a latent compressed $4\times$ in time and $8\times$ in space; any length and resolution.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{SeedVR2} (ICLR 2026): one step, through adversarial post-training against real videos; 3B and 7B models under Apache-2.0. Its model card warns of over-generated detail on lightly degraded inputs.
+        \item \textbf{FlashVSR} (CVPR 2026): one-step and streaming, with locality-constrained sparse attention and a tiny decoder; its Tiny variant runs at about 17 FPS at $768 \times 1408$ on one A100, roughly $12\times$ faster than SeedVR2-3B; Apache-2.0.
+      \end{itemize}
+  \end{columns}
+  {\scriptsize Zhou et al., \href{https://arxiv.org/abs/2312.06640}{arXiv:2312.06640}; Wang et al., \href{https://arxiv.org/abs/2501.01320v4}{arXiv:2501.01320v4} and \href{https://arxiv.org/abs/2506.05301v2}{arXiv:2506.05301v2}; \href{https://huggingface.co/ByteDance-Seed/SeedVR2-3B}{SeedVR2-3B model card}.\par}
+\end{frame}
+
+\begin{frame}{Hallucination: When Generated Detail Is Wrong}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.60\textheight,keepaspectratio]{images/image-restoration-applications/hallucination_score_fig2_examples.png}\\[0.1em]
+      {\scriptsize SeeSR outputs (top); zoom-ins of output (left) and ground truth (right) below. Ren et al., ``Hallucination Score: Towards Mitigating Hallucinations in Generative Image Super-Resolution,'' arXiv 2025, \href{https://arxiv.org/abs/2507.14367v2}{arXiv:2507.14367v2}, Figure~2.\par}
+    \column{0.48\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item A generative restorer samples \emph{one} plausible $x$, and the sample can be wrong in ways a viewer trusts: invented texture, a different face, unreadable text (left).
+        \item Ren et al.\ find such errors ``orthogonal to both exact fidelity and no-reference quality'': PSNR, SSIM, LPIPS and MUSIQ often miss them, so they score hallucination by prompting a multimodal LLM.
+        \item OSEDiff's authors left SUPIR out of their comparison because ``it tends to generate rich yet excessive details, which are however unfaithful to the input image.''
+        \item Where pixels are evidence (medical scans, licence plates, satellite change maps), prefer fidelity-oriented models, keep the input next to the output, and distrust text or faces that appear only after upscaling.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+% ---- sections/image-restoration-applications/denoising_deblurring ----
+\begin{frame}{Real Camera Noise Is Not Gaussian}
+  \begin{center}
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+        stage/.style={draw, rounded corners=0.1cm, align=center, minimum height=1.0cm, text width=2.7cm},
+        lightbox/.style={stage, fill=green!14}, sensbox/.style={stage, fill=orange!16}, ispbox/.style={stage, fill=blue!12}]
+      \node[lightbox] (scene)  at (0,0)    {light from the scene\\$x$ photoelectrons};
+      \node[sensbox]  (sensor) at (3.5,0)  {sensor\\shot noise (Poisson)\\+ read noise (Gaussian)};
+      \node[lightbox] (raw)    at (7.0,0)  {raw image\\noise model known};
+      \node[ispbox]   (isp)    at (10.5,0) {ISP: gain, white balance,\\demosaicing, colour matrix,\\gamma, tone mapping};
+      \node[lightbox] (srgb)   at (14.0,0) {sRGB photo\\noise rescaled and\\correlated across pixels};
+      \draw[->] (scene) -- (sensor);
+      \draw[->] (sensor) -- (raw);
+      \draw[->] (raw) -- (isp);
+      \draw[->] (isp) -- (srgb);
+    \end{tikzpicture}}
+  \end{center}
+  \vspace{-0.6em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Raw sensor noise is well understood.} Shot noise is Poisson with mean equal to the true light $x$; read noise is zero-mean Gaussian with fixed variance. Together they act as one heteroscedastic Gaussian, $y \sim \mathcal{N}(x,\ \lambda_{\text{read}} + \lambda_{\text{shot}}\,x)$, where $y$ is the observed raw value and the two $\lambda$ are set by the camera's analog and digital gains.
+    \item \textbf{The image signal processor (ISP) reshapes it.} Gain, white balance, colour correction and gamma rescale the noise and pass it through nonlinearities, and demosaicing correlates it across neighbouring pixels.
+    \item \textbf{Synthetic Gaussian training does not transfer.} Denoising autoencoders trained on added white Gaussian noise assume the model a phone camera violates; on real-noise benchmarks, learned methods trained on synthetic noise lost to the classical BM3D filter.
+    \item \textbf{SIDD} (Smartphone Image Denoising Dataset) is a standard real-noise benchmark: about 30{,}000 noisy images of 10 scenes from five phones, with estimated ground truth.
+  \end{itemize}
+  {\scriptsize Brooks et al., CVPR 2019, \href{https://arxiv.org/abs/1811.11127v1}{arXiv:1811.11127v1}, Sec.~2 and 3.1, Eq.~(1); Abdelhamed et al., CVPR 2018, \href{https://openaccess.thecvf.com/content_cvpr_2018/html/Abdelhamed_A_High-Quality_Denoising_CVPR_2018_paper.html}{CVF Open Access}.\par}
+\end{frame}
+
+\begin{frame}{Restormer and NAFNet: Standard Backbones}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Restormer} (CVPR 2022) computes self-attention across channels: queries, keys and values come from $1{\times}1$ and depth-wise $3{\times}3$ convolutions, the attention map is $C \times C$ for $C$ channels, and cost grows linearly with image size. 40.02\,dB PSNR on SIDD, the only one above 40\,dB in its comparison.
+        \item \textbf{NAFNet} (ECCV 2022): a plain U-Net without nonlinear activation functions. Its SimpleGate splits the channels into halves $X$ and $Y$ and outputs $X \odot Y$, itself a nonlinearity. 40.30\,dB on SIDD and 33.69\,dB on the GoPro deblurring benchmark, at 8.4\% of the compute of the previous best GoPro model.
+        \item \textbf{What still wins on PSNR in 2026.} NTIRE 2026 denoising (Gaussian noise, standard deviation $\sigma = 50$; 20 finalists of 116 registrants): the top four finished within 0.03\,dB. Leaders kept Restormer and MambaIR backbones (the winners fused them with HAT) and gained from more data, patches grown from 128 to 768 pixels, and test-time flip and rotation averaging; diffusion models still trail on PSNR.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{images/image-restoration-applications/nafnet_fig3_block_comparison.png}\\[0.2em]
+      {\scriptsize (a) Restormer block, (d) NAFNet block. Chen et al., ``Simple Baselines for Image Restoration,'' ECCV 2022, \href{https://arxiv.org/abs/2204.04676v4}{arXiv:2204.04676v4}, Figure~3.\par}
+  \end{columns}
+  \vspace{-0.3em}
+  {\scriptsize Restormer: \href{https://arxiv.org/abs/2111.09881v2}{arXiv:2111.09881v2}, Table~6; NTIRE 2026: \href{https://arxiv.org/abs/2606.16031v1}{arXiv:2606.16031v1}, Secs.~4, 5.3.\par}
+\end{frame}
+
+\begin{frame}{Training a Denoiser Without Clean Images}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Clean targets are often unavailable.} A noise-free photo needs a long exposure, fully sampled magnetic resonance imaging (MRI) rules out moving subjects, and in biomedical microscopy even a second noisy capture of the same sample is often impossible.
+        \item \textbf{Noise2Noise} trains on two independent noisy copies $y_1 = x + n_1$ and $y_2 = x + n_2$ of the same clean image $x$. If $n_2$ has zero mean and is independent of $x$ and $n_1$,
+        \[ \mathbb{E}\,\|f_\theta(y_1) - y_2\|^2 = \mathbb{E}\,\|f_\theta(y_1) - x\|^2 + \mathbb{E}\,\|n_2\|^2 , \]
+        so the denoiser $f_\theta$ has the same optimum as with clean targets. On Kodak with Gaussian noise ($\sigma = 25$): 32.50\,dB with clean targets, 32.48\,dB with noisy ones.
+        \item \textbf{Noise2Void} needs only single noisy images. A blind-spot network (right, b) predicts each pixel from its neighbours without seeing the pixel itself, so it cannot copy the noise. This works when the noise is independent across pixels given the signal, while the signal is not.
+      \end{itemize}
+      {\scriptsize Lehtinen et al., ICML 2018, \href{https://arxiv.org/abs/1803.04189v3}{arXiv:1803.04189v3}, Sec.~1--2, Table~1; Krull et al., Sec.~1.\par}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{0.8em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/image-restoration-applications/noise2void_fig2_blind_spot.png}\\[0.2em]
+      {\scriptsize (a) Ordinary network, (b) blind-spot network. Krull et al., ``Noise2Void - Learning Denoising from Single Noisy Images,'' CVPR 2019, \href{https://arxiv.org/abs/1811.10980v2}{arXiv:1811.10980v2}, Figure~2.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Deblurring: From Blur Kernels to State Spaces}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Blur model} $y = k * x + n$: the kernel $k$ traces camera shake, object motion or a defocus disk, and $*$ is convolution. Non-blind deblurring knows $k$; blind deblurring infers it, and in dynamic scenes $k$ varies across the image.
+        \item \textbf{Data.} GoPro averages 7--13 consecutive frames of 240\,fps video into one blurred frame (2,103 training, 1,111 test images); RealBlur tests real camera blur in raw-processed (R) and JPEG (J) sets.
+        \item \textbf{Frequency domain.} After a fast Fourier transform (FFT), convolution becomes an element-wise product; FFTformer (CVPR 2023) computes attention that way: 34.21\,dB on GoPro.
+        \item \textbf{State spaces.} Selective state-space layers scan the flattened feature map in linear time. EVSSM (CVPR 2025) scans in one direction but flips or transposes the features before each scan: 34.51\,dB on GoPro, 34.34\,dB on RealBlur-J.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/image-restoration-applications/evssm_fig2_gopro_deblurring.png}\\[0.2em]
+      {\scriptsize GoPro test image: (a) blurred input, (b) ground truth, (h) EVSSM. Kong et al., ``Efficient Visual State Space Model for Image Deblurring,'' CVPR 2025, \href{https://arxiv.org/abs/2405.14343v2}{arXiv:2405.14343v2}, Figure~2, Tables~1--2.\par}
+  \end{columns}
+  {\scriptsize Nah et al., CVPR 2017, \href{https://openaccess.thecvf.com/content_cvpr_2017/html/Nah_Deep_Multi-Scale_Convolutional_CVPR_2017_paper.html}{CVF Open Access}, Secs.~2, 3.2, 4.1; Rim et al., ECCV 2020, \href{https://doi.org/10.1007/978-3-030-58595-2_12}{doi:10.1007/978-3-030-58595-2\_12}; Kong et al., CVPR 2023, \href{https://arxiv.org/abs/2211.12250v1}{arXiv:2211.12250v1}, Table~1.\par}
+\end{frame}
+
+\begin{frame}{All-in-One Restoration: Prompts and Instructions}
+  \centering
+  \includegraphics[width=\textwidth,height=0.25\textheight,keepaspectratio]{images/image-restoration-applications/instructir_fig1_instructions.png}\\[0.1em]
+  {\scriptsize Typed instructions (middle row) steer one model. Conde et al., ``InstructIR: High-Quality Image Restoration Following Human Instructions,'' ECCV 2024, \href{https://arxiv.org/abs/2401.16468v5}{arXiv:2401.16468v5}, Figure~1.\par}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{PromptIR} (NeurIPS 2023): one network for several degradations. Learned prompt components, weighted by attention from the input's own features, are injected at several decoder stages.
+        \item \textbf{DA-CLIP} (ICLR 2024): a trainable copy of CLIP's image encoder, attached through ControlNet-style zero-initialised connections, predicts which of 10 degradations is present and steers the frozen CLIP encoder to a clean-content embedding that guides a diffusion restorer.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{InstructIR} (ECCV 2024): the user states the problem in words. A frozen sentence encoder (BGE-micro) and a learned projection embed it as $e$; each NAFNet block multiplies its channels by $m = \mathrm{sigmoid}(W e)$, so the text selects features.
+        \item Trained on over 10{,}000 GPT-4-written prompts, one 16M-parameter model covers five to seven tasks, about 1\,dB above earlier all-in-one models.
+      \end{itemize}
+  \end{columns}
+  {\scriptsize PromptIR: \href{https://arxiv.org/abs/2306.13090v1}{arXiv:2306.13090v1}; DA-CLIP: \href{https://arxiv.org/abs/2310.01018v2}{arXiv:2310.01018v2}.\par}
+\end{frame}
+
+\begin{frame}{Agentic Restoration: A VLM Plans the Toolchain}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Order matters.} Denoising then dehazing works, dehazing first fails; deraining before super-resolution works, after it fails.
+        \item \textbf{AgenticIR} (ICLR 2025): a fine-tuned VLM (DepictQA) names the degradations, GPT-4 orders the tools, a failed step is rolled back and re-planned, and past outcomes are kept as notes for the planner. The toolbox holds 3--6 specialist models for each of eight degradations.
+        \item \textbf{4KAgent} (NeurIPS 2025): a VLM with image-quality experts plans; several expert models run per step and the best-scoring output is kept. Tested on 26 benchmarks in 11 task categories, including satellite, microscopy and X-ray images.
+        \item \textbf{General image editors are no substitute.} GPT-Image restorations are ``often perceptually pleasant'' but change geometry, object positions or counts, and even perspective.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/image-restoration-applications/agenticir_fig2_workflow.png}\\[0.2em]
+      {\scriptsize Zhu et al., ``An Intelligent Agentic System for Complex Image Restoration Problems,'' ICLR 2025, \href{https://arxiv.org/abs/2410.17809v2}{arXiv:2410.17809v2}, Figure~2 (operation order: Figure~3).\par}
+  \end{columns}
+  {\scriptsize Zuo et al., NeurIPS 2025, \href{https://arxiv.org/abs/2507.07105v1}{arXiv:2507.07105v1}; Yang et al., ICME 2026, \href{https://arxiv.org/abs/2505.05621v3}{arXiv:2505.05621v3}.\par}
+\end{frame}
+
+\begin{frame}{Zero-Shot Restoration with a Generative Prior}
+  \begin{itemize}\footnotesize\itemsep0.35em
+    \item \textbf{Setup.} A measurement $y = \mathcal{A}(x) + n$ with a known operator $\mathcal{A}$ (blur, downsampling, a mask) and noise $n$. A diffusion model trained only on clean images supplies the prior $p(x)$; nothing is retrained per task.
+    \item \textbf{Bayes in score form.} Sampling the posterior $p(x \mid y)$ needs
+    \[ \nabla_{x_t} \log p_t(x_t \mid y) = \nabla_{x_t} \log p_t(x_t) + \nabla_{x_t} \log p_t(y \mid x_t), \]
+    the score of the prior plus a likelihood term that is intractable at intermediate noise levels $t$.
+    \item \textbf{Diffusion posterior sampling (DPS)}, ICLR 2023, approximates $p(y \mid x_t) \approx p(y \mid \hat{x}_0)$, where $\hat{x}_0 = \mathbb{E}[x_0 \mid x_t]$ is the denoiser's clean estimate, and adds a gradient step after every reverse step:
+    \[ x_{t-1} \leftarrow x'_{t-1} - \zeta_t \nabla_{x_t} \big\| y - \mathcal{A}(\hat{x}_0(x_t)) \big\|_2^2 , \]
+    with $x'_{t-1}$ the ordinary reverse step and $\zeta_t$ a step size. One prior then serves super-resolution, deblurring and inpainting, and nonlinear operators such as non-uniform blur.
+    \item \textbf{2025 refinements.} Decoupled annealing posterior sampling (DAPS, CVPR 2025) lets consecutive steps differ widely so later steps can undo early mistakes on hard nonlinear problems; PnP-Flow (ICLR 2025) uses a flow-matching model as the denoiser in a plug-and-play loop of data-fidelity gradient steps, re-projection onto the flow path and denoising, without backpropagating through the ODE.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Chung et al., ICLR 2023, \href{https://arxiv.org/abs/2209.14687v4}{arXiv:2209.14687v4}, Eqs.~(5), (11), (21), Algorithm~1; Zhang et al., CVPR 2025, \href{https://arxiv.org/abs/2407.01521v3}{arXiv:2407.01521v3}; Martin et al., ICLR 2025, \href{https://arxiv.org/abs/2410.02423v3}{arXiv:2410.02423v3}.\par}
+\end{frame}
+% ---- sections/image-restoration-applications/inpainting ----
+\begin{frame}{LaMa: Large Holes Need a Global Receptive Field}
+  \begin{center}
+    \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio]{images/image-restoration-applications/lama_fig2_architecture.png}\\[0.2em]
+    {\scriptsize Suvorov et al., ``Resolution-robust Large Mask Inpainting with Fourier Convolutions,'' WACV 2022, \href{https://arxiv.org/abs/2109.07161v2}{arXiv:2109.07161v2}, Figure~2.\par}
+  \end{center}
+  \vspace{-0.6em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item \textbf{Inpainting} fills a masked region so that it agrees with the rest of the image; masks range from thin scribbles to large boxes and whole objects.
+    \item \textbf{LaMa} traces failures on large holes to a receptive field that is too small, in the network and in the loss. Three fixes: (i) fast Fourier convolutions (FFC), whose global branch convolves in the frequency domain (real FFT, convolution, inverse FFT), so even early layers see the whole image; (ii) a perceptual loss computed with a high-receptive-field segmentation network; (iii) training on wide and large masks.
+    \item Trained only at $256 \times 256$, it generalises to much higher resolutions and continues periodic structure such as bricks and windows. It has 27M parameters (Big LaMa: 51M, trained on 4.5M Places images) and needs one forward pass per image.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Conditioning a Diffusion Model on a Mask}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.56\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Trained conditioning.} The SD~1.5 inpainting checkpoint adds 5 U-Net input channels, 4 for the masked image's VAE latent and 1 for the mask, zero-initialised and fine-tuned for 440k steps.
+        \item \textbf{Training-free: RePaint} (CVPR 2022) keeps an unconditional diffusion model and, at every reverse step, pastes in the known pixels noised to the current level:
+        \[ x_{t-1} = m \odot x^{\text{known}}_{t-1} + (1 - m) \odot x^{\text{gen}}_{t-1}, \]
+        with $m = 1$ on known pixels, $x^{\text{known}}_{t-1} \sim q(x_{t-1} \mid x_0)$ from the forward process and $x^{\text{gen}}_{t-1} \sim p_\theta(x_{t-1} \mid x_t)$ from the model.
+        \item \textbf{Resampling.} Pasting alone matches texture but not meaning, so RePaint re-noises $x_{t-1}$ to $x_t$ and denoises again several times: any mask works without retraining, at the cost of extra network evaluations.
+        \item Pasting is a projection, exact only for noiseless measurements; DPS takes a gradient step instead.
+      \end{itemize}
+    \column{0.42\textwidth}
+      \centering
+      \vspace{0.6em}
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/image-restoration-applications/repaint_fig2_overview.png}\\[0.2em]
+      {\scriptsize Top: known region from the noised input; bottom: model sample for the hole. Lugmayr et al., ``RePaint: Inpainting using Denoising Diffusion Probabilistic Models,'' CVPR 2022, \href{https://arxiv.org/abs/2201.09865v4}{arXiv:2201.09865v4}, Figure~2.\par}
+  \end{columns}
+  {\scriptsize SD~1.5 inpainting \href{https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-inpainting}{model card}.\par}
+\end{frame}
+
+\begin{frame}{Plug-In Inpainting for Any Base Model}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Dedicated models} (a) mix all inputs with the text from the first layer, so text can drown out image evidence; each new base model needs a new fine-tune.
+        \item \textbf{BrushNet} (ECCV 2024, c): a trainable U-Net copy without cross-attention reads the noisy latent, masked-image latent and mask, and adds its features to the frozen base through zero convolutions; the known region is pasted back through a blurred mask. Community fine-tunes keep working.
+        \item \textbf{PowerPaint} (ECCV 2024) learns task prompts $P_{\text{obj}}$ (insert; box masks) and $P_{\text{ctxt}}$ (fill from context; random masks). For removal, classifier-free guidance takes $P_{\text{ctxt}}$ as positive and $P_{\text{obj}}$ as negative prompt.
+        \item \textbf{FLUX.1 Fill} (Black Forest Labs, Nov.\ 2024): a 12B-parameter rectified-flow transformer that inpaints and outpaints from a mask and a prompt; the dev weights are non-commercial.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.5em}
+      \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{images/image-restoration-applications/brushnet_fig2_architectures.png}\\[0.2em]
+      {\scriptsize Panel (b) is ControlNet. Ju et al., ``BrushNet: A Plug-and-Play Image Inpainting Model with Decomposed Dual-Branch Diffusion,'' ECCV 2024, \href{https://arxiv.org/abs/2403.06976v1}{arXiv:2403.06976v1}, Figure~2.\par}
+  \end{columns}
+  {\scriptsize Zhuang et al., ECCV 2024, \href{https://arxiv.org/abs/2312.03594v4}{arXiv:2312.03594v4}, Sec.~1 and 3; Black Forest Labs, ``Introducing FLUX.1 Tools,'' \href{https://bfl.ai/blog/24-11-21-tools}{bfl.ai/blog/24-11-21-tools}; \href{https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev}{FLUX.1-Fill-dev model card}.\par}
+\end{frame}
+
+\begin{frame}{Object Removal Must Remove the Effects Too}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Hole filling invents content.} A model trained to refill random holes tends to put a new object there; a tight mask leaves shadows and reflections behind (right).
+        \item \textbf{ObjectDrop} (ECCV 2024): 2,500 tripod-shot counterfactual pairs, before and after physically removing one object; a diffusion model fine-tuned on them removes objects with their shadows and reflections.
+        \item \textbf{2025 data engines.} OmniEraser mines over 100,000 object/background pairs from video; RORem grows 60K pairs to over 200K by human-in-the-loop filtering (success 7.6\% for the base model, 76.2\% after), and a 4-step variant (74.8\%) runs in under 1\,s; SmartEraser trains on over a million synthetic pairs, keeping the object visible as guidance.
+        \item \textbf{No ground truth inside the mask.} PROVE (ACM MM 2026): full-reference metrics reward copy-paste and no-reference metrics favour blur, so it scores coherence between the filled region and its background.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{images/image-restoration-applications/objectdrop_fig4_removal_vs_inpainting.png}\\[0.2em]
+      {\scriptsize SD-XL inpainting with an extended or a tight mask, versus ObjectDrop. Winter et al., ``ObjectDrop: Bootstrapping Counterfactuals for Photorealistic Object Removal and Insertion,'' ECCV 2024, \href{https://arxiv.org/abs/2403.18818v1}{arXiv:2403.18818v1}, Figure~4.\par}
+  \end{columns}
+  {\scriptsize OmniEraser: \href{https://arxiv.org/abs/2501.07397v3}{arXiv:2501.07397v3}; RORem: \href{https://arxiv.org/abs/2501.00740v3}{arXiv:2501.00740v3}, Sec.~4; SmartEraser: \href{https://arxiv.org/abs/2501.08279v3}{arXiv:2501.08279v3}; PROVE: \href{https://arxiv.org/abs/2605.14534v2}{arXiv:2605.14534v2}.\par}
+\end{frame}
+
+\begin{frame}{Removing Objects from Video}
+  \begin{center}
+    \includegraphics[width=\textwidth,height=0.25\textheight,keepaspectratio]{images/image-restoration-applications/rose_fig3_side_effects.png}\\[0.2em]
+    {\scriptsize Rendered training pairs for six cases (mask, input, ground truth). Miao et al., ``ROSE: Remove Objects with Side Effects in Videos,'' NeurIPS 2025, \href{https://arxiv.org/abs/2508.18633v1}{arXiv:2508.18633v1}, Figure~3.\par}
+  \end{center}
+  \vspace{-0.8em}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item \textbf{ProPainter} (ICCV 2023) completes the optical flow inside the mask, propagates known pixels from other frames in image and feature space, and fills the rest with a sparse video transformer: +1.46\,dB PSNR over prior methods.
+    \item \textbf{DiffuEraser} (2025) adds a motion module to BrushNet and starts from ProPainter's output, inverted to noise with DDIM, to suppress hallucinated objects.
+    \item \textbf{MiniMax-Remover} (NeurIPS 2025) strips text input and cross-attention from the Wan2.1-1.3B flow-matching video transformer and trains against adversarial ``bad'' input noise: 6 sampling steps, no classifier-free guidance.
+    \item \textbf{ROSE} (NeurIPS 2025) also removes side effects (shadows, reflections, light, translucency, mirror images), learning from videos rendered with a 3D engine and predicting the affected area explicitly.
+  \end{itemize}
+  {\scriptsize Zhou et al., ICCV 2023, \href{https://arxiv.org/abs/2309.03897v1}{arXiv:2309.03897v1}; Li et al., 2025, \href{https://arxiv.org/abs/2501.10018v1}{arXiv:2501.10018v1}, Sec.~3; Zi et al., NeurIPS 2025, \href{https://arxiv.org/abs/2505.24873v1}{arXiv:2505.24873v1}.\par}
+\end{frame}
+
+\begin{frame}{Inpainting and Removal Models That Run Locally}
+  Open checkpoints, with the licence stated in each official repository or model card (code licences; fine-tuned weights also carry their base model's terms):\\[0.4em]
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{3.3cm}}
+    \toprule
+    \textbf{Model} & \textbf{Task} & \textbf{Size or base} & \textbf{Licence} & \textbf{Hardware notes from the source} \\
+    \midrule
+    LaMa (Big LaMa) & erase objects & 51M parameters & Apache-2.0 & IOPaint runs it on CPU, GPU or Apple Silicon \\
+    PowerPaint & insert, remove, outpaint & SD 1.5 fine-tune & MIT & bundled in IOPaint \\
+    BrushNet & text-guided inpainting & branch on a frozen SD U-Net & Apache-2.0 & plugs into community SD fine-tunes \\
+    FLUX.1 Fill (dev) & inpaint, outpaint & 12B parameters & non-commercial & gated download \\
+    RORem & remove objects & SDXL-inpainting fine-tune & Apache-2.0 (README) & 4-step variant: 0.50\,s at 512\,px, 0.83\,s at 1024\,px (A100) \\
+    ProPainter & video inpainting & flow + transformer & S-Lab License, non-commercial & $720{\times}480$, 50 frames: 11\,GB (32-bit), 7\,GB (16-bit) \\
+    DiffuEraser & video inpainting & SD + BrushNet & Apache-2.0 & ProPainter output as prior \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.4em}
+  {\scriptsize IOPaint (Apache-2.0) is a self-hosted app serving LaMa, PowerPaint and BrushNet, \href{https://github.com/Sanster/IOPaint}{github.com/Sanster/IOPaint}. Licences and memory figures: official repositories and model cards, checked October 2026; RORem timings: Li et al., CVPR 2025, \href{https://arxiv.org/abs/2501.00740v3}{arXiv:2501.00740v3}, Sec.~3.4 and 4.2.\par}
+\end{frame}
+% ---- sections/image-restoration-applications/anomaly_detection ----
+\begin{frame}{Industrial Anomaly Detection: The Setting}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Task:} train on defect-free images only; at test time, output an image score (accept or reject) and a pixel anomaly map. Defects are rare, and their types are not known in advance.
+        \item This is the one-class case of the open-set taxonomy: its feature-distance scores now run on every image patch.
+        \item \textbf{MVTec AD} (2019): 15 categories, 5,354 images, 73 defect types. \textbf{VisA} (2022): 10,821 images of 12 objects. \textbf{Real-IAD} (2024): 150K multi-view images of 30 objects.
+        \item \textbf{MVTec AD 2} (2025): eight scenarios with transparent and overlapping objects, highly variable normal parts and tiny defects, each scene under at least four lighting conditions. Labels of the private test sets stay on an evaluation server.
+        \item On MVTec AD and VisA, leading methods now often differ by less than one percentage point.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/image-restoration-applications/mvtec_ad2_fig1_objects.jpg}\\[0.2em]
+      {\scriptsize One defect-free (green) and one anomalous (red) image per object. Heckler-Kram et al., ``The MVTec AD 2 Dataset: Advanced Scenarios for Unsupervised Anomaly Detection,'' 2025, \href{https://arxiv.org/abs/2503.21622v1}{arXiv:2503.21622v1}, Figure~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Scoring Pixels: Pixel AUROC Versus PRO}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Pixel AUROC} is AUROC over all test pixels. Normal pixels dominate (97.26\% of MVTec AD, 99.45\% of VisA), so a high value says little: on Real-IAD, Dinomaly reaches 98.8\% pixel AUROC but 89.3\% image AUROC.
+        \item \textbf{Per-region overlap (PRO)} weights every defect region equally:
+        \[ \mathrm{PRO}(t) = \frac{1}{K}\sum_{i}\sum_{j=1}^{k_i}\frac{|P_t \cap C_{i,j}|}{|C_{i,j}|} \]
+        $C_{i,j}$: the $j$-th connected defect region of test image $i$; $P_t$: pixels flagged at threshold $t$; $K=\sum_i k_i$: number of regions.
+        \item \textbf{AU-PRO} integrates PRO over the pixel false-positive rate (FPR) up to 0.3, normalised. Methods above 90\% on MVTec AD reach at most 58.7\% on MVTec AD 2; at its stricter limit of 0.05 (AU-PRO\textsubscript{0.05}) the best mean is 30.8\% (EfficientAD).
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.6em}
+      \resizebox{\linewidth}{!}{%
+      \begin{tikzpicture}[x=0.21cm, y=0.21cm, font=\sffamily\scriptsize]
+        \foreach \ox/\lab in {0/{prediction iii}, 18/{prediction iv}} {
+          \fill[black!5] (\ox,0) rectangle (\ox+10,10);
+          \draw[black!25, step=1] (\ox,0) grid (\ox+10,10);
+          \fill[black!60] (\ox+1,7) rectangle (\ox+3,9);
+          \fill[black!60] (\ox+5,2) rectangle (\ox+9,7);
+          \fill[black!60] (\ox+2,1) rectangle (\ox+3,3);
+          \node[above] at (\ox+5,10) {\lab};
+        }
+        \draw[red, line width=1.2pt] (1,7) rectangle (3,9);
+        \draw[red, line width=1.2pt] (2,1) rectangle (3,3);
+        \draw[red, line width=1.2pt] (23,2) rectangle (27,7);
+        \node[below, align=center] at (5,0) {TPR $=6/26=0.23$\\PRO $=(1+1+0)/3=0.67$};
+        \node[below, align=center] at (23,0) {TPR $=20/26=0.77$\\PRO $=(0+0+1)/3=0.33$};
+      \end{tikzpicture}}\\[0.4em]
+      {\scriptsize Three defects of 4, 20 and 2 pixels (grey); red outlines mark the pixels a thresholded map flags. The pixel true-positive rate (TPR) favours the large defect; PRO counts each defect once. Redrawn after Heckler-Kram et al., \href{https://arxiv.org/abs/2503.21622v1}{arXiv:2503.21622v1}, Figure~4 (cases iii and iv). Normal-pixel shares: Li et al. (MuSc), \href{https://arxiv.org/abs/2401.16753v1}{arXiv:2401.16753v1}, Sec.~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{From Reconstruction to Patch Memory: PatchCore}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item Reconstruction models fail both ways: they blur fine normal texture (false alarms), and they learn to rebuild anomalies too, the identity shortcut (missed defects). Feature-space methods compare frozen ImageNet-backbone features instead.
+    \item \textbf{PaDiM} fits one Gaussian $\mathcal{N}(\mu_{ij},\Sigma_{ij})$ per patch position $(i,j)$ over the normal images and scores a test patch by its Mahalanobis distance.
+    \item \textbf{PatchCore} pools the mid-level patch features of all normal images into a memory bank $\mathcal{M}$, keeps a greedy coreset (1--25\% of $\mathcal{M}$, chosen so every stored feature has a close representative), and scores each test patch by its nearest-neighbour distance. The image score is the largest patch score, re-weighted by how isolated its nearest memory feature is.
+    \item MVTec AD: image AUROC 99.1\% (PaDiM 97.9\%), pixel AUROC 98.1\%, PRO 93.4\%; 42 of 1,725 test images misclassified.
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.23\textheight,keepaspectratio]{images/image-restoration-applications/patchcore_fig2_overview.png}\\[0.1em]
+  {\scriptsize Roth et al., ``Towards Total Recall in Industrial Anomaly Detection,'' CVPR 2022, \href{https://arxiv.org/abs/2106.08265v2}{arXiv:2106.08265v2}, Figure~2.}
+\end{frame}
+
+\begin{frame}{EfficientAD: A Millisecond Student-Teacher}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item \textbf{Student-teacher} detection (Bergmann et al., 2020): a student learns to reproduce a frozen teacher's features on normal images only; where the two disagree, the input is unfamiliar.
+    \item The teacher is a four-layer \textbf{patch description network} (PDN) distilled from WideResNet-101 features; each output vector sees one 33$\times$33 patch. A hard feature loss trains the student only on the 0.1\% of outputs where it is worst.
+    \item \textbf{Logical anomalies} (a missing, extra or misplaced part) need the whole image: an autoencoder predicts the teacher's features through a 64-number bottleneck; where the student disagrees with it, the global map lights up.
+    \item Mean over MVTec AD, VisA and MVTec LOCO (a logical-anomaly benchmark): EfficientAD-S 95.4\% image AUROC at 2.2\,ms per image; PatchCore 91.1\% at 32\,ms (RTX A6000).
+  \end{itemize}
+  \centering
+  \includegraphics[width=\textwidth,height=0.25\textheight,keepaspectratio]{images/image-restoration-applications/efficientad_fig5_student_teacher_autoencoder.png}\\[0.1em]
+  {\scriptsize A washer at the cable end shows in the local map (left); a second cable shows only in the global map (right). Batzner et al., ``EfficientAD: Accurate Visual Anomaly Detection at Millisecond-Level Latencies,'' WACV 2024, \href{https://arxiv.org/abs/2303.14535v3}{arXiv:2303.14535v3}, Figure~5.\par}
+\end{frame}
+
+\begin{frame}{Dinomaly: One Model for Every Category}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.44\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{One model, all products.} Unified models trailed per-class ones: diverse normal data teaches a decoder to copy its input. The best earlier unified model reached 98.6\% image AUROC on MVTec AD.
+        \item A plain Transformer decoder rebuilds the features of a frozen DINOv2 ViT-B/14 with registers; the anomaly map is their cosine distance.
+        \item \textbf{Noisy bottleneck:} dropout (rate 0.2; 0.4 on Real-IAD) in the MLP between encoder and decoder corrupts what the decoder receives.
+        \item \textbf{Linear attention}, whose cost grows linearly with the number of tokens, spreads over the whole image, so the decoder cannot copy the query position.
+        \item \textbf{Loose reconstruction:} match groups of layers, and scale down the gradient of points that are already rebuilt well.
+      \end{itemize}
+    \column{0.54\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{images/image-restoration-applications/dinomaly_fig2_pipeline.png}\\[0.1em]
+      {\scriptsize Guo et al., ``Dinomaly: The Less Is More Philosophy in Multi-Class Unsupervised Anomaly Detection,'' CVPR 2025, \href{https://arxiv.org/abs/2405.14325v5}{arXiv:2405.14325v5}, Figure~2 (left part).\par}
+      \vspace{0.5em}
+      {\scriptsize
+      \begin{tabular}{l c c c}
+        \toprule
+        \textbf{Dataset} & \textbf{Image} & \textbf{Pixel} & \textbf{AU-PRO} \\
+        \midrule
+        MVTec AD & 99.6 & 98.4 & 94.8 \\
+        VisA & 98.7 & 98.7 & 94.5 \\
+        Real-IAD & 89.3 & 98.8 & 93.9 \\
+        \bottomrule
+      \end{tabular}\par}
+      {\scriptsize One model per dataset for all its categories: image and pixel AUROC and AU-PRO (\%). Guo et al., Table~1.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Foundation Models: Zero- and Few-Shot Detection}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{WinCLIP} compares each image with CLIP prompt ensembles such as ``a cropped photo of the flawless [object]'' against ``damaged'' variants; sliding windows of patches give the map. WinCLIP+ adds patches from a few normal images.
+        \item \textbf{AnomalyCLIP} learns CoOp-style prompts with the class name replaced by the word ``object'', trained once on another labelled dataset, so they encode normal versus damaged for any product.
+        \item \textbf{AnomalyDINO} trains nothing: DINOv2 patch features of 1--16 normal images form the memory bank, scored by nearest-neighbour distance as in PatchCore.
+        \item \textbf{MuSc} needs neither prompts nor normal images: normal patches find many look-alikes in the other unlabelled test images, defects find few. It requires a batch of test images.
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      \vspace{0.8em}
+      {\scriptsize
+      \begin{tabular}{l >{\raggedright\arraybackslash}p{2.1cm} c c}
+        \toprule
+        \textbf{Method} & \textbf{Needs at test time} & \textbf{Image} & \textbf{Pixel} \\
+        \midrule
+        WinCLIP & text prompts & 91.8 & 85.1 \\
+        AnomalyCLIP & prompts trained on VisA & 91.5 & 91.1 \\
+        MuSc & the unlabelled test set & 97.8 & 97.3 \\
+        \addlinespace[0.25em]
+        WinCLIP+ & one normal image & 93.1 & 95.2 \\
+        AnomalyDINO & one normal image & 96.6 & 96.8 \\
+        \addlinespace[0.25em]
+        PatchCore & all normal training images & 99.1 & 98.1 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      {\scriptsize MVTec AD image and pixel AUROC (\%), from each paper: Jeong et al., CVPR 2023, \href{https://arxiv.org/abs/2303.14814v1}{arXiv:2303.14814v1}; Zhou et al., ICLR 2024, \href{https://arxiv.org/abs/2310.18961v12}{arXiv:2310.18961v12}, Table~1; Li et al., ICLR 2024, \href{https://arxiv.org/abs/2401.16753v1}{arXiv:2401.16753v1}, Table~1; Damm et al., WACV 2025, \href{https://arxiv.org/abs/2405.14529v3}{arXiv:2405.14529v3}, Table~2; Roth et al., Tables~1--2.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Multimodal LLMs as Inspectors}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{AnomalyGPT} (2024): a decoder matches image patches against ``normal'' and ``abnormal'' text to localise, and a prompt learner passes the map to a frozen multimodal LLM (MLLM); only the decoder and prompt learner are trained, on simulated defects. With one normal image: 94.1\% image and 95.3\% pixel AUROC on MVTec AD, and a verdict with no hand-set threshold.
+        \item \textbf{MMAD} (2025): 39,672 multiple-choice questions on 8,366 industrial images, over seven subtasks (is it defective, which defect, where, describe it, analyse it, and two about the object), each with one normal template image.
+        \item Showing InternVL2-40B the maps of PatchCore or AnomalyCLIP mostly helped only the ``where'' answers and hurt the rest, since detectors also mark normal images; ground-truth boxes improved all four measured subtasks. The quality of the localisation map limits what the MLLM can answer.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.6em}
+      {\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{l c c c}
+        \toprule
+        \textbf{Model} & \textbf{Defective?} & \textbf{Where?} & \textbf{Mean of 7} \\
+        \midrule
+        Random choice & 50.0 & 25.0 & 28.6 \\
+        AnomalyGPT (7B) & 65.6 & 28.0 & 36.5 \\
+        InternVL2 (76B) & 68.3 & 56.7 & 70.8 \\
+        GPT-4o & 68.6 & 55.6 & 74.9 \\
+        \addlinespace[0.25em]
+        Non-experts & 86.9 & 85.6 & 78.7 \\
+        Experts & 95.2 & 92.3 & 86.7 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.4em}
+      {\scriptsize MMAD accuracy (\%). Human scores from a 177-question study (3 anomaly-detection researchers, 5 non-experts). Jiang et al., ``MMAD: A Comprehensive Benchmark for Multimodal Large Language Models in Industrial Anomaly Detection,'' ICLR 2025, \href{https://arxiv.org/abs/2410.09453v3}{arXiv:2410.09453v3}, Table~2 and Figure~6; Gu et al., AAAI 2024, \href{https://arxiv.org/abs/2308.15366v4}{arXiv:2308.15366v4}.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{From Benchmark to Production Line}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Known defect types:} when labelled examples exist, a supervised detector or segmenter is the right tool; the one-class model covers defects nobody has seen yet.
+        \item \textbf{Few defect images:} synthesise more. DRAEM pastes textures inside random Perlin-noise shapes on normal images and trains a network to segment them. AnomalyDiffusion keeps a latent diffusion model frozen and learns one textual-inversion embedding per defect type from a third of MVTec AD's real defects; a U-Net trained on 1,000 generated image-mask pairs per type reaches 99.1\% pixel AUROC.
+        \item \textbf{Thresholds from normal data only:} MVTec AD 2's baseline flags pixels above the mean plus three standard deviations of defect-free validation scores; there PatchCore's mean pixel F1 is 3.7\% against MSFlow's 21.8\%, at similar AU-PRO.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Resolution costs time:} on MVTec AD 2's rice scenario, the largest input roughly doubles PatchCore's AU-PRO\textsubscript{0.05}, but inference takes 2\,s per image on an RTX 2080 Ti.
+        \item \textbf{Lighting shift:} MSFlow, a detector built on normalizing flows, drops from 24.3\% to 11.9\% AU-PRO\textsubscript{0.05} under changed illumination; a reverse-distillation student-teacher (RD) loses 1.4 points.
+        \item \textbf{Runs locally:} Intel's open-source anomalib library (Apache-2.0; release 2.6.2, September 2026) implements PaDiM, PatchCore, EfficientAD, Dinomaly, WinCLIP and AnomalyDINO among 30 image models; most export to OpenVINO for Intel CPUs and GPUs.
+      \end{itemize}
+  \end{columns}
+  {\scriptsize DRAEM: \href{https://arxiv.org/abs/2108.07610v2}{arXiv:2108.07610v2}; AnomalyDiffusion: \href{https://arxiv.org/abs/2312.05767v2}{arXiv:2312.05767v2}; MVTec AD 2: \href{https://arxiv.org/abs/2503.21622v1}{arXiv:2503.21622v1}, Sec.~4, Tables~7--8, Figure~6; \href{https://github.com/open-edge-platform/anomalib}{anomalib}.\par}
+\end{frame}
+% ---- sections/image-restoration-applications/medical_imaging ----
+\begin{frame}{What Changes for Medical Images}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{Calibrated 3D data.} Computed tomography (CT) stores X-ray attenuation in Hounsfield units (HU: water 0, air $-1000$). Pipelines first clip HU to a window, level $\pm$ width/2, and rescale it (a soft-tissue window: width 400, level 40). CT and magnetic resonance imaging (MRI) arrive as stacks of slices, and models work on 3D patches.
+        \item \textbf{Gigapixel pathology.} A whole-slide image (WSI) of stained tissue ``may comprise tens of thousands of image tiles'' (Xu et al., 2024).
+        \item \textbf{Expensive labels.} One 3D CT lesion mask drawn by hand took 525.9\,s on average in the MedSAM2 annotation study.
+        \item \textbf{Scanner shift.} In the fastMRI 2020 challenge, a data-format difference on an unseen vendor's scanner ``rendered many models useless in this track without modification''.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      {\scriptsize
+      \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.3cm} >{\raggedright\arraybackslash}p{4.4cm}@{}}
+        \toprule
+        \textbf{Modality} & \textbf{What a pixel or voxel holds} \\
+        \midrule
+        CT & attenuation in HU; 3D volume \\
+        MRI & sequence-dependent signal (T1- or T2-weighted) with no absolute scale; 3D volume \\
+        X-ray & projected attenuation; 2D \\
+        Ultrasound & acoustic echoes; 2D video \\
+        WSI & colour of tissue stained with haematoxylin and eosin (H\&E); gigapixel 2D \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.5em}
+      \begin{tcolorbox}[colframe=KAred, colback=gray!6, boxrule=0.5pt, left=4pt, right=4pt, top=3pt, bottom=3pt]
+        \footnotesize \textbf{Dice coefficient}, the default overlap score:
+        \[ \mathrm{Dice}(P,G) = \frac{2\,|P \cap G|}{|P| + |G|} \]
+        $P$: predicted voxels; $G$: reference voxels. 1 is perfect overlap, 0 is none.
+      \end{tcolorbox}
+  \end{columns}
+  {\scriptsize Ma et al., Nature Communications 2024, \href{https://arxiv.org/abs/2304.12306v3}{arXiv:2304.12306v3}, Methods; Xu et al., Nature 2024; Ma et al., \href{https://arxiv.org/abs/2504.03600v1}{arXiv:2504.03600v1}, Figure~3b; Muckley et al., \href{https://arxiv.org/abs/2012.06318v3}{arXiv:2012.06318v3}, Section~IV-A.\par}
+\end{frame}
+
+\begin{frame}{nnU-Net: Configure the Pipeline, Keep the U-Net}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          box/.style={draw, rounded corners=0.1cm, align=left, text width=4.6cm, inner sep=3pt},
+          fpbox/.style={box, fill=cyan!15}, rulebox/.style={box, fill=yellow!25},
+          trainbox/.style={box, fill=green!18}, pickbox/.style={box, fill=orange!16}]
+        \node[fpbox, anchor=north] (fp) at (0,0) {\textbf{Dataset fingerprint}: image sizes, voxel spacings, modality, intensity statistics};
+        \node[rulebox, anchor=north] (rules) at ($(fp.south)+(0,-0.32)$) {\textbf{Rules} plus the GPU budget set resampling, normalisation, patch size, batch size, topology; a fixed \textbf{blueprint} sets loss, optimiser, schedule, augmentation};
+        \node[trainbox, anchor=north] (cv) at ($(rules.south)+(0,-0.32)$) {Train 2D, 3D full-resolution and 3D cascade U-Nets with 5-fold cross-validation};
+        \node[pickbox, anchor=north] (pick) at ($(cv.south)+(0,-0.32)$) {\textbf{Empirical}: keep the best configuration or ensemble; post-process only if it helps};
+        \draw[->] (fp) -- (rules);
+        \draw[->] (rules) -- (cv);
+        \draw[->] (cv) -- (pick);
+      \end{tikzpicture}\\[0.3em]
+      {\scriptsize Redrawn after Isensee et al., \href{https://arxiv.org/abs/1904.08128v2}{arXiv:1904.08128v2}, Figure~2b.\par}
+    \column{0.58\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item \textbf{nnU-Net} (Isensee et al., Nature Methods 2021) keeps the U-Net plain and sets the data-dependent choices from the dataset itself.
+        \item \textbf{2024 re-benchmark}: six 3D datasets, 5-fold cross-validation, every model trained from scratch on one 40\,GB A100. Mean Dice (\%) on kidney-tumour (KiTS) and abdominal-organ (AMOS) data:
+      \end{itemize}
+      {\centering\scriptsize
+      \begin{tabular}{l r r r}
+        \toprule
+        \textbf{Method} & \textbf{KiTS} & \textbf{AMOS} & \textbf{VRAM (GB)} \\
+        \midrule
+        nnU-Net, 2018 configuration & 86.04 & 88.64 & 7.7 \\
+        nnU-Net ResEnc L (CNN) & 88.17 & 89.41 & 22.7 \\
+        MedNeXt L k3 (CNN) & 88.25 & 89.62 & 17.3 \\
+        SwinUNETR (Transformer) & 81.27 & 83.81 & 13.1 \\
+        nnFormer (Transformer) & 75.85 & 81.55 & 5.7 \\
+        U-Mamba Bot (Mamba) & 86.22 & 89.13 & 12.4 \\
+        U-Mamba Bot without Mamba & 85.98 & 89.04 & 12.0 \\
+        \bottomrule
+      \end{tabular}\par}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item Switching off the Mamba layers changes almost nothing: the reported gain came from pairing them with a residual-encoder U-Net (the ResEnc design). Compare against a well-configured baseline at equal compute.
+      \end{itemize}
+  \end{columns}
+  {\scriptsize Isensee et al., ``nnU-Net Revisited: A Call for Rigorous Validation in 3D Medical Image Segmentation,'' MICCAI 2024, \href{https://arxiv.org/abs/2404.09556v2}{arXiv:2404.09556v2}, Table~1 and Section~4; Gu and Dao, Mamba, \href{https://arxiv.org/abs/2312.00752v2}{arXiv:2312.00752v2}.\par}
+\end{frame}
+
+\begin{frame}{TotalSegmentator: Whole-Body CT and MRI}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.42\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item An nnU-Net trained on 1204 routine CT examinations (many scanners, sites and pathologies) to segment 104 structures: 27 organs, 59 bones, 10 muscles, 8 vessels. Dice 0.943 on its test set.
+        \item The MRI model (2025) segments 80 structures on any MRI sequence, with Dice 0.839 on its internal test set.
+        \item Release: 117 CT and 50 MR classes in the default tasks, Apache-2.0 like many further tasks; some (e.g.\ tissue types) need a licence, free for non-commercial use.
+        \item Runs on Ubuntu, Mac and Windows, on CPU or GPU, and inside the 3D Slicer viewer. The README's fast low-resolution setting takes about 30\,s on a GPU and 70\,s on a CPU for a large CT.
+      \end{itemize}
+    \column{0.56\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{images/image-restoration-applications/totalsegmentator_overview_classes_v2.png}\\[0.2em]
+      {\scriptsize Main CT and MR classes of TotalSegmentator v2. Source: \texttt{TotalSegmentator} repository, \href{https://github.com/wasserth/TotalSegmentator/blob/2af6a1e/resources/imgs/overview_classes_v2.png}{github.com/wasserth/TotalSegmentator} (\texttt{resources/imgs/overview\_classes\_v2.png}, commit 2af6a1e).\par}
+  \end{columns}
+  {\scriptsize Wasserthal et al., Radiology: Artificial Intelligence 2023, \href{https://arxiv.org/abs/2208.05868v2}{arXiv:2208.05868v2}; Akinci D'Antonoli et al., Radiology 2025, \href{https://arxiv.org/abs/2405.19492v2}{arXiv:2405.19492v2}; repository README.\par}
+\end{frame}
+
+\begin{frame}{Promptable and Text-Prompted 3D Segmentation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{MedSAM} (2024) fine-tuned SAM on 1,570,263 image-mask pairs from 10 modalities; a box prompt segments one 2D slice at a time.
+        \item \textbf{MedSAM2} (2025) fine-tunes SAM2.1-Tiny on over 455,000 3D image-mask pairs and 76,000 video frames. It reads a volume like a video: a box on the middle slice, then SAM~2's memory attention carries the mask to both ends. Over three annotation rounds, time per CT lesion fell from 525.9\,s by hand to 74.3\,s.
+        \item \textbf{nnInteractive} (2025) keeps an nnU-Net ResEnc-L backbone and feeds points, boxes, scribbles or a lasso, drawn on any plane, as extra input channels; the output is a 3D mask. Trained on 64,518 volumes from over 120 datasets; plug-ins for napari, MITK and 3D Slicer.
+        \item \textbf{BiomedParse} (2025; 2D, with CT and MRI as slices) prompts with text: one model segments, detects and labels 82 object types in 9 modalities, trained on over 6 million image-mask-description triples.
+      \end{itemize}
+    \column{0.52\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/image-restoration-applications/nninteractive_fig1_2d_prompts_to_3d_masks.png}\\[0.2em]
+      {\scriptsize Positive or negative 2D prompts on any axis give a 3D mask. Isensee et al., ``nnInteractive: Redefining 3D Promptable Segmentation,'' preprint 2025, \href{https://arxiv.org/abs/2503.08373v1}{arXiv:2503.08373v1}, Figure~1.\par}
+  \end{columns}
+  {\scriptsize Ma et al., \href{https://arxiv.org/abs/2304.12306v3}{arXiv:2304.12306v3}; Ma et al., ``MedSAM2: Segment Anything in 3D Medical Images and Videos,'' \href{https://arxiv.org/abs/2504.03600v1}{arXiv:2504.03600v1}; Zhao et al., Nature Methods 2025, \href{https://arxiv.org/abs/2405.12971v3}{arXiv:2405.12971v3}.\par}
+\end{frame}
+
+\begin{frame}{Pathology: Tile Encoders and Slide-Level MIL}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.25em
+        \item A WSI is cut into tiles and a self-supervised \textbf{tile encoder} embeds each one. Most pathology foundation models reuse DINOv2 or the related iBOT.
+      \end{itemize}
+      {\centering\scriptsize
+      \begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{1.95cm} >{\raggedright\arraybackslash}p{2.6cm}@{}}
+        \toprule
+        \textbf{Model} & \textbf{Encoder recipe} & \textbf{Pretraining data} \\
+        \midrule
+        UNI (2024) & ViT-L, DINOv2 & $>$100M tiles from $>$100k H\&E slides \\
+        CONCH (2024) & CoCa & 1.17M image-caption pairs \\
+        Prov-GigaPath (2024) & DINOv2 tiles + LongNet slide encoder & 1.3B tiles from 171,189 slides \\
+        Virchow2 (2024) & ViT-H (632M), modified DINOv2 & 3.1M slides \\
+        UNI2-h (2025) & ViT-H & $>$200M tiles from $>$350k slides \\
+        \bottomrule
+      \end{tabular}\par}
+    \column{0.48\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{Multiple-instance learning (MIL)}: a slide has one label (subtype, biomarker) and no tile labels, so it is treated as a bag of $K$ tile embeddings $h_k \in \mathbb{R}^{M}$.
+        \item \textbf{Attention pooling} (Ilse et al., 2018):
+        \[ z = \sum_{k=1}^{K} a_k h_k, \qquad a_k = \frac{\exp\{w^\top \tanh(V h_k)\}}{\sum_{j=1}^{K}\exp\{w^\top \tanh(V h_j)\}} \]
+        $V \in \mathbb{R}^{L\times M}$ and $w \in \mathbb{R}^{L}$ are learned; a classifier reads the slide embedding $z$; the weights $a_k$ map which tiles drove the decision.
+        \item Prov-GigaPath instead runs LongNet, a transformer with dilated attention, over the tile sequence, and leads on 25 of its 26 tasks.
+      \end{itemize}
+  \end{columns}
+  {\scriptsize Chen et al. (UNI) and Lu et al. (CONCH), Nature Medicine 2024; Xu et al., Nature 2024; Zimmermann et al., \href{https://arxiv.org/abs/2408.00738v3}{arXiv:2408.00738v3}; \href{https://github.com/mahmoodlab/UNI}{github.com/mahmoodlab/UNI}; Ilse et al., ICML 2018, \href{https://arxiv.org/abs/1802.04712v4}{arXiv:1802.04712v4}, Eq.~7--8.\par}
+\end{frame}
+
+\begin{frame}{MedGemma: An Open Medical Vision-Language Model}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item \textbf{MedGemma} (2025) adapts Google's open Gemma~3 models to medicine. Its encoder, \textbf{MedSigLIP}, is SigLIP-400M tuned on over 33M medical image-text pairs. Sizes: 4B multimodal and 27B.
+        \item On MedQA (exam-style questions) MedGemma 4B scores 64.4\% against 50.7\% for Gemma~3 4B. One board-certified thoracic radiologist judged 81\% of its chest X-ray reports to lead to the same or a better clinical decision than the original report.
+        \item \textbf{MedGemma 1.5} (2026, 4B) reads a CT or MRI volume as up to 85 axial slices of $896\times896$ pixels (21,760 vision tokens) and a WSI as up to 126 patches; 3D MRI accuracy rose 11 points.
+        \item Limits: on MedXpertQA, an out-of-distribution set, MedGemma 27B scores 25.7\% against 54.6\% for o3, a large general-purpose model. The model card: outputs ``are not intended to directly inform clinical diagnosis, patient management decisions, treatment recommendations\ldots''
+      \end{itemize}
+    \column{0.48\textwidth}
+      \centering
+      {\scriptsize Open models and what their authors report for local use\par}
+      \vspace{0.3em}
+      {\scriptsize
+      \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{1.85cm} >{\raggedright\arraybackslash}p{1.95cm}@{}}
+        \toprule
+        \textbf{Model} & \textbf{Weights licence} & \textbf{Hardware noted} \\
+        \midrule
+        TotalSegmentator & Apache-2.0 (default tasks) & CPU or GPU \\
+        nnU-Net ResEnc M & Apache-2.0 framework & 9.1\,GB VRAM in the 2024 benchmark \\
+        nnInteractive & CC BY-NC-SA 4.0 & NVIDIA GPU, 10\,GB recommended \\
+        MedSAM2 & CC BY-SA 4.0 tag; card: research and education only & 3D Slicer plug-in; CPU-oriented variant \\
+        MedGemma 1.5 4B & Health AI Developer Foundations terms & local GPU inference \\
+        \bottomrule
+      \end{tabular}\par}
+  \end{columns}
+  {\scriptsize Sellergren et al., ``MedGemma Technical Report,'' \href{https://arxiv.org/abs/2507.05201v4}{arXiv:2507.05201v4}, Tables~3--4, Figure~4; Sellergren et al., ``MedGemma 1.5 Technical Report,'' \href{https://arxiv.org/abs/2604.05081v2}{arXiv:2604.05081v2}, Section~2.3; \href{https://developers.google.com/health-ai-developer-foundations/medgemma/model-card}{MedGemma 1.5 model card}; licences from each model repository.\par}
+\end{frame}
+
+\begin{frame}{Hallucinations and Shortcuts in Medical Imaging}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/image-restoration-applications/fastmri2020_fig6_reconstruction_hallucinations.png}\\[0.2em]
+      {\scriptsize Accelerated brain MRI: reference, learned reconstruction, residual with its SSIM; arrows mark false structures. Muckley et al., ``Results of the 2020 fastMRI Challenge for Machine Learning MR Image Reconstruction,'' IEEE TMI 2021, \href{https://arxiv.org/abs/2012.06318v3}{arXiv:2012.06318v3}, Figure~6.\par}
+    \column{0.58\textwidth}
+      \begin{itemize}\scriptsize\itemsep0.3em
+        \item Learned reconstruction and restoration fill in what the measurements leave open, and the filler comes from the training data. In fastMRI 2020 radiologists found false vessels and sulci; some models ``morphed an abnormality into a more normal brain structure''.
+        \item Those images scored SSIM 0.938 to 0.964. The organisers: ``even though these images are considered well-optimized according to this metric, they are not optimized regarding hallucination features.''
+        \item The DREAM report defines hallucinations as ``AI-fabricated abnormalities or artifacts that appear visually realistic and highly plausible yet are factually false''. Replacing a real lesion with normal tissue it calls an illusion; both are clinically significant.
+        \item \textbf{Shortcut learning}: a chest X-ray pneumothorax classifier reached AUROC 0.87 overall, 0.94 on images with a chest drain and 0.77 without. The drain is the treatment, so the untreated, dangerous cases were common among its false negatives.
+        \item Validation practice: report results per subgroup, test on external sites and scanners, and have clinicians read the outputs.
+      \end{itemize}
+  \end{columns}
+  {\scriptsize Xia et al., Journal of Nuclear Medicine 2026, \href{https://arxiv.org/abs/2506.13995v3}{arXiv:2506.13995v3}; Oakden-Rayner et al., ML4H 2019, \href{https://arxiv.org/abs/1909.12475v2}{arXiv:1909.12475v2}, Figure~1(b).\par}
+\end{frame}
+% ---- sections/image-restoration-applications/remote_sensing ----
+\begin{frame}{Earth Observation Data Is Not ImageNet}
+  \begin{itemize}\footnotesize\itemsep0.25em
+    \item \textbf{Many bands:} Sentinel-2 samples 13 bands centred from 443 to about 2190\,nm, visible to short-wave infrared. Indices combine bands: NDVI, the normalised difference vegetation index, is $(\mathrm{NIR}-\mathrm{Red})/(\mathrm{NIR}+\mathrm{Red})$, with NIR the near-infrared band.
+    \item \textbf{Ground sampling distance (GSD):} the ground distance between neighbouring pixel centres. At 10\,m GSD a car is smaller than one pixel.
+    \item \textbf{Time and cloud:} every place is revisited every few days, but clouds hide optical dates, so each pixel is an irregular time series. Synthetic aperture radar (SAR) images through cloud, day and night.
+  \end{itemize}
+  \vspace{0.2em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{3.7cm} >{\raggedright\arraybackslash}p{3.5cm}}
+    \toprule
+     & \textbf{Web photo (ImageNet)} & \textbf{Sentinel-2 (optical)} & \textbf{Sentinel-1 (radar)} \\
+    \midrule
+    Sensor & camera, 3 bands (RGB) & multispectral imager, 13 bands & C-band SAR \\
+    Resolution & unknown, varies & 10, 20 or 60\,m GSD & 5\,m $\times$ 20\,m (main land mode) \\
+    Revisit & one shot & 10 days per satellite, 5 with two & repeats every 12 days, 6 with two \\
+    Light and weather & -- & daylight, clear sky & day and night, any weather \\
+    Delivered as & JPEG, a few hundred pixels & 110\,km $\times$ 110\,km tiles: about 11{,}000 $\times$ 11{,}000 pixels per 10\,m band & 250\,km wide swath \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.2em}
+  {\scriptsize Sources: ESA SentiWiki, \href{https://sentiwiki.copernicus.eu/web/s2-mission}{S2 mission}, \href{https://sentiwiki.copernicus.eu/web/s2-products}{S2 products} and \href{https://sentiwiki.copernicus.eu/web/s1-mission}{S1 mission} pages.\par}
+\end{frame}
+
+\begin{frame}{Foundation Models for Bands, Time, and Place}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item \textbf{SatMAE} (NeurIPS 2022): MAE for satellites: a temporal embedding, patches masked independently across dates, and spectral position encodings per band group.
+        \item \textbf{Prithvi-EO-2.0} (NASA and IBM, released 2024): patches from each date of a four-date series. Latitude, longitude, year and day of year enter as sin/cos codes with learned weights, dropped with probability 0.1 in pretraining so the model also runs without them. ViT-L (300M) and ViT-H (600M), pretrained on 4.2 million time series at 30\,m.
+        \item \textbf{DOFA} (Dynamic One-For-All, 2024): one encoder for any sensor. A hypernetwork turns each band's central wavelength into its patch-embedding weights; pretrained on five sensors with 2 to 202 channels.
+        \item \textbf{TerraMind} (ICCV 2025): any-to-any generation across nine modalities, among them radar, optical, elevation, land cover, NDVI and captions, learned by masked-token prediction on about 9 million aligned samples.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{images/image-restoration-applications/prithvi_eo2_fig3_encoder_metadata.png}\\[0.2em]
+      {\scriptsize Date (year, doy = day of year) and location codes, weighted by $w_T$ and $w_L$, are added to every patch token. Szwarcman et al., ``Prithvi-EO-2.0: A Versatile Multi-Temporal Foundation Model for Earth Observation Applications,'' IEEE TGRS 2026, \href{https://arxiv.org/abs/2412.02732v3}{arXiv:2412.02732v3}, Figure~3 (encoder half).\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{AlphaEarth Foundations: An Embedding per Pixel}
+  \centering
+  \includegraphics[width=\linewidth,height=0.32\textheight,keepaspectratio]{images/image-restoration-applications/alphaearth_fig1cde_embedding_field.png}\\[0.1em]
+  {\scriptsize (C) the 2023 embedding field; (D) three of its 64 axes shown as RGB; (E) every 10\,m pixel is a vector $\mathbf{A}$ on the unit sphere $S^{63}$ in $\mathbb{R}^{64}$. Brown et al., ``AlphaEarth Foundations: An embedding field model for accurate and efficient global mapping from sparse label data,'' arXiv 2025, \href{https://arxiv.org/abs/2507.22291v2}{arXiv:2507.22291v2}, Figure~1(C--E).\par}
+  \vspace{0.3em}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item An \textbf{embedding field} gives every 10\,m pixel a 64-dimensional unit vector summarising its records over a chosen period; the released layers use one year.
+        \item Inputs: Sentinel-2, Landsat 8/9 and Sentinel-1. Training also reconstructs PALSAR-2 radar, GEDI LiDAR, elevation, climate and gravity fields, land-cover labels and Wikipedia text as targets, so sparse, irregular records shape one continuous summary.
+      \end{itemize}
+    \column{0.49\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.2em
+        \item Mapping becomes a small fit: $k$-NN or a linear layer on the embeddings. Over 15 evaluations with hundreds of labels, error falls by 23.9\% on average against the next-best features (designed: CCDC, MOSAIKS, composites; learned: SatCLIP, Prithvi, Clay); by 10.4\% in ten-shot and 4.18\% in one-shot trials.
+        \item The embeddings are released as data, so mapping a region needs labels and a small classifier, with no pretraining.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{PANGAEA: Foundation Models Against a U-Net}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{Protocol:} 12 open geospatial foundation models, frozen with a trained decoder, against a U-Net and a ViT-B/16 trained from scratch on 11 datasets (floods, burn scars, crops, marine debris, land cover, building damage, biomass), with 100\%, 50\% or 10\% of the labels.
+        \item \textbf{Finding:} the foundation models ``do not consistently outperform supervised models''. The U-Net is best on simple low-resolution multispectral tasks: 84.51 mIoU on HLS Burn Scars, 91.42 on Sen1Floods11 (mIoU: IoU averaged over classes).
+        \item \textbf{Labels decide:} with 10\% of the labels the U-Net is in the top two on only 2 datasets, and CROMA (contrastive learning plus MAE on paired radar and optical images) on 6.
+        \item \textbf{Follow-up:} TerraMind-L reports 59.57 mean mIoU against the U-Net's 57.58, on 9 of the 11 datasets; it left out two whose published scores it could not reproduce.
+        \item \textbf{Lesson:} report a supervised U-Net baseline next to any foundation-model result.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.4em}
+      {\footnotesize Datasets (of 11) on which a model is in the top two\par}
+      \vspace{0.3em}
+      {\scriptsize
+      \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} c c c}
+        \toprule
+        \textbf{Model} & \textbf{100\%} & \textbf{50\%} & \textbf{10\%} \\
+        \midrule
+        U-Net, from scratch & 6 & 4 & 2 \\
+        ViT-B/16, from scratch & 2 & 2 & 3 \\
+        \addlinespace[0.2em]
+        CROMA & 2 & 4 & 6 \\
+        DOFA & 2 & 2 & 2 \\
+        Prithvi 1.0 & 1 & 1 & 0 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.5em}
+      {\scriptsize Marsocci et al., ``PANGAEA: A Global and Inclusive Benchmark for Geospatial Foundation Models,'' arXiv 2024, \href{https://arxiv.org/abs/2412.04204v2}{arXiv:2412.04204v2}, Tables~5--7 (one paragraph of its text gives 5 for the U-Net's full-label count). TerraMind: Jakubik et al., \href{https://arxiv.org/abs/2504.11171v5}{arXiv:2504.11171v5}, Table~6.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Vision-Language Models for Earth Observation}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.25em
+        \item \textbf{RemoteCLIP} (TGRS 2024): CLIP retrained for remote sensing. Captioned satellite images are scarce, so detection boxes and segmentation masks are rewritten as captions; with drone images, the training set is 12$\times$ all earlier caption datasets combined. Zero-shot accuracy beats CLIP by up to 6.39\% on average over 12 datasets.
+        \item \textbf{GeoChat} (CVPR 2024): LLaVA-1.5 with LoRA on the language model, tuned on 306k remote-sensing instructions generated from labelled datasets. The CLIP encoder runs at 504 instead of 336 pixels for small objects; task tokens (\texttt{[grounding]}, \texttt{[refer]}, \texttt{[identify]}) choose the output, and boxes are text with a rotation angle, coordinates scaled to 0--100.
+        \item \textbf{Damage mapping:} xBD pairs pre- and post-disaster images with 850{,}736 building polygons over 45{,}362\,$\mathrm{km}^2$; buildings are outlined in both images, and post-disaster outlines carry a four-level damage label. Comparing two co-registered dates is change detection.
+      \end{itemize}
+    \column{0.46\textwidth}
+      \centering
+      \vspace{0.3em}
+      \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/image-restoration-applications/geochat_fig5_grounding_damage_qa.png}\\[0.2em]
+      {\scriptsize GeoChat answering with a rotated box (left) and on flood damage (right). Kuckreja et al., ``GeoChat: Grounded Large Vision-Language Model for Remote Sensing,'' CVPR 2024, \href{https://arxiv.org/abs/2311.15826v1}{arXiv:2311.15826v1}, Figure~5 (centre and right panels).\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Checking Super-Resolved Satellite Images}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.54\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Generative super-resolution (SR) fills missing detail from its prior. On a satellite image, an invented field edge or track becomes an error in every map built on it.
+        \item \textbf{OpenSR-test} (GRSL 2024) scores a result against its low-resolution (LR) input and a real high-resolution (HR) image from another sensor. Each pixel or patch is labelled:
+        \begin{itemize}\scriptsize
+          \item \textbf{improvement:} detail present in HR and absent in LR;
+          \item \textbf{omission:} detail in HR that the result lacks;
+          \item \textbf{hallucination:} detail in the result that is not in HR.
+        \end{itemize}
+        \item It also checks that the result keeps the LR reflectance, spectral signature and position.
+        \item Its authors note that PSNR, LPIPS and SSIM ``are not designed to assess SR performance'' when luminance changes or images are misaligned.
+      \end{itemize}
+    \column{0.44\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{images/image-restoration-applications/opensr_test_correctness_map.png}\\[0.2em]
+      {\scriptsize Red: hallucination; green: omission; blue: improvement. $d_{im}$ and $d_{om}$ are distances to HR and LR in units of the LR--HR distance. Source: \texttt{opensr-test} repository, \href{https://github.com/ESAOpenSR/opensr-test/tree/9e95aeb56a2d6315e8e1c40df6f0aac6dbb09c75}{github.com/ESAOpenSR/opensr-test} (\texttt{docs/images/img\_03.gif}, first frame), MIT licence.\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Open Earth-Observation Models and Tools}
+  All of these are openly released. Sizes are for 16-bit weights: parameters $\times$ 2 bytes.\par
+  \vspace{0.6em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{5.5cm} >{\raggedright\arraybackslash}p{1.7cm} >{\raggedright\arraybackslash}p{2.6cm}}
+    \toprule
+    \textbf{Release} & \textbf{What it provides} & \textbf{Licence} & \textbf{Footprint} \\
+    \midrule
+    TorchGeo & Python library: reprojects rasters to a common coordinate reference system (CRS) and resolution, and samples patches from images too large to load & MIT & library \\
+    \addlinespace[0.25em]
+    samgeo & runs SAM on GeoTIFF files (images that carry map coordinates) and saves the masks as map polygons & MIT & library \\
+    \addlinespace[0.25em]
+    Prithvi-EO-2.0 & multi-temporal encoder for Landsat and Sentinel-2 time series & Apache-2.0 & 300M or 600M parameters; 0.6\,GB for 300M \\
+    \addlinespace[0.25em]
+    TerraMind & any-to-any generative model over nine modalities & Apache-2.0 & tiny, small, base and large released \\
+    \addlinespace[0.25em]
+    AlphaEarth embeddings & annual 10\,m embedding layers for 2017--2024, as an Earth Engine dataset (bands A00--A63) & CC-BY 4.0 & 64 bytes per pixel at 8 bits \\
+    \addlinespace[0.25em]
+    GeoChat-7B & remote-sensing vision-language model & Apache-2.0 & about 14\,GB \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.6em}
+  {\scriptsize Sources: \href{https://github.com/torchgeo/torchgeo}{github.com/torchgeo/torchgeo}; \href{https://github.com/opengeos/segment-geospatial}{github.com/opengeos/segment-geospatial}; Hugging Face model cards \href{https://huggingface.co/ibm-nasa-geospatial/Prithvi-EO-2.0-300M}{ibm-nasa-geospatial/Prithvi-EO-2.0-300M}, \href{https://huggingface.co/ibm-esa-geospatial/TerraMind-1.0-base}{ibm-esa-geospatial/TerraMind-1.0-base} and \href{https://huggingface.co/MBZUAI/geochat-7B}{MBZUAI/geochat-7B}; Earth Engine catalog, \href{https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL}{Satellite Embedding V1}.\par}
+\end{frame}
+% ---- sections/image-restoration-applications/transportation ----
+\begin{frame}{Traffic Analytics from a Fixed Camera}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Pipeline:} counts, speeds and queues follow each vehicle across frames, so a detector (YOLO) is followed by a tracker that links boxes into identities. A homography $H$, a $3\times3$ matrix fitted from four or more road points with known map positions, maps the road plane in the image to metres.
+        \item \textbf{Speed:} map the ground-contact point $p_t$ of a track (bottom centre of its box) with $H$, then $v \approx f\,\lVert H(p_t) - H(p_{t-k})\rVert / k$, with $f$ the frame rate and $k$ the frame gap. \textbf{Counts:} tracks that cross a virtual line or enter a polygon zone.
+        \item \textbf{Across cameras:} re-identification matches a vehicle by appearance; a licence plate adds a near-unique key, which can be hashed on the camera when only the match is needed.
+        \item \textbf{AI City Challenge 2024} (CVPR workshop): 726 teams from 47 countries and regions; tracks included traffic-safety video captioning and fisheye road-object detection.
+      \end{itemize}
+    \column{0.43\textwidth}
+      \centering
+      \vspace{0.2em}
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          box/.style={draw, rounded corners=0.1cm, align=center, text width=2.8cm, minimum height=0.6cm},
+          src/.style={box, fill=gray!12},
+          stage/.style={box, fill=blue!12},
+          meas/.style={box, fill=green!14},
+          sidebox/.style={box, fill=orange!16, text width=1.75cm}]
+        \node[src] (cam) at (0,0) {fixed roadside camera};
+        \node[stage] (det) at (0,-1.05) {detector: boxes per frame};
+        \node[stage] (trk) at (0,-2.1) {tracker: boxes linked into IDs};
+        \node[stage] (hom) at (0,-3.15) {homography $H$: image to road plane};
+        \node[meas] (res) at (0,-4.2) {counts, speeds, queues};
+        \node[sidebox] (reid) at (2.85,-2.1) {re-ID and plates: other cameras};
+        \draw[->, thick] (cam) -- (det);
+        \draw[->, thick] (det) -- (trk);
+        \draw[->, thick] (trk) -- (hom);
+        \draw[->, thick] (hom) -- (res);
+        \draw[->, dashed] (trk) -- (reid);
+      \end{tikzpicture}\\[0.4em]
+      {\scriptsize Open tools: Ultralytics YOLO (AGPL-3.0) ships six trackers, ByteTrack and BoT-SORT among them; supervision (MIT) adds line and polygon zone counters.\par}
+  \end{columns}
+  \vspace{0.3em}
+  {\scriptsize Wang et al., ``The 8th AI City Challenge,'' CVPR Workshops 2024, \href{https://arxiv.org/abs/2404.09432v1}{arXiv:2404.09432v1}; \href{https://docs.ultralytics.com/modes/track/}{docs.ultralytics.com/modes/track}; \href{https://github.com/roboflow/supervision}{github.com/roboflow/supervision}.\par}
+\end{frame}
+
+\begin{frame}{Tracking by Detection: Predict, Match, Update}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{SORT} (Simple Online and Realtime Tracking) keeps one \textbf{Kalman filter} per track: a recursive estimator for a linear motion model with Gaussian noise. It stores a mean state $\hat{x}$ and a covariance $P$, and runs two steps per frame:
+        \[ \begin{aligned}
+          \text{predict:}\quad & \hat{x}^- = F\hat{x}, \qquad P^- = FPF^\top + Q\\
+          \text{gain:}\quad & K = P^-C^\top\,(CP^-C^\top + R)^{-1}\\
+          \text{update:}\quad & \hat{x} = \hat{x}^- + K\,(z - C\hat{x}^-)\\
+          & P = (I - KC)\,P^-
+        \end{aligned} \]
+        {\scriptsize $F$ adds each velocity to its position (constant-velocity model); $Q$ and $R$ are the motion and detection noise covariances; $C$ reads the box out of the state; $z$ is the matched detection. The gain $K$ leans towards whichever of prediction and detection is less uncertain.\par}
+        \item SORT's state is $x = [u, v, s, r, \dot{u}, \dot{v}, \dot{s}]^\top$: box centre $(u, v)$, area $s$, aspect ratio $r$ (held constant), and three velocities.
+      \end{itemize}
+    \column{0.43\textwidth}
+      {\centering
+      \begin{tikzpicture}[font=\sffamily\scriptsize, >=latex,
+          stepbox/.style={draw, rounded corners=0.1cm, align=center, text width=2.1cm, minimum height=0.75cm},
+          kal/.style={stepbox, fill=blue!12},
+          asg/.style={stepbox, fill=orange!16},
+          life/.style={stepbox, fill=green!14}]
+        \node[kal] (pred) at (0,0) {predict every track (Kalman)};
+        \node[asg] (match) at (2.95,0) {match: IoU cost, Hungarian};
+        \node[kal] (upd) at (2.95,-1.55) {update matched tracks (Kalman)};
+        \node[life] (bd) at (0,-1.55) {start new tracks, delete lost ones};
+        \node (dets) at (2.95,1.0) {detections $z$ at frame $t$};
+        \draw[->, thick] (dets) -- (match);
+        \draw[->, thick] (pred) -- (match);
+        \draw[->, thick] (match) -- (upd);
+        \draw[->, thick] (upd) -- (bd);
+        \draw[->, thick] (bd) -- node[left] {$t{+}1$} (pred);
+      \end{tikzpicture}\par}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{Match:} an IoU-based cost between every predicted box and every detection, solved by the Hungarian algorithm (the lowest-cost one-to-one pairing, also used by DETR); pairs below a minimum IoU are rejected.
+        \item \textbf{Birth and death:} unmatched detections open tentative tracks, confirmed by later matches; SORT deletes a track after one missed frame, since constant-velocity guesses drift fast.
+        \item Tracking ran at 260\,Hz on one CPU core; detection quality was a key factor (a better detector improved tracking by up to 18.9\%).
+      \end{itemize}
+  \end{columns}
+  \vspace{-0.6em}
+  {\scriptsize Bewley et al., ``Simple Online and Realtime Tracking,'' ICIP 2016, \href{https://arxiv.org/abs/1602.00763v2}{arXiv:1602.00763v2}, abstract, Secs.~3--4.\par}
+\end{frame}
+
+\begin{frame}{ByteTrack: Keep the Low-Score Boxes}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.40\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{images/image-restoration-applications/bytetrack_fig2_low_score_association.jpg}\\[0.2em]
+      {\scriptsize Zhang et al., ``ByteTrack: Multi-Object Tracking by Associating Every Detection Box,'' ECCV 2022, \href{https://arxiv.org/abs/2110.06864v3}{arXiv:2110.06864v3}, Figure~2.\par}
+    \column{0.58\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item Occlusion lowers detection scores: the person walking behind the woman scores 0.8, 0.4, then 0.1. A fixed score threshold drops those boxes and the track breaks (b).
+        \item \textbf{BYTE}, ByteTrack's matching step, splits detections at $\tau = 0.6$. High-score boxes are matched to all tracks first (IoU or re-ID cost); low-score boxes are then matched to the tracks still unmatched, by IoU only, since appearance fails under occlusion and blur. Leftover low-score boxes are discarded as background (c).
+        \item On the MOT17 pedestrian validation set, BYTE in place of SORT's matching raises MOTA from 74.6 to 76.6 and IDF1 from 76.9 to 79.3, and cuts identity switches from 291 to 159. ByteTrack (a YOLOX detector plus BYTE) reaches 80.3 MOTA, 77.3 IDF1 and 63.1 HOTA on MOT17 test at 30 FPS on one V100.
+      \end{itemize}
+      \vspace{0.2em}
+      {\scriptsize \textbf{Scores.} $\mathrm{MOTA} = 1 - (\mathrm{FN} + \mathrm{FP} + \mathrm{IDSW})/\mathrm{GT}$ charges misses, false alarms and identity switches per ground-truth box. $\mathrm{IDF1} = \mathrm{IDTP}/(\mathrm{IDTP} + \tfrac{1}{2}\mathrm{IDFN} + \tfrac{1}{2}\mathrm{IDFP})$ is the share of boxes that carry the right identity under one global matching of tracks to ground truth. $\mathrm{HOTA}$ averages $(\mathrm{DetA}_\alpha\cdot\mathrm{AssA}_\alpha)^{1/2}$, detection times association accuracy, over localisation thresholds $\alpha$ (Luiten et al., IJCV 2021, \href{https://arxiv.org/abs/2009.07736v2}{arXiv:2009.07736v2}).\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Camera-Only Bird's-Eye-View Perception}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.45\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.35em
+        \item \textbf{Bird's-eye view (BEV):} a top-down grid around the car where detection, lane maps and planning share one frame. BEVFormer uses $200\times200$ cells of 0.512\,m.
+        \item \textbf{Lift-Splat-Shoot (LSS):} each pixel predicts a context vector $c \in \mathbb{R}^C$ and a distribution $\alpha$ over depth bins $D$. The feature placed at depth $d$ on the pixel's ray is $c_d = \alpha_d\, c$; the camera's calibration (focal length, principal point, mounting pose) fixes where that 3D point lies around the car. Splat: sum-pool all points into vertical pillars, giving a $C$-channel BEV map for a CNN.
+        \item \textbf{Occupancy} (Occ3D): a free or occupied label and a class for every voxel, so irregular shapes and object types missing from the label list are still represented.
+      \end{itemize}
+    \column{0.53\textwidth}
+      {\centering
+      \includegraphics[width=\linewidth,height=0.33\textheight,keepaspectratio]{images/image-restoration-applications/bevformer_fig2_architecture.png}\\[0.2em]
+      {\scriptsize Li et al., ``BEVFormer: Learning Bird's-Eye-View Representation from Multi-Camera Images via Spatiotemporal Transformers,'' ECCV 2022, \href{https://arxiv.org/abs/2203.17270v2}{arXiv:2203.17270v2}, Figure~2.\par}\par}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{BEVFormer:} a grid of learnable BEV queries pulls features in. Spatial cross-attention (b) projects 4 points stacked above each cell into the cameras that see them and samples features only near those points; temporal self-attention (c) reads the previous BEV map $B_{t-1}$.
+        \item 56.9\% NDS on the test split of nuScenes, a six-camera driving benchmark, 9.0 points above the previous best, DETR3D. NDS (nuScenes detection score) combines mAP with translation, scale, orientation, velocity and attribute errors.
+      \end{itemize}
+  \end{columns}
+  \vspace{0.2em}
+  {\scriptsize Philion and Fidler, ECCV 2020, \href{https://arxiv.org/abs/2008.05711v1}{arXiv:2008.05711v1}, Section~3; Tian et al., NeurIPS 2023, \href{https://arxiv.org/abs/2304.14365v3}{arXiv:2304.14365v3}.\par}
+\end{frame}
+
+\begin{frame}{End-to-End Driving: Planning-Oriented UniAD}
+  \centering
+  \includegraphics[width=\textwidth,height=0.34\textheight,keepaspectratio]{images/image-restoration-applications/uniad_fig2_pipeline.png}\\[0.2em]
+  {\scriptsize Hu et al., ``Planning-oriented Autonomous Driving,'' CVPR 2023, \href{https://arxiv.org/abs/2212.10156v2}{arXiv:2212.10156v2}, Figure~2. Award: \href{https://www.computer.org/press-room/cvpr2023-best-paper-winners}{IEEE Computer Society, 21 June 2023}.\par}
+  \vspace{0.3em}
+  \begin{itemize}\footnotesize\itemsep0.3em
+    \item A modular stack hands boxes and lanes from perception to prediction to planning through fixed interfaces, which risks information loss and error accumulation between modules.
+    \item \textbf{UniAD} (Unified Autonomous Driving; CVPR~2023 Best Paper) keeps the modules but trains them as one network aimed at planning. BEV features come from the BEVFormer encoder; TrackFormer and MapFormer (perception) and MotionFormer and OccFormer (prediction) are transformer decoders that hand learned queries to the next stage; an ego-vehicle query carries the result to the planner.
+    \item Reported nuScenes planning: L2 error 1.03\,m and collision rate 0.31\%, averaged over 1, 2 and 3\,s, the best in its comparison (Table~7). Both are open-loop metrics, computed against logged human driving.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why Open-Loop Driving Scores Mislead}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+      \begin{itemize}\footnotesize\itemsep0.3em
+        \item \textbf{Open loop} replays a log and scores the plan against the human trajectory (L2 error, collisions); the plan never changes the scene. \textbf{Closed loop} lets the policy drive in a simulator.
+        \item 73.9\% of nuScenes is near-straight driving. With no camera at all, an MLP on ego velocity, acceleration, yaw and driving command matches UniAD and VAD (another end-to-end planner) on L2 and collisions; its curb-collision rate is what separates it from UniAD.
+      \end{itemize}
+      \vspace{0.2em}
+      {\centering\scriptsize
+      \begin{tabular}{@{}l c c c@{}}
+        \toprule
+        nuScenes, 1--3\,s average & L2 (m) & Coll.\ (\%) & Curb (\%) \\
+        \midrule
+        UniAD (official) & 0.66 & 0.62 & 1.72 \\
+        VAD-Base (official) & 0.37 & 0.33 & 2.47 \\
+        Go straight, current speed & 0.83 & 1.08 & 8.62 \\
+        Ego-MLP, no camera & 0.35 & 0.37 & 2.93 \\
+        \bottomrule
+      \end{tabular}\par}
+      \vspace{0.2em}
+      {\scriptsize Released checkpoints, rescored with corrected collision checks; the official UniAD checkpoint already feeds ego status into its BEV encoder, so its L2 beats the 1.03\,m its paper reported. Li et al., ``Is Ego Status All You Need for Open-Loop End-to-End Autonomous Driving?,'' CVPR 2024, \href{https://arxiv.org/abs/2312.03031v2}{arXiv:2312.03031v2}, Table~1 and Appendix~B.\par}
+    \column{0.48\textwidth}
+      {\centering
+      \includegraphics[width=\linewidth,height=0.24\textheight,keepaspectratio]{images/image-restoration-applications/navsim_fig1_ade_vs_safety.png}\\[0.1em]
+      {\scriptsize Dauner et al., ``NAVSIM: Data-Driven Non-Reactive Autonomous Vehicle Simulation and Benchmarking,'' NeurIPS 2024, \href{https://arxiv.org/abs/2406.15349v2}{arXiv:2406.15349v2}, Figure~1.\par}\par}
+      \begin{itemize}\scriptsize\itemsep0.2em
+        \item \textbf{NAVSIM} rolls each test scene forward 4\,s without letting other agents react, then scores the plan with $\mathrm{PDMS} = \mathrm{NC}\cdot\mathrm{DAC}\cdot(5\,\mathrm{EP} + 5\,\mathrm{TTC} + 2\,\mathrm{C})/12$: no at-fault collision, drivable-area compliance, ego progress, time-to-collision margin, comfort. Scenes that constant velocity already solves are filtered out; there an ego-status MLP scores 65.6, UniAD 83.4, the human log 94.8.
+        \item \textbf{Bench2Drive} runs closed loop in the CARLA simulator: 44 interactive scenarios (cut-ins, overtaking, detours) over 220 routes in varied towns and weathers; its training data span 23 weathers and 12 towns.
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Driving Policies Since 2025: Diffusion and VLA}
+  \footnotesize A \textbf{vision-language-action (VLA)} model is a vision-language model that also outputs actions.\par
+  \vspace{0.1em}
+  {\centering\scriptsize
+  \begin{tabular}{>{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{5.5cm} >{\raggedright\arraybackslash}p{4.9cm}}
+    \toprule
+    \textbf{Model} & \textbf{How it plans} & \textbf{Reported result} \\
+    \midrule
+    DiffusionDrive (CVPR 2025) & denoises 20 $k$-means anchor trajectories, lightly noised, in 2 steps (a vanilla diffusion policy used 20), then scores them & 88.1 PDMS on NAVSIM navtest (camera and LiDAR); 45 FPS on an NVIDIA 4090 \\
+    \addlinespace[0.2em]
+    EMMA (Waymo, TMLR 2025) & Gemini-based multimodal LLM; instructions, ego state, trajectories and 3D locations all written as text & state-of-the-art open-loop planning on nuScenes; no LiDAR or radar, at most 4 camera frames \\
+    \addlinespace[0.2em]
+    Alpamayo-R1 (NVIDIA, 2025) & the Cosmos-Reason VLM writes a chain-of-causation explanation, a diffusion decoder emits the trajectory; supervised fine-tuning, then reinforcement learning & up to 12\% better planning on hard cases than a trajectory-only baseline; 35\% fewer close encounters in closed-loop simulation; 99\,ms latency \\
+    \bottomrule
+  \end{tabular}\par}
+  \vspace{0.1em}
+  \begin{itemize}\footnotesize\itemsep0.2em
+    \item \textbf{Night:} the gap between camera-only LSS and a LiDAR-based PointPillars model widens at night (car IoU about 0.31 against 0.45); restoration before perception is one remedy to test, judged by the driving score.
+    \item \textbf{Open weights:} Alpamayo-R1 (8.2B + 2.3B parameters; weights under the OpenMDW-1.1 licence) needs a GPU with 24\,GB or more; openpilot (MIT) upgrades driver assistance on 300+ supported cars.
+  \end{itemize}
+  \vspace{0.1em}
+  {\scriptsize Liao et al., \href{https://arxiv.org/abs/2411.15139v3}{arXiv:2411.15139v3}, Tables~1--2; Hwang et al., \href{https://arxiv.org/abs/2410.23262v3}{arXiv:2410.23262v3}; NVIDIA, \href{https://arxiv.org/abs/2511.00088v2}{arXiv:2511.00088v2}; Philion and Fidler, Sec.~5.5; \href{https://huggingface.co/nvidia/Alpamayo-R1-10B}{Alpamayo-R1 model card}; \href{https://github.com/commaai/openpilot}{openpilot repository}.\par}
+\end{frame}
+% ---- sections/image-restoration-applications/limitations ----
+\begin{frame}{Limitations and Open Problems}
+  \begin{itemize}\footnotesize\itemsep0.45em
+    \item \textbf{Generated detail is not evidence.} Diffusion restorers sample one plausible image; invented texture, faces, vessels or field edges often pass PSNR, SSIM and no-reference scores. Hallucination metrics (an MLLM-based score, OpenSR-test's per-pixel labels) are new and not yet standard.
+    \item \textbf{Benchmarks saturate or mislead.} Leading anomaly detectors often differ by less than a point on MVTec AD yet reach at most 58.7\% AU-PRO on MVTec AD 2; open-loop nuScenes scores reward ego status; on PANGAEA, the geospatial foundation models it tests do not consistently beat a U-Net; reported architecture gains in 3D segmentation shrink against a well-configured nnU-Net.
+    \item \textbf{Shift breaks deployed models.} Synthetic noise and blur differ from real sensors. A new MRI vendor's data format made many reconstruction models useless, a lighting change halved one anomaly detector's AU-PRO, and at night a camera-only BEV model falls further behind LiDAR.
+    \item \textbf{Compute and access.} SUPIR trained for 10 days on 64 GPUs and needs 12\,GB plus 16\,GB at inference; one-step distillation cuts inference cost, while the prior still has to be trained in full. Many strong checkpoints (SUPIR, FLUX.1 Fill [dev], InvSR, nnInteractive, ProPainter) are licensed for non-commercial use only, and MedSAM2's model card limits its weights to research and education.
+    \item \textbf{Data and privacy.} Medical and roadside data identify people. Engineering practice: process on the device where possible, hash licence plates when only a match is needed, keep retention short, and validate on external sites before use.
+  \end{itemize}
+\end{frame}
+% ---- sections/image-restoration-applications/summary ----
+\begin{frame}[allowframebreaks]{Summary}
+  \begin{itemize}\scriptsize\itemsep0.35em
+    \item \textbf{Restoration inverts $y = \mathcal{A}(x) + n$, and the inversion is ill-posed.} An MSE loss returns the blurry average of all plausible images; perception and distortion cannot both be optimal, so report a fidelity metric (PSNR, SSIM) next to a perceptual one. Real photos need realistic synthetic degradations, and Real-ESRGAN's second-order pipeline is still the default training recipe.
+    \item \textbf{Real-world super-resolution now runs on generative priors.} Regression backbones gained 0.62\,dB on Urban100 from SwinIR to MambaIRv2, with about $3\times$ the parameters; StableSR, DiffBIR and SUPIR steer a frozen diffusion prior with the low-quality input; OSEDiff does it in one step (0.11\,s against 11.5\,s for StableSR); transformer and flow priors and one-step video models (SeedVR2, FlashVSR) are the 2025--2026 frontier. Generated detail can be wrong, so keep the input next to the output.
+    \item \textbf{Real noise and blur break synthetic training, and clean targets are optional.} Raw noise is Poisson-Gaussian and the ISP reshapes it; Restormer and MambaIR backbones still lead the 2026 PSNR challenge; Noise2Noise trains on noisy pairs; frequency-domain and state-space models reach 34.2--34.5\,dB on GoPro deblurring; instruction-driven and agentic restorers pick the operation; posterior sampling (DPS) reuses one diffusion prior for any known degradation.
+    \item \textbf{Filling a hole and removing an object are different tasks.} LaMa's global receptive field handles large masks in one pass; diffusion models are conditioned through extra input channels, RePaint-style resampling or plug-in branches (BrushNet); removing shadows and reflections with the object needs counterfactual data (ObjectDrop, ROSE for video), and RORem scales up curated removal pairs.
+    \item \textbf{Industrial inspection is one-class detection with pixel-level localisation.} Patch-memory $k$-NN (PatchCore) and student-teacher discrepancy (EfficientAD, 2.2\,ms) remain strong; Dinomaly trains one DINOv2-based model per dataset; CLIP- and DINOv2-based detectors work zero- or few-shot; MLLMs still trail human inspectors on MMAD. Score defects with PRO, set thresholds on normal data, and expect large drops on MVTec AD 2.
+    \item \textbf{In medical imaging, configuration and validation matter as much as architecture.} nnU-Net derives its pipeline from the dataset, and in a controlled re-benchmark properly configured CNN U-Nets beat newer transformer and Mamba designs; TotalSegmentator runs locally; promptable 3D models cut annotation time per lesion from 525.9\,s to 74.3\,s in one study; pathology uses DINOv2-style tile encoders plus attention MIL; MedGemma is an open medical VLM with stated limits. Generative reconstruction can invent or erase lesions.
+    \item \textbf{Earth-observation models must handle bands, time and place.} SatMAE, Prithvi-EO-2.0, DOFA and TerraMind encode spectra, dates and locations; AlphaEarth Foundations releases a 64-dimensional embedding for every 10\,m pixel, so a map needs only labels and a small classifier; PANGAEA finds that the models it tests (DOFA, CROMA, Prithvi 1.0 and others) do not consistently beat a supervised U-Net, while TerraMind reports beating it.
+    \item \textbf{Traffic measurement is detection plus tracking plus geometry; driving plans need simulation-based scoring.} SORT and ByteTrack combine Kalman prediction, Hungarian matching and low-score boxes; a homography turns tracks into speeds; LSS and BEVFormer build bird's-eye-view features; UniAD trains the stack end to end, but an ego-status MLP matches it on open-loop nuScenes, so NAVSIM (non-reactive) and Bench2Drive (closed loop) score plans in simulation; the 2025 policies shown here are a truncated diffusion planner (DiffusionDrive) and VLA models (EMMA, Alpamayo-R1).
+  \end{itemize}
+\end{frame}
+% ---- sections/image-restoration-applications/references ----
+\begin{frame}[allowframebreaks=0.9]{References}
+  \scriptsize
+  % parskip would otherwise add a blank line between entries and double the page count
+  \setlength{\parskip}{0pt}
+  \begin{enumerate}\itemsep0.1em
+    \item Wang et al., ``Image Quality Assessment: From Error Visibility to Structural Similarity,'' \textit{IEEE TIP} 13(4), 2004. \href{https://doi.org/10.1109/TIP.2003.819861}{doi:10.1109/TIP.2003.819861}
+    \item Wu et al., ``One-Step Effective Diffusion Network for Real-World Image Super-Resolution,'' NeurIPS 2024. \href{https://arxiv.org/abs/2406.08177v3}{arXiv:2406.08177v3}
+    \item Wu et al., ``Q-Align: Teaching LMMs for Visual Scoring via Discrete Text-Defined Levels,'' ICML 2024. \href{https://arxiv.org/abs/2312.17090}{arXiv:2312.17090}
+    \item Blau and Michaeli, ``The Perception-Distortion Tradeoff,'' CVPR 2018. \href{https://arxiv.org/abs/1711.06077v2}{arXiv:1711.06077v2}
+    \item Wang et al., ``Real-ESRGAN: Training Real-World Blind Super-Resolution with Pure Synthetic Data,'' ICCV Workshops 2021. \href{https://arxiv.org/abs/2107.10833v2}{arXiv:2107.10833v2}; \href{https://github.com/xinntao/Real-ESRGAN}{code}; \href{https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan}{ncnn-vulkan executables}; Upscayl \href{https://github.com/upscayl/upscayl}{repository}
+    \item Shi et al., ``Real-Time Single Image and Video Super-Resolution Using an Efficient Sub-Pixel Convolutional Neural Network,'' CVPR 2016. \href{https://arxiv.org/abs/1609.05158v2}{arXiv:1609.05158v2}
+    \item Liang et al., ``SwinIR: Image Restoration Using Swin Transformer,'' ICCV Workshops 2021. \href{https://arxiv.org/abs/2108.10257}{arXiv:2108.10257}
+    \item Chen et al., ``Activating More Pixels in Image Super-Resolution Transformer,'' CVPR 2023. \href{https://arxiv.org/abs/2205.04437v3}{arXiv:2205.04437v3}
+    \item Gu and Dao, ``Mamba: Linear-Time Sequence Modeling with Selective State Spaces,'' COLM 2024. \href{https://arxiv.org/abs/2312.00752v2}{arXiv:2312.00752v2}
+    \item Guo et al., ``MambaIR: A Simple Baseline for Image Restoration with State-Space Model,'' ECCV 2024. \href{https://arxiv.org/abs/2402.15648v3}{arXiv:2402.15648v3}
+    \item Guo et al., ``MambaIRv2: Attentive State Space Restoration,'' CVPR 2025. \href{https://arxiv.org/abs/2411.15269v2}{arXiv:2411.15269v2}
+    \item Lin et al., ``DiffBIR: Towards Blind Image Restoration with Generative Diffusion Prior,'' ECCV 2024. \href{https://arxiv.org/abs/2308.15070v3}{arXiv:2308.15070v3}
+    \item Wang et al., ``Exploiting Diffusion Prior for Real-World Image Super-Resolution,'' IJCV 2024. \href{https://arxiv.org/abs/2305.07015v4}{arXiv:2305.07015v4}
+    \item Wu et al., ``SeeSR: Towards Semantics-Aware Real-World Image Super-Resolution,'' CVPR 2024. \href{https://arxiv.org/abs/2311.16518v2}{arXiv:2311.16518v2}
+    \item Yu et al., ``Scaling Up to Excellence: Practicing Model Scaling for Photo-Realistic Image Restoration In the Wild,'' CVPR 2024. \href{https://arxiv.org/abs/2401.13627v2}{arXiv:2401.13627v2}; \href{https://github.com/Fanghua-Yu/SUPIR}{code}
+    \item Wang et al., ``ProlificDreamer: High-Fidelity and Diverse Text-to-3D Generation with Variational Score Distillation,'' NeurIPS 2023. \href{https://arxiv.org/abs/2305.16213v2}{arXiv:2305.16213v2}
+    \item Yue et al., ``ResShift: Efficient Diffusion Model for Image Super-resolution by Residual Shifting,'' NeurIPS 2023. \href{https://arxiv.org/abs/2307.12348v3}{arXiv:2307.12348v3}
+    \item Wang et al., ``SinSR: Diffusion-Based Image Super-Resolution in a Single Step,'' CVPR 2024. \href{https://arxiv.org/abs/2311.14760}{arXiv:2311.14760}
+    \item Yue et al., ``Arbitrary-steps Image Super-resolution via Diffusion Inversion,'' CVPR 2025. \href{https://arxiv.org/abs/2412.09013v2}{arXiv:2412.09013v2}
+    \item Dong et al., ``TSD-SR: One-Step Diffusion with Target Score Distillation for Real-World Image Super-Resolution,'' CVPR 2025. \href{https://arxiv.org/abs/2411.18263v4}{arXiv:2411.18263v4}
+    \item Ai et al., ``DreamClear: High-Capacity Real-World Image Restoration with Privacy-Safe Dataset Curation,'' NeurIPS 2024. \href{https://arxiv.org/abs/2410.18666v2}{arXiv:2410.18666v2}
+    \item Duan et al., ``DiT4SR: Taming Diffusion Transformer for Real-World Image Super-Resolution,'' ICCV 2025. \href{https://arxiv.org/abs/2503.23580v2}{arXiv:2503.23580v2}
+    \item Fei et al., ``LucidFlux: Caption-Free Photo-Realistic Image Restoration via a Large-Scale Diffusion Transformer,'' ICLR 2026. \href{https://arxiv.org/abs/2509.22414v4}{arXiv:2509.22414v4}
+    \item Li et al., ``The First Challenge on Mobile Real-World Image Super-Resolution at NTIRE 2026: Benchmark Results and Method Overview,'' NTIRE 2026 report. \href{https://arxiv.org/abs/2604.17306}{arXiv:2604.17306}
+    \item Zhuang et al., ``FlashVSR: Towards Real-Time Diffusion-Based Streaming Video Super-Resolution,'' CVPR 2026. \href{https://arxiv.org/abs/2510.12747v1}{arXiv:2510.12747v1}
+    \item Zhou et al., ``Upscale-A-Video: Temporal-Consistent Diffusion Model for Real-World Video Super-Resolution,'' CVPR 2024. \href{https://arxiv.org/abs/2312.06640}{arXiv:2312.06640}
+    \item Wang et al., ``SeedVR: Seeding Infinity in Diffusion Transformer Towards Generic Video Restoration,'' CVPR 2025. \href{https://arxiv.org/abs/2501.01320v4}{arXiv:2501.01320v4}
+    \item Wang et al., ``SeedVR2: One-Step Video Restoration via Diffusion Adversarial Post-Training,'' ICLR 2026. \href{https://arxiv.org/abs/2506.05301v2}{arXiv:2506.05301v2}; \href{https://huggingface.co/ByteDance-Seed/SeedVR2-3B}{model card}
+    \item Ren et al., ``Hallucination Score: Towards Mitigating Hallucinations in Generative Image Super-Resolution,'' arXiv 2025. \href{https://arxiv.org/abs/2507.14367v2}{arXiv:2507.14367v2}
+    \item Brooks et al., ``Unprocessing Images for Learned Raw Denoising,'' CVPR 2019. \href{https://arxiv.org/abs/1811.11127v1}{arXiv:1811.11127v1}
+    \item Abdelhamed et al., ``A High-Quality Denoising Dataset for Smartphone Cameras,'' CVPR 2018. \href{https://openaccess.thecvf.com/content_cvpr_2018/html/Abdelhamed_A_High-Quality_Denoising_CVPR_2018_paper.html}{CVF Open Access}
+    \item Zamir et al., ``Restormer: Efficient Transformer for High-Resolution Image Restoration,'' CVPR 2022. \href{https://arxiv.org/abs/2111.09881v2}{arXiv:2111.09881v2}
+    \item Chen et al., ``Simple Baselines for Image Restoration,'' ECCV 2022. \href{https://arxiv.org/abs/2204.04676v4}{arXiv:2204.04676v4}
+    \item Sun et al., ``The Third Challenge on Image Denoising at NTIRE 2026: Methods and Results,'' CVPR Workshops 2026. \href{https://arxiv.org/abs/2606.16031v1}{arXiv:2606.16031v1}
+    \item Lehtinen et al., ``Noise2Noise: Learning Image Restoration without Clean Data,'' ICML 2018. \href{https://arxiv.org/abs/1803.04189v3}{arXiv:1803.04189v3}
+    \item Krull et al., ``Noise2Void - Learning Denoising from Single Noisy Images,'' CVPR 2019. \href{https://arxiv.org/abs/1811.10980v2}{arXiv:1811.10980v2}
+    \item Kong et al., ``Efficient Visual State Space Model for Image Deblurring,'' CVPR 2025. \href{https://arxiv.org/abs/2405.14343v2}{arXiv:2405.14343v2}
+    \item Nah et al., ``Deep Multi-Scale Convolutional Neural Network for Dynamic Scene Deblurring,'' CVPR 2017. \href{https://openaccess.thecvf.com/content_cvpr_2017/html/Nah_Deep_Multi-Scale_Convolutional_CVPR_2017_paper.html}{CVF Open Access}
+    \item Rim et al., ``Real-World Blur Dataset for Learning and Benchmarking Deblurring Algorithms,'' ECCV 2020. \href{https://doi.org/10.1007/978-3-030-58595-2_12}{doi:10.1007/978-3-030-58595-2\_12}
+    \item Kong et al., ``Efficient Frequency Domain-based Transformers for High-Quality Image Deblurring,'' CVPR 2023. \href{https://arxiv.org/abs/2211.12250v1}{arXiv:2211.12250v1}
+    \item Conde et al., ``InstructIR: High-Quality Image Restoration Following Human Instructions,'' ECCV 2024. \href{https://arxiv.org/abs/2401.16468v5}{arXiv:2401.16468v5}
+    \item Potlapalli et al., ``PromptIR: Prompting for All-in-One Blind Image Restoration,'' NeurIPS 2023. \href{https://arxiv.org/abs/2306.13090v1}{arXiv:2306.13090v1}
+    \item Luo et al., ``Controlling Vision-Language Models for Multi-Task Image Restoration,'' ICLR 2024. \href{https://arxiv.org/abs/2310.01018v2}{arXiv:2310.01018v2}
+    \item Zhu et al., ``An Intelligent Agentic System for Complex Image Restoration Problems,'' ICLR 2025. \href{https://arxiv.org/abs/2410.17809v2}{arXiv:2410.17809v2}
+    \item Zuo et al., ``4KAgent: Agentic Any Image to 4K Super-Resolution,'' NeurIPS 2025. \href{https://arxiv.org/abs/2507.07105v1}{arXiv:2507.07105v1}
+    \item Yang et al., ``A Preliminary Study on GPT-Image Generation Model for Image Restoration,'' ICME 2026. \href{https://arxiv.org/abs/2505.05621v3}{arXiv:2505.05621v3}
+    \item Chung et al., ``Diffusion Posterior Sampling for General Noisy Inverse Problems,'' ICLR 2023. \href{https://arxiv.org/abs/2209.14687v4}{arXiv:2209.14687v4}
+    \item Zhang et al., ``Improving Diffusion Inverse Problem Solving with Decoupled Noise Annealing,'' CVPR 2025. \href{https://arxiv.org/abs/2407.01521v3}{arXiv:2407.01521v3}
+    \item Martin et al., ``PnP-Flow: Plug-and-Play Image Restoration with Flow Matching,'' ICLR 2025. \href{https://arxiv.org/abs/2410.02423v3}{arXiv:2410.02423v3}
+    \item Suvorov et al., ``Resolution-robust Large Mask Inpainting with Fourier Convolutions,'' WACV 2022. \href{https://arxiv.org/abs/2109.07161v2}{arXiv:2109.07161v2}
+    \item Stable Diffusion Inpainting, \href{https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-inpainting}{model card}
+    \item Lugmayr et al., ``RePaint: Inpainting using Denoising Diffusion Probabilistic Models,'' CVPR 2022. \href{https://arxiv.org/abs/2201.09865v4}{arXiv:2201.09865v4}
+    \item Ju et al., ``BrushNet: A Plug-and-Play Image Inpainting Model with Decomposed Dual-Branch Diffusion,'' ECCV 2024. \href{https://arxiv.org/abs/2403.06976v1}{arXiv:2403.06976v1}
+    \item Zhuang et al., ``A Task is Worth One Word: Learning with Task Prompts for High-Quality Versatile Image Inpainting,'' ECCV 2024. \href{https://arxiv.org/abs/2312.03594v4}{arXiv:2312.03594v4}
+    \item Black Forest Labs, ``Introducing FLUX.1 Tools,'' Nov.\ 2024. \href{https://bfl.ai/blog/24-11-21-tools}{bfl.ai/blog}; FLUX.1 Fill [dev] \href{https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev}{model card}
+    \item Winter et al., ``ObjectDrop: Bootstrapping Counterfactuals for Photorealistic Object Removal and Insertion,'' ECCV 2024. \href{https://arxiv.org/abs/2403.18818v1}{arXiv:2403.18818v1}
+    \item Wei et al., ``OmniEraser: Remove Objects and Their Effects in Images with Paired Video-Frame Data,'' 2025. \href{https://arxiv.org/abs/2501.07397v3}{arXiv:2501.07397v3}
+    \item Li et al., ``RORem: Training a Robust Object Remover with Human-in-the-Loop,'' CVPR 2025. \href{https://arxiv.org/abs/2501.00740v3}{arXiv:2501.00740v3}
+    \item Jiang et al., ``SmartEraser: Remove Anything from Images using Masked-Region Guidance,'' CVPR 2025. \href{https://arxiv.org/abs/2501.08279v3}{arXiv:2501.08279v3}
+    \item Li et al., ``PROVE: A Perceptual RemOVal cohErence Benchmark for Visual Media,'' ACM MM 2026. \href{https://arxiv.org/abs/2605.14534v2}{arXiv:2605.14534v2}
+    \item Miao et al., ``ROSE: Remove Objects with Side Effects in Videos,'' NeurIPS 2025. \href{https://arxiv.org/abs/2508.18633v1}{arXiv:2508.18633v1}
+    \item Zhou et al., ``ProPainter: Improving Propagation and Transformer for Video Inpainting,'' ICCV 2023. \href{https://arxiv.org/abs/2309.03897v1}{arXiv:2309.03897v1}
+    \item Li et al., ``DiffuEraser: A Diffusion Model for Video Inpainting,'' 2025. \href{https://arxiv.org/abs/2501.10018v1}{arXiv:2501.10018v1}
+    \item Zi et al., ``MiniMax-Remover: Taming Bad Noise Helps Video Object Removal,'' NeurIPS 2025. \href{https://arxiv.org/abs/2505.24873v1}{arXiv:2505.24873v1}
+    \item IOPaint, \href{https://github.com/Sanster/IOPaint}{repository}
+    \item Heckler-Kram et al., ``The MVTec AD 2 Dataset: Advanced Scenarios for Unsupervised Anomaly Detection,'' 2025. \href{https://arxiv.org/abs/2503.21622v1}{arXiv:2503.21622v1}
+    \item Bergmann et al., ``MVTec AD -- A Comprehensive Real-World Dataset for Unsupervised Anomaly Detection,'' CVPR 2019. \href{https://openaccess.thecvf.com/content_CVPR_2019/html/Bergmann_MVTec_AD_--_A_Comprehensive_Real-World_Dataset_for_Unsupervised_Anomaly_CVPR_2019_paper.html}{CVF Open Access}
+    \item Zou et al., ``SPot-the-Difference Self-Supervised Pre-training for Anomaly Detection and Segmentation'' (VisA), ECCV 2022. \href{https://arxiv.org/abs/2207.14315v1}{arXiv:2207.14315v1}
+    \item Wang et al., ``Real-IAD: A Real-World Multi-View Dataset for Benchmarking Versatile Industrial Anomaly Detection,'' CVPR 2024. \href{https://arxiv.org/abs/2403.12580v1}{arXiv:2403.12580v1}
+    \item Damm et al., ``AnomalyDINO: Boosting Patch-based Few-shot Anomaly Detection with DINOv2,'' WACV 2025. \href{https://arxiv.org/abs/2405.14529v3}{arXiv:2405.14529v3}
+    \item Guo et al., ``Dinomaly: The Less Is More Philosophy in Multi-Class Unsupervised Anomaly Detection,'' CVPR 2025. \href{https://arxiv.org/abs/2405.14325v5}{arXiv:2405.14325v5}
+    \item Batzner et al., ``EfficientAD: Accurate Visual Anomaly Detection at Millisecond-Level Latencies,'' WACV 2024. \href{https://arxiv.org/abs/2303.14535v3}{arXiv:2303.14535v3}
+    \item Defard et al., ``PaDiM: a Patch Distribution Modeling Framework for Anomaly Detection and Localization,'' ICPR 2020 Workshops. \href{https://arxiv.org/abs/2011.08785v1}{arXiv:2011.08785v1}
+    \item Roth et al., ``Towards Total Recall in Industrial Anomaly Detection,'' CVPR 2022. \href{https://arxiv.org/abs/2106.08265v2}{arXiv:2106.08265v2}
+    \item Bergmann et al., ``Uninformed Students: Student-Teacher Anomaly Detection with Discriminative Latent Embeddings,'' CVPR 2020. \href{https://arxiv.org/abs/1911.02357v2}{arXiv:1911.02357v2}
+    \item Jeong et al., ``WinCLIP: Zero-/Few-Shot Anomaly Classification and Segmentation,'' CVPR 2023. \href{https://arxiv.org/abs/2303.14814v1}{arXiv:2303.14814v1}
+    \item Zhou et al., ``AnomalyCLIP: Object-agnostic Prompt Learning for Zero-shot Anomaly Detection,'' ICLR 2024. \href{https://arxiv.org/abs/2310.18961v12}{arXiv:2310.18961v12}
+    \item Li et al., ``MuSc: Zero-Shot Industrial Anomaly Classification and Segmentation with Mutual Scoring of the Unlabeled Images,'' ICLR 2024. \href{https://arxiv.org/abs/2401.16753v1}{arXiv:2401.16753v1}
+    \item Gu et al., ``AnomalyGPT: Detecting Industrial Anomalies Using Large Vision-Language Models,'' AAAI 2024. \href{https://arxiv.org/abs/2308.15366v4}{arXiv:2308.15366v4}
+    \item Jiang et al., ``MMAD: A Comprehensive Benchmark for Multimodal Large Language Models in Industrial Anomaly Detection,'' ICLR 2025. \href{https://arxiv.org/abs/2410.09453v3}{arXiv:2410.09453v3}
+    \item Zavrtanik et al., ``DRAEM -- A discriminatively trained reconstruction embedding for surface anomaly detection,'' ICCV 2021. \href{https://arxiv.org/abs/2108.07610v2}{arXiv:2108.07610v2}
+    \item Hu et al., ``AnomalyDiffusion: Few-Shot Anomaly Image Generation with Diffusion Model,'' AAAI 2024. \href{https://arxiv.org/abs/2312.05767v2}{arXiv:2312.05767v2}
+    \item Akcay et al., ``Anomalib: A Deep Learning Library for Anomaly Detection,'' ICIP 2022. \href{https://arxiv.org/abs/2202.08341v1}{arXiv:2202.08341v1}; \href{https://github.com/open-edge-platform/anomalib}{repository} (release 2.6.2)
+    \item Ma et al., ``Segment Anything in Medical Images,'' \textit{Nature Communications} 15, 2024. \href{https://arxiv.org/abs/2304.12306v3}{arXiv:2304.12306v3}
+    \item Xu et al., ``A whole-slide foundation model for digital pathology from real-world data,'' \textit{Nature} 630, 2024. \href{https://doi.org/10.1038/s41586-024-07441-w}{doi:10.1038/s41586-024-07441-w}
+    \item Ma et al., ``MedSAM2: Segment Anything in 3D Medical Images and Videos,'' preprint 2025. \href{https://arxiv.org/abs/2504.03600v1}{arXiv:2504.03600v1}; \href{https://github.com/bowang-lab/MedSAM2}{code}; \href{https://huggingface.co/wanglab/MedSAM2}{weights}
+    \item Muckley et al., ``Results of the 2020 fastMRI Challenge for Machine Learning MR Image Reconstruction,'' \textit{IEEE TMI} 40(9), 2021. \href{https://arxiv.org/abs/2012.06318v3}{arXiv:2012.06318v3}
+    \item Isensee et al., ``nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation,'' \textit{Nature Methods} 18, 2021. \href{https://doi.org/10.1038/s41592-020-01008-z}{doi:10.1038/s41592-020-01008-z}; \href{https://arxiv.org/abs/1904.08128v2}{arXiv:1904.08128v2}; \href{https://github.com/MIC-DKFZ/nnUNet}{code}
+    \item Isensee et al., ``nnU-Net Revisited: A Call for Rigorous Validation in 3D Medical Image Segmentation,'' MICCAI 2024. \href{https://arxiv.org/abs/2404.09556v2}{arXiv:2404.09556v2}
+    \item Wasserthal et al., ``TotalSegmentator: Robust Segmentation of 104 Anatomic Structures in CT Images,'' \textit{Radiology: Artificial Intelligence} 5(5), 2023. \href{https://arxiv.org/abs/2208.05868v2}{arXiv:2208.05868v2}; \href{https://github.com/wasserth/TotalSegmentator}{repository}
+    \item Akinci D'Antonoli et al., ``TotalSegmentator MRI: Robust Sequence-independent Segmentation of Multiple Anatomic Structures in MRI,'' \textit{Radiology} 314(2), 2025. \href{https://arxiv.org/abs/2405.19492v2}{arXiv:2405.19492v2}
+    \item Isensee et al., ``nnInteractive: Redefining 3D Promptable Segmentation,'' preprint 2025. \href{https://arxiv.org/abs/2503.08373v1}{arXiv:2503.08373v1}; \href{https://github.com/MIC-DKFZ/nnInteractive}{code}
+    \item Zhao et al., ``A foundation model for joint segmentation, detection and recognition of biomedical objects across nine modalities'' (BiomedParse), \textit{Nature Methods} 22, 2025. \href{https://arxiv.org/abs/2405.12971v3}{arXiv:2405.12971v3}
+    \item Zimmermann et al., ``Virchow2: Scaling Self-Supervised Mixed Magnification Models in Pathology,'' preprint 2024. \href{https://arxiv.org/abs/2408.00738v3}{arXiv:2408.00738v3}
+    \item Chen et al., ``Towards a general-purpose foundation model for computational pathology'' (UNI), \textit{Nature Medicine} 30, 2024. \href{https://doi.org/10.1038/s41591-024-02857-3}{doi:10.1038/s41591-024-02857-3}; \href{https://arxiv.org/abs/2308.15474v1}{arXiv:2308.15474v1}; UNI~2: \href{https://github.com/mahmoodlab/UNI}{repository}
+    \item Lu et al., ``A visual-language foundation model for computational pathology'' (CONCH), \textit{Nature Medicine} 30, 2024. \href{https://doi.org/10.1038/s41591-024-02856-4}{doi:10.1038/s41591-024-02856-4}; \href{https://arxiv.org/abs/2307.12914v2}{arXiv:2307.12914v2}
+    \item Ilse, Tomczak and Welling, ``Attention-based Deep Multiple Instance Learning,'' ICML 2018. \href{https://arxiv.org/abs/1802.04712v4}{arXiv:1802.04712v4}
+    \item Sellergren et al., ``MedGemma Technical Report,'' preprint 2025. \href{https://arxiv.org/abs/2507.05201v4}{arXiv:2507.05201v4}
+    \item Sellergren et al., ``MedGemma 1.5 Technical Report,'' preprint 2026. \href{https://arxiv.org/abs/2604.05081v2}{arXiv:2604.05081v2}; Google, MedGemma 1.5 \href{https://developers.google.com/health-ai-developer-foundations/medgemma/model-card}{model card}, 21 Apr.\ 2026
+    \item Xia et al., ``On Hallucinations in Artificial Intelligence-Generated Content for Nuclear Medicine Imaging (the DREAM Report),'' \textit{Journal of Nuclear Medicine} 67(2), 2026. \href{https://arxiv.org/abs/2506.13995v3}{arXiv:2506.13995v3}
+    \item Oakden-Rayner et al., ``Hidden Stratification Causes Clinically Meaningful Failures in Machine Learning for Medical Imaging,'' ML4H at NeurIPS 2019. \href{https://arxiv.org/abs/1909.12475v2}{arXiv:1909.12475v2}
+    \item ESA SentiWiki, \href{https://sentiwiki.copernicus.eu/web/s2-mission}{Sentinel-2 mission}, \href{https://sentiwiki.copernicus.eu/web/s2-products}{Sentinel-2 products}, \href{https://sentiwiki.copernicus.eu/web/s1-mission}{Sentinel-1 mission}
+    \item Cong et al., ``SatMAE: Pre-training Transformers for Temporal and Multi-Spectral Satellite Imagery,'' NeurIPS 2022. \href{https://arxiv.org/abs/2207.08051v3}{arXiv:2207.08051v3}
+    \item Szwarcman et al., ``Prithvi-EO-2.0: A Versatile Multi-Temporal Foundation Model for Earth Observation Applications,'' \textit{IEEE TGRS} 64, 2026. \href{https://arxiv.org/abs/2412.02732v3}{arXiv:2412.02732v3}; \href{https://huggingface.co/ibm-nasa-geospatial/Prithvi-EO-2.0-300M}{weights}
+    \item Xiong et al., ``Neural Plasticity-Inspired Multimodal Foundation Model for Earth Observation'' (DOFA), arXiv 2024. \href{https://arxiv.org/abs/2403.15356v3}{arXiv:2403.15356v3}
+    \item Jakubik et al., ``TerraMind: Large-Scale Generative Multimodality for Earth Observation,'' ICCV 2025. \href{https://arxiv.org/abs/2504.11171v5}{arXiv:2504.11171v5}; \href{https://huggingface.co/ibm-esa-geospatial/TerraMind-1.0-base}{weights}
+    \item Brown et al., ``AlphaEarth Foundations: An embedding field model for accurate and efficient global mapping from sparse label data,'' arXiv 2025. \href{https://arxiv.org/abs/2507.22291v2}{arXiv:2507.22291v2}; Satellite Embedding V1, \href{https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL}{Earth Engine Data Catalog}
+    \item Marsocci et al., ``PANGAEA: A Global and Inclusive Benchmark for Geospatial Foundation Models,'' arXiv 2024. \href{https://arxiv.org/abs/2412.04204v2}{arXiv:2412.04204v2}; journal version in \textit{IEEE GRSM} 14(1), 2026, \href{https://doi.org/10.1109/MGRS.2025.3628194}{doi:10.1109/MGRS.2025.3628194}
+    \item Liu et al., ``RemoteCLIP: A Vision Language Foundation Model for Remote Sensing,'' \textit{IEEE TGRS} 62, 2024. \href{https://arxiv.org/abs/2306.11029v4}{arXiv:2306.11029v4}
+    \item Kuckreja et al., ``GeoChat: Grounded Large Vision-Language Model for Remote Sensing,'' CVPR 2024. \href{https://arxiv.org/abs/2311.15826v1}{arXiv:2311.15826v1}; \href{https://huggingface.co/MBZUAI/geochat-7B}{weights}
+    \item Gupta et al., ``xBD: A Dataset for Assessing Building Damage from Satellite Imagery,'' arXiv 2019. \href{https://arxiv.org/abs/1911.09296v1}{arXiv:1911.09296v1}
+    \item Aybar et al., ``A Comprehensive Benchmark for Optical Remote Sensing Image Super-Resolution,'' \textit{IEEE GRSL} 21, 2024. \href{https://doi.org/10.1109/LGRS.2024.3401394}{doi:10.1109/LGRS.2024.3401394}; \href{https://github.com/ESAOpenSR/opensr-test/tree/9e95aeb56a2d6315e8e1c40df6f0aac6dbb09c75}{code}
+    \item Stewart et al., ``TorchGeo: Deep Learning With Geospatial Data,'' \textit{ACM TSAS} 11(4), 2025. \href{https://doi.org/10.1145/3707459}{doi:10.1145/3707459}; \href{https://github.com/torchgeo/torchgeo}{code}
+    \item Wu and Osco, ``samgeo: A Python package for segmenting geospatial data with the Segment Anything Model (SAM),'' \textit{JOSS} 8(89), 2023. \href{https://doi.org/10.21105/joss.05663}{doi:10.21105/joss.05663}
+    \item Wang et al., ``The 8th AI City Challenge,'' CVPR Workshops 2024. \href{https://arxiv.org/abs/2404.09432v1}{arXiv:2404.09432v1}
+    \item Ultralytics, ``Multi-Object Tracking with Ultralytics YOLO,'' \href{https://docs.ultralytics.com/modes/track/}{documentation}; Roboflow, \texttt{supervision}, \href{https://github.com/roboflow/supervision}{repository}
+    \item Bewley et al., ``Simple Online and Realtime Tracking,'' ICIP 2016. \href{https://arxiv.org/abs/1602.00763v2}{arXiv:1602.00763v2}
+    \item Zhang et al., ``ByteTrack: Multi-Object Tracking by Associating Every Detection Box,'' ECCV 2022. \href{https://arxiv.org/abs/2110.06864v3}{arXiv:2110.06864v3}
+    \item Luiten et al., ``HOTA: A Higher Order Metric for Evaluating Multi-Object Tracking,'' IJCV 2021. \href{https://arxiv.org/abs/2009.07736v2}{arXiv:2009.07736v2}
+    \item Philion and Fidler, ``Lift, Splat, Shoot: Encoding Images From Arbitrary Camera Rigs by Implicitly Unprojecting to 3D,'' ECCV 2020. \href{https://arxiv.org/abs/2008.05711v1}{arXiv:2008.05711v1}
+    \item Li et al., ``BEVFormer: Learning Bird's-Eye-View Representation from Multi-Camera Images via Spatiotemporal Transformers,'' ECCV 2022. \href{https://arxiv.org/abs/2203.17270v2}{arXiv:2203.17270v2}
+    \item Tian et al., ``Occ3D: A Large-Scale 3D Occupancy Prediction Benchmark for Autonomous Driving,'' NeurIPS 2023. \href{https://arxiv.org/abs/2304.14365v3}{arXiv:2304.14365v3}
+    \item Hu et al., ``Planning-oriented Autonomous Driving,'' CVPR 2023. \href{https://arxiv.org/abs/2212.10156v2}{arXiv:2212.10156v2}; Best Paper: IEEE Computer Society, \href{https://www.computer.org/press-room/cvpr2023-best-paper-winners}{press release}, 21 June 2023
+    \item Li et al., ``Is Ego Status All You Need for Open-Loop End-to-End Autonomous Driving?,'' CVPR 2024. \href{https://arxiv.org/abs/2312.03031v2}{arXiv:2312.03031v2}
+    \item Dauner et al., ``NAVSIM: Data-Driven Non-Reactive Autonomous Vehicle Simulation and Benchmarking,'' NeurIPS 2024. \href{https://arxiv.org/abs/2406.15349v2}{arXiv:2406.15349v2}
+    \item Jia et al., ``Bench2Drive: Towards Multi-Ability Benchmarking of Closed-Loop End-To-End Autonomous Driving,'' NeurIPS 2024. \href{https://arxiv.org/abs/2406.03877v3}{arXiv:2406.03877v3}
+    \item Liao et al., ``DiffusionDrive: Truncated Diffusion Model for End-to-End Autonomous Driving,'' CVPR 2025. \href{https://arxiv.org/abs/2411.15139v3}{arXiv:2411.15139v3}
+    \item Hwang et al., ``EMMA: End-to-End Multimodal Model for Autonomous Driving,'' TMLR 2025. \href{https://arxiv.org/abs/2410.23262v3}{arXiv:2410.23262v3}
+    \item NVIDIA, ``Alpamayo-R1: Bridging Reasoning and Action Prediction for Generalizable Autonomous Driving in the Long Tail,'' 2025. \href{https://arxiv.org/abs/2511.00088v2}{arXiv:2511.00088v2}; \href{https://huggingface.co/nvidia/Alpamayo-R1-10B}{model card}
+    \item comma.ai, \texttt{openpilot}, \href{https://github.com/commaai/openpilot}{repository}
+  \end{enumerate}
+\end{frame}
+
+\end{document}

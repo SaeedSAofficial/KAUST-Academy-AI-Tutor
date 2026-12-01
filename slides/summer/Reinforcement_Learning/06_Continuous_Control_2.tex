@@ -1,0 +1,1278 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/06_Continuous_Control_2.pdf
+% Flattened from LaTeX/Reinforcement_Learning/06_Continuous_Control_2.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[SAC]{Continuous Control II: Max Entropy RL, SAC}
+
+% Clickable reference citation: [n] jumps to the matching bibliography entry.
+% Kept in normal text colour (like the earlier decks' footnote markers).
+\newcommand{\rref}[1]{\hyperlink{ref:#1}{\textcolor{black}{[#1]}}}
+
+\begin{document}
+
+% Title pages
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/continuous-control-2/cover ----
+\begin{frame}[plain]
+    \begin{center}
+        {\LARGE \textbf{Continuous Control II}} \\[0.4em]
+        {\large Max Entropy RL, SAC} \\[1em]
+    \end{center}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.85\textwidth,height=0.5\textheight,keepaspectratio]{images/soft-actor-critic/figures/paper-robot-strip.jpg}
+    \end{figure}
+    \begin{center}
+        {\footnotesize Soft Actor-Critic --- \emph{Haarnoja, Zhou, Abbeel, Levine} (2018)}
+    \end{center}
+\end{frame}
+% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}
+% Recap & learning outcomes
+% ---- sections/continuous-control-2/recap ----
+\section{Recap}
+\begin{frame}{}
+    \LARGE Soft Actor-Critic: \textbf{Recap (DDPG \& TD3)}
+\end{frame}
+
+\begin{frame}{Recap: Where DDPG \& TD3 Left Us}
+\begin{itemize}
+    \item DDPG \rref{4} / TD3 \rref{5} gave us \textbf{off-policy continuous control}: a replay buffer, target networks, and a deterministic actor $\mu_\theta(s)$
+    \pause
+    \item But DDPG is \textbf{fragile}:
+    \begin{itemize}
+        \item deterministic actor $\Rightarrow$ \emph{no native exploration} --- Gaussian noise has to be bolted on by hand, with its own scale and schedule to tune
+        \item brittle to hyperparameters and random seeds
+        \item mode collapse on multimodal $Q$-landscapes --- commits to one of several equally good actions
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recap: What Today Delivers}
+\begin{itemize}
+    \item \textbf{Today --- Soft Actor-Critic (SAC)} \rref{1}: fix all three with a \emph{stochastic} actor and an \emph{entropy bonus} in the objective
+    $$J(\pi) = \sum_t \mathbb{E}_{(s_t,a_t)\sim\rho_\pi}\big[\, r(s_t,a_t) + \alpha\,\mathcal{H}(\pi(\cdot\mid s_t)) \,\big]$$
+    \item Entropy drives \emph{directed} exploration --- no hand-tuned noise schedule; robust to seeds; captures multimodal optima
+    \item \textbf{Everything from DDPG/TD3 carries over:} replay buffer, target networks, and TD3's clipped double-Q critic
+    \item We close with \textbf{automatic temperature tuning} (SAC v2) --- removing the last brittle hyperparameter
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Scope \& Notation}
+\vspace{-0.3em}
+{\footnotesize \textcolor{red}{Scope note:} ``Continuous Control II'' is the \emph{max-entropy} branch. PPO already handles continuous actions on-policy; DDPG/TD3 are the off-policy \emph{deterministic} branch; SAC is the off-policy \emph{stochastic, entropy-regularised} branch.}
+\vspace{-0.2em}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Where you saw it} \\
+\hline
+$\theta$                        & \textbf{actor} parameters                         & REINFORCE, A2C/PPO, DDPG \\
+$\phi$                          & \textbf{critic} parameters                        & A2C/PPO, DDPG \\
+$\pi_\theta(a\mid s)$           & \emph{stochastic} actor \;\textcolor{red}{(back today)} & REINFORCE, A2C/PPO \\
+$\mu_\theta(s),\ \sigma_\theta(s)$ & mean and spread of that actor                  & REINFORCE (DDPG kept only $\mu_\theta$) \\
+$Q_\phi(s,a)$                   & \emph{soft} action-value critic                   & DDPG (now with an entropy term) \\
+$\phi^{-}$                      & target critic parameters                          & DQN, DDPG \\
+$\mathcal{D}$                   & replay buffer                                     & DQN, DDPG \\
+$\alpha$                        & entropy \emph{temperature} \;\textcolor{red}{(new)} & --- \\
+$\mathcal{H}(\pi(\cdot\mid s))$ & entropy of the actor at state $s$ \;\textcolor{red}{(new)} & --- \\
+$\bar{\mathcal{H}}$             & \emph{target} entropy \;\textcolor{red}{(new, SAC v2)} & --- \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.3em}
+{\scriptsize \textbf{We said the noise would come back --- here it is.} For DDPG we wrote the actor as a Gaussian $\pi_\theta(a|s)=\mathcal{N}(\mu_\theta(s),\sigma_\theta(s)^2)$, then \emph{deleted} $\sigma_\theta$ to get the deterministic $\mu_\theta$. SAC puts $\sigma_\theta$ back and \emph{learns} it. \;\textcolor{red}{Heads-up:} the SAC paper swaps the letters ($\phi$ actor, $\theta$ critic); we keep the course convention --- only the letters differ, every equation is identical.}
+\end{frame}
+% ---- sections/continuous-control-2/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \begin{itemize}
+        \setlength{\itemsep}{0.5em}
+        \item Define entropy $\mathcal{H}$ and explain why the per-action bonus is $-\alpha\log\pi$ (exploration, robustness, multimodality)
+        \item Say what \textbf{``soft''} means in one sentence --- $\max$ replaced by $\alpha\log\sum\exp(\cdot/\alpha)$ --- and apply that substitution to a value, a policy, and a Bellman backup
+        \item Walk through soft policy iteration (evaluate $\leftrightarrow$ improve) and say why the standard policy-iteration guarantees still hold
+        \item Derive the SAC critic and (reparameterised) actor objectives, including the squashed-Gaussian Jacobian correction
+        \item Explain how SAC v2 = SAC v1 + \emph{automatic temperature tuning} (the clipped double-$Q$ was already in v1), and what reward-scale sensitivity has to do with it
+        \item Identify SAC's remaining limitations and place it in the algorithm family (REDQ / DroQ / TQC)
+    \end{itemize}
+\end{frame}
+
+% Motivation: sample inefficiency
+% ---- sections/continuous-control-2/main_problem ----
+\section{Motivation}
+\begin{frame}{Main Problem: Sample Inefficiency}
+\begin{itemize}
+    \item Number of times the agent must interact with the environment in order to learn a task
+    \vspace{0.5em}
+    \item Good sample complexity is the first prerequisite for successful skill acquisition.
+    \vspace{0.5em}
+    \item Learning skills in the real world can take a substantial amount of time
+    \begin{itemize}
+        \item can get damaged through trial and error
+    \end{itemize}
+\end{itemize}
+\end{frame}
+\begin{frame}{Main Problem: Sample Inefficiency}
+\begin{itemize}
+    \item ``Learning Hand-Eye Coordination for Robotic Grasping with Deep Learning and Large-Scale Data Collection'', Levine et al., 2016 \rref{8}
+    \begin{itemize}
+        \item up to 14 robot arms learning to grasp in parallel
+        \item objects started being picked up at around 20{,}000 grasps
+    \end{itemize}
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.6\textwidth,height=0.55\textheight,keepaspectratio]{images/soft-actor-critic/figures/robot-grasping-farm.jpg}
+\end{figure}
+\begin{flushright}
+    \tiny\url{https://spectrum.ieee.org/automaton/robotics/artificial-intelligence/google-large-scale-robotic-grasping-project}
+\end{flushright}
+\end{frame}
+\begin{frame}{Main Problem: Sample Inefficiency}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\vspace{1em}
+\emph{Observing the behavior of the robot after over 800{,}000 grasp attempts, which is equivalent to about 3000 robot-hours of practice, we can see the beginnings of intelligent reactive behaviors.}
+\end{column}
+\begin{column}{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/soft-actor-critic/figures/robot-grasping.jpg}
+\end{figure}
+\end{column}
+\end{columns}
+\begin{flushright}
+    \tiny\url{https://www.youtube.com/watch?v=cXaic_k80uM}
+\end{flushright}
+\end{frame}
+% (Near-blank "Solution? Off-Policy!" frame removed in the SAC deck review --
+%  the point is folded into the On-Policy vs Off-Policy recap in background.tex.)
+% Background: value-based and actor-critic methods
+% ---- sections/continuous-control-2/background ----
+\section{Background}
+\begin{frame}{Recap: DQN, Actor-Critic \& DDPG}
+\small
+\begin{itemize}
+    \item \textbf{Off-policy is the route to sample efficiency.} On-policy methods (PPO, A2C) discard data after each update; off-policy ones reuse it via a replay buffer $\mathcal{D}$ --- SAC, like DDPG, is built on this.
+\end{itemize}
+\vspace{-0.3em}
+\textbf{Value-based (DQN):}
+\[
+\text{Q-Learning: }\; Q(s,a) \leftarrow Q(s,a) + \alpha\big( r + \gamma \max_{a'} Q(s',a') - Q(s,a) \big)
+\]
+\[
+\textbf{DQN}~\rref{6}\text{: }\; \mathcal{L}(\phi) = \mathbb{E}_{(s,a,r,s') \sim \mathcal{D}}\!\left[ \big( r + \gamma \max_{a'} Q_{\phi^{-}}(s',a') - Q_\phi(s,a) \big)^{2} \right]
+\]
+\vspace{-0.7em}
+\begin{itemize}
+    \item Replay buffer + target network $\phi^-$ stabilise off-policy TD --- but $\max_{a'}$ doesn't scale to continuous actions
+\end{itemize}
+\vspace{-0.3em}
+\textbf{Actor-critic (A2C/PPO, DDPG):}
+\[
+\nabla_\theta\mathcal{J}(\theta) = \mathbb{E}_{\pi_\theta}\!\left[\, \nabla_\theta\log\pi_\theta(a\mid s)\; \hat{A}(s,a) \,\right] \qquad
+\text{DDPG: }\; \nabla_\theta Q_\phi(s,\mu_\theta(s))
+\]
+\begin{itemize}
+    \item DDPG/TD3 \rref{4}\rref{5}: deterministic actor $\mu_\theta$ --- replay + targets reused, but exploration is just injected noise
+\end{itemize}
+\end{frame}
+% Prior Work: DDPG
+% ---- sections/continuous-control-2/ddpg ----
+\section{Prior Work}
+\begin{frame}{Prior Work: DDPG}
+\begin{columns}[T]
+\begin{column}{0.7\textwidth}
+\begin{itemize}
+    \item DDPG = DQN + DPG (Lillicrap et al., 2015)
+    \begin{itemize}
+        \item \underline{off-policy} \underline{actor-critic} method that learns a \underline{deterministic} policy in \underline{continuous} domain
+        \item exploration noise added to the deterministic policy when select action
+        \vspace{0.4em}
+        \item difficult to stabilize and brittle to hyperparameters (Duan et al., 2016, Henderson et al., 2017)
+        \item unscalable to complex tasks with high dimensions (Gu et al., 2017)
+    \end{itemize}
+\end{itemize}
+\end{column}
+\begin{column}{0.28\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{images/soft-actor-critic/figures/ddpg-arch.jpg}
+\end{figure}
+\end{column}
+\end{columns}
+\begin{flushright}
+    \tiny\url{https://www.youtube.com/watch?v=zR11FLZ-O9M}
+\end{flushright}
+\end{frame}
+% Motivation: robustness
+% ---- sections/continuous-control-2/robustness ----
+\begin{frame}{Main Problems: Robustness}
+\begin{itemize}
+    \item Training is sensitive to randomness in the environment, initialization of the policy and the algorithm implementation
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\textwidth,height=0.65\textheight,keepaspectratio]{images/soft-actor-critic/figures/walker-pair.jpg}
+\end{figure}
+\begin{flushright}
+    \tiny\url{https://gym.openai.com/envs/Walker2d-v2/}
+\end{flushright}
+\end{frame}
+\begin{frame}{Main Problems: Robustness}
+\begin{itemize}
+    \item Knowing only one way to act makes agents vulnerable to environmental changes that are common in the real-world
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.42\textwidth,height=0.6\textheight,keepaspectratio]{images/soft-actor-critic/figures/maze-left.jpg}\hspace{1em}
+    \includegraphics[width=0.42\textwidth,height=0.6\textheight,keepaspectratio]{images/soft-actor-critic/figures/maze-right.jpg}
+\end{figure}
+\begin{flushright}
+    \tiny\url{https://bair.berkeley.edu/blog/2017/10/06/soft-q-learning/}
+\end{flushright}
+\end{frame}
+% Control-as-inference detour cut (SAC deck review): the MaxEnt payoff is shown
+% directly in max_entropy_rl.tex; a one-line Levine 2018 pointer lives there.
+% Background: maximum entropy RL
+% ---- sections/continuous-control-2/max_entropy_rl ----
+\begin{frame}{Background: Max Entropy RL}
+\textbf{Conventional RL Objective --- Expected Reward}
+\[
+\sum_{t} \mathbb{E}_{(\mathbf{s}_t, \mathbf{a}_t) \sim \rho_\pi}\!\left[ r(\mathbf{s}_t, \mathbf{a}_t) \right]
+\]
+
+\textbf{Maximum Entropy RL Objective --- Expected Reward $+$ Entropy of the Policy}
+\[
+\sum_{t} \mathbb{E}_{(\mathbf{s}_t, \mathbf{a}_t) \sim \rho_\pi}\!\left[ r(\mathbf{s}_t, \mathbf{a}_t) + \alpha\, \textcolor{red}{\mathcal{H}(\pi(\,\cdot \mid \mathbf{s}_t))} \right]
+\]
+\vspace{0.3em}
+\begin{itemize}
+    \item In words: \emph{``collect reward, \textbf{and} stay as undecided as you can afford to''}
+    \item $\alpha$ (the \textbf{temperature}) sets the exchange rate: how much reward is one unit of undecidedness worth?
+    \item[$\Rightarrow$] Next two slides: what \emph{is} $\mathcal{H}$, and why does adding it make everything ``soft''?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{What Is Entropy? (and why the minus sign)}
+\small
+\textbf{Step 1 --- how surprising is a single outcome?} Define the \emph{surprise} of seeing $x$ as $-\log P(x)$:
+\begin{itemize}
+    \item $P(x)=1$ (certain) $\Rightarrow -\log 1 = 0$: no surprise at all
+    \item $P(x)$ tiny (rare) $\Rightarrow -\log P(x)$ large: very surprising
+    \item \textbf{Why a log?} For independent events $P(x,y)=P(x)P(y)$, and $-\log P(x,y) = -\log P(x) - \log P(y)$. Surprises should \emph{add up}, and $\log$ is what turns multiplying into adding
+    \item \textbf{Why the minus?} Probabilities are at most $1$, so $\log P(x)$ is negative. The minus just makes surprise a positive number
+\end{itemize}
+\vspace{0.1em}
+\textbf{Step 2 --- entropy is the \emph{average} surprise:}
+\hfill
+$\displaystyle \mathcal{H}(P) = \mathbb{E}_{x \sim P}\!\big[\, \underbrace{-\log P(x)}_{\text{surprise of }x} \,\big]$
+\hfill\mbox{}
+\vspace{0.4em}
+\begin{center}
+\renewcommand{\arraystretch}{1.05}
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\hline
+\textbf{Distribution} & \textbf{Entropy} & \textbf{Reading} \\
+\hline
+always the same outcome              & $0$                              & fully predictable \\
+fair coin                            & $\log 2 \approx 0.69$            & one bit of doubt \\
+uniform over $n$ outcomes            & $\log n$ (the largest possible)  & maximally undecided \\
+Gaussian $\mathcal{N}(\mu,\sigma^2)$ & $\tfrac12\log(2\pi e \sigma^2)$  & grows with the spread $\sigma$ \\
+\hline
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{The Entropy Bonus, One Action at a Time}
+\footnotesize
+\begin{itemize}
+    \item $\mathcal{H}$ is an \emph{average} over actions --- but the agent only ever has the \emph{one} action it sampled. Just unfold the definition:
+\end{itemize}
+\vspace{-0.3em}
+\[
+\alpha\,\mathcal{H}(\pi(\,\cdot\mid \mathbf{s}_t)) \;=\; \mathbb{E}_{\mathbf{a}_t \sim \pi}\!\big[\, \textcolor{red}{-\alpha \log \pi(\mathbf{a}_t \mid \mathbf{s}_t)} \,\big]
+\]
+\begin{itemize}
+    \item So per sampled action the bonus is $\textcolor{red}{-\alpha\log\pi(\mathbf{a}_t\mid\mathbf{s}_t)}$: \textbf{the agent is paid extra for taking an action it thought was unlikely.} \emph{This one term is the only thing SAC adds} --- it appears in every equation for the rest of the lecture
+    \vspace{0.3em}
+    \item Why this fixes DDPG's three problems:
+    \begin{itemize}
+        \item \textbf{Exploration.} Staying spread out is now \emph{paid for by the objective}, and how much to spread is learned per state --- not a noise schedule you hand-tune
+        \item \textbf{Multimodality.} Two equally good actions? Collapsing onto one costs entropy, so the actor keeps both
+        \item \textbf{Robustness.} More than one way to act means an alternative survives when the environment shifts
+    \end{itemize}
+    \vspace{0.3em}
+    \item \textbf{Sanity check:} set $\alpha \to 0$ and the bonus vanishes --- what is left is exactly the ordinary RL objective from RL Foundations. MaxEnt RL is a \emph{strict generalisation}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Max Entropy RL}
+\begin{itemize}
+    \item MaxEnt RL agent can capture different modes of optimality to improve robustness against environmental changes
+\end{itemize}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\centering
+\includegraphics[width=0.9\linewidth,height=0.32\textheight,keepaspectratio]{images/soft-actor-critic/figures/maxent-maze-left.jpg}\\
+\vspace{0.2em}
+\includegraphics[width=0.9\linewidth,height=0.32\textheight,keepaspectratio]{images/soft-actor-critic/figures/maxent-gauss-left.jpg}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\includegraphics[width=0.9\linewidth,height=0.32\textheight,keepaspectratio]{images/soft-actor-critic/figures/maxent-maze-right.jpg}\\
+\vspace{0.2em}
+\includegraphics[width=0.9\linewidth,height=0.32\textheight,keepaspectratio]{images/soft-actor-critic/figures/maxent-gauss-right.jpg}
+\end{column}
+\end{columns}
+\begin{flushright}
+    \tiny\url{https://bair.berkeley.edu/blog/2017/10/06/soft-q-learning/}
+\end{flushright}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% The "what does soft mean" trio. Replaces the old KL-to-Boltzmann derivation
+% slide (SAC deck review): students have not met partition functions or
+% unnormalised densities, and that derivation buried the one idea that
+% actually matters -- soft = smooth max. Same conclusion, reached by
+% arithmetic instead.
+% ---------------------------------------------------------------------------
+\begin{frame}{So What Does ``Soft'' Actually Mean?}
+\small
+\begin{itemize}
+    \item $\max_a Q(s,a)$ reports the top score and \emph{throws away everything else}
+    \vspace{0.4em}
+    \item \textbf{Soft max} $=$ replace it with a smooth version. We \emph{define}:
+\end{itemize}
+\vspace{-0.2em}
+\[
+\operatorname{soft\,max}_a Q(s,a) \;=\; \alpha \log \sum_a \exp\!\Big(\tfrac{1}{\alpha}Q(s,a)\Big)
+\]
+\vspace{-0.2em}
+\begin{itemize}
+    \item[] {\footnotesize \emph{Reminder:} $\exp(x)$ is just another way of writing $e^x$.}
+    \vspace{0.5em}
+    \item \textbf{Near-ties get a \emph{bonus}} --- having a good backup plan is worth something
+    \vspace{0.2em}
+    \item \textbf{A clear winner gets essentially nothing:} it reduces to the plain max
+    \vspace{0.2em}
+    \item \textbf{It is smooth and differentiable}, unlike $\max$, which jumps the instant the ranking flips
+    \vspace{0.5em}
+    \item \textcolor{red}{\textbf{The temperature $\alpha$ is the dial:}} $\alpha \to 0$ recovers the hard $\max$ exactly (the largest term swamps the sum); large $\alpha$ washes the differences out and just averages
+    \vspace{0.2em}
+    \item[] {\footnotesize For continuous actions the sum becomes $\int_{\mathcal{A}}\!\cdots\,d\mathbf{a}$ --- nothing else changes.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Soft Max: Do the Arithmetic}
+\small
+Two actions, temperature $\alpha = 1$, so $\operatorname{soft\,max} = \log\big(e^{Q_1} + e^{Q_2}\big)$:
+\vspace{0.4em}
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\small
+\begin{tabular}{cccc}
+\hline
+$Q$ values & hard $\max$ & soft max & the gap \\
+\hline
+$10,\; 0$    & $10$ & $10.00005$ & $0.00005$ \\
+$10,\; 8$    & $10$ & $10.13$    & $0.13$ \\
+$10,\; 9.5$  & $10$ & $10.47$    & $0.47$ \\
+$10,\; 10$   & $10$ & $10.69$    & $0.69$ \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.5em}
+\begin{itemize}
+    \item \textbf{Yes, the soft max is \emph{bigger} than the max --- always.} You are adding a positive quantity to the winner's score, and the closer the runner-up, the bigger it gets. \textbf{That gap \emph{is} the entropy bonus}
+    \vspace{0.3em}
+    \item Bottom row: the gap is $\log 2 = 0.69$, exactly the entropy of a fair coin --- the payment for genuinely having two options. A runner-up $10$ points behind buys you nothing
+    \vspace{0.3em}
+    \item \textcolor{red}{\textbf{The dial, concretely.}} On that perfect tie the soft max is exactly $\max + \alpha\log 2$:
+    \begin{itemize}
+        \item $\alpha = 0 \Rightarrow 10.00$ \quad(the hard max)\qquad $\alpha = 1 \Rightarrow 10.69$ \qquad $\alpha = 2 \Rightarrow 11.39$
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why the Soft Max \emph{Is} the Entropy Bonus}
+\small
+\begin{itemize}
+    \item The hard $\max$ asks \emph{which single action is best?} The soft max asks a different question: \emph{which \textbf{distribution} over actions is best, if I am paid $\alpha$ per unit of entropy?}
+\end{itemize}
+\vspace{-0.2em}
+\[
+\resizebox{\linewidth}{!}{$\displaystyle
+\underbrace{\alpha\log\sum_a \exp\!\big(\tfrac1\alpha Q(s,a)\big)}_{\text{soft max}}
+\;=\;
+\max_{\pi}\;\Big\{\, \underbrace{\mathbb{E}_{a\sim\pi}[\,Q(s,a)\,]}_{\text{expected value}} \;+\; \underbrace{\alpha\,\mathcal{H}(\pi(\cdot\mid s))}_{\text{entropy bonus}} \,\Big\}
+\qquad\text{achieved by}\qquad
+\textcolor{red}{\pi(a\mid s) \;\propto\; \exp\!\Big(\tfrac{1}{\alpha}Q(s,a)\Big)}
+$}
+\]
+\begin{itemize}
+    \item \textbf{You have met this distribution before.} ``$\propto$'' just means \emph{proportional to} --- written out in full, $\pi(a\mid s)=\dfrac{\exp(Q(s,a)/\alpha)}{\sum_{a'}\exp(Q(s,a')/\alpha)}$, which is the \textbf{softmax} from classification with $Q$-values as the scores and $\alpha$ as the temperature. The bottom line is the normaliser that makes it sum to $1$; the log-sum-exp is that same normaliser read as a value
+    \begin{itemize}
+        \item $\alpha \to 0$: softmax $\to$ one-hot $\;\Rightarrow\;$ the greedy deterministic policy of Q-learning and DQN
+        \item $\alpha$ large: softmax $\to$ uniform $\;\Rightarrow\;$ random flailing
+    \end{itemize}
+    \item[$\Rightarrow$] \textbf{One idea wearing three hats:} the soft max (a \emph{value}), the softmax policy (a \emph{distribution}) and ``reward $+\,\alpha\mathcal{H}$'' (an \emph{objective}) are the same statement
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The ``Soft'' Dictionary}
+\small
+\begin{center}
+\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{p{0.10\textwidth} p{0.34\textwidth} p{0.46\textwidth}}
+\hline
+& \textbf{Hard (so far)} & \textbf{Soft (today)} \\
+\hline
+value & $V(s) = \max_a Q(s,a)$
+      & $V_{\text{soft}}(s) = \alpha\log\sum_a \exp\!\big(\tfrac1\alpha Q(s,a)\big)$ \\
+policy & greedy: $\pi(s) = \arg\max_a Q(s,a)$
+      & softmax: $\pi(a\mid s) \propto \exp\!\big(\tfrac1\alpha Q(s,a)\big)$ \\
+TD target & $Q \leftarrow r + \gamma \,\textcolor{red}{\max_{a'}}\, Q(s',a')$
+      & $Q \leftarrow r + \gamma \,\textcolor{red}{\operatorname{soft\,max}_{a'}}\, Q(s',a')$ \\
+objective & $\sum_t \mathbb{E}\big[\,r_t\,\big]$
+      & $\sum_t \mathbb{E}\big[\,r_t + \alpha\mathcal{H}(\pi(\cdot\mid \mathbf{s}_t))\,\big]$ \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.1em}
+{\footnotesize
+\begin{itemize}
+    \item Every row is the \emph{same single substitution}. Nothing else built so far changes: replay buffer, target networks, TD updates and clipped double-$Q$ all carry over untouched
+    \item Set $\alpha \to 0$ and every right-hand entry collapses back to the left --- ``soft'' costs you nothing, it only adds a dial
+\end{itemize}
+\vspace{0.3em}
+\textcolor{red}{\textbf{The TD-target row is the one that changes your code.}} Every value method since DQN has bootstrapped with $\max_{a'}Q(s',a')$ inside the TD target. \textbf{In MaxEnt RL that $\max$ is replaced by the soft max --- nothing else about TD learning changes.} And once you have an actor to sample from, the soft max is computed as $\mathbb{E}_{a'\sim\pi}[\,Q(s',a') - \alpha\log\pi(a'\mid s')\,]$, so no exponential ever appears in the code.}
+\end{frame}
+% Prior Work: Soft Q-Learning
+% ---- sections/continuous-control-2/soft_q_learning ----
+\begin{frame}{Prior Work: Soft Q-Learning}
+\small
+\begin{itemize}
+    \item \textbf{Soft Q-Learning} (Haarnoja et al., 2017) \rref{7} --- Q-learning with the dictionary applied
+    \begin{itemize}
+        \item off-policy, under the MaxEnt RL objective
+        \item learns $Q_{\text{soft}}$ directly; no separate actor network
+        \item acting is no longer $\arg\max$ --- you \emph{sample} from the softmax policy $\pi \propto \exp(\tfrac1\alpha Q_{\text{soft}})$
+        \item \textcolor{red}{the catch:} with continuous actions, sampling from that distribution is itself hard --- no closed form, and no actor network to ask. This is exactly the gap SAC closes
+    \end{itemize}
+\end{itemize}
+\vspace{0.2em}
+\textbf{\footnotesize Standard Q-learning, for contrast --- note the \emph{hard} $\max$:}
+\[
+Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha_{\text{lr}}\big[\, r_t + \gamma\, \textcolor{red}{\max_{a'}}\, Q(s_{t+1}, a') - Q(s_t, a_t) \,\big]
+\]
+\textbf{\footnotesize Soft version --- the \emph{only} change is $\max \;\to\;$ soft max:}
+\[
+Q_{\text{soft}}(\mathbf{s}_t, \mathbf{a}_t) \leftarrow r_t + \gamma\, \mathbb{E}_{\mathbf{s}_{t+1} \sim p_{\mathbf{s}}}\!\left[ V_{\text{soft}}(\mathbf{s}_{t+1}) \right]
+\qquad
+V_{\text{soft}}(\mathbf{s}_t) \leftarrow \textcolor{red}{\alpha \log \int_{\mathcal{A}} \exp\!\left( \tfrac{1}{\alpha} Q_{\text{soft}}(\mathbf{s}_t, \mathbf{a}') \right) d\mathbf{a}'}
+\]
+\vspace{-0.5em}
+\begin{itemize}
+    \item[] {\footnotesize This is the ``value'' row of the dictionary substituted into the Q-learning update, nothing more. The $\int$ instead of $\sum$ is only because the actions are continuous. \emph{(The learning rate $\alpha_{\text{lr}}$ here is unrelated to the temperature $\alpha$ --- clashing but standard notation.)}}
+\end{itemize}
+\end{frame}
+
+% Soft Actor-Critic: contributions and theory
+% ---- sections/continuous-control-2/sac_contributions ----
+\section{Soft Actor-Critic}
+\begin{frame}{SAC: Contributions}
+\begin{itemize}
+    \item One of the most efficient model-free algorithms
+    \begin{itemize}
+        \item SOTA off-policy
+        \item well suited for real world robotics learning
+    \end{itemize}
+    \item Can learn stochastic policy on continuous action domain
+    \item Robust to noise
+    \vspace{0.5em}
+    \item \textbf{Ingredients:}
+    \begin{itemize}
+        \item Actor-critic architecture with separate policy and value function networks
+        \item Off-policy formulation to reuse previously collected data for efficiency
+        \item Entropy-constrained objective to encourage stability and exploration
+    \end{itemize}
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-2/soft_policy_iteration ----
+% ---------------------------------------------------------------------------
+% Rewritten in the SAC deck review. The previous version led with "Lemma 1 /
+% Lemma 2 / Theorem 1" and the contraction-mapping vocabulary. The convergence
+% story is genuinely just "ordinary policy iteration, unchanged", so it is now
+% told that way; the paper's numbering is kept only as a footnote pointer.
+% ---------------------------------------------------------------------------
+\begin{frame}{Soft Policy Iteration --- The Plan}
+\begin{itemize}
+    \item Classic \textbf{policy iteration}: alternate two steps until nothing moves
+    \begin{enumerate}
+        \item \textbf{evaluation:} given $\pi$, work out its $Q$
+        \item \textbf{improvement:} given $Q$, make $\pi$ greedier
+    \end{enumerate}
+    \vspace{0.6em}
+    \item \textbf{Soft policy iteration is the same loop with the dictionary applied} --- ``greedier'' becomes ``closer to the softmax of $Q$'', and the values carry the entropy bonus
+    \vspace{0.6em}
+    \item The next two slides do one step each. The only question worth asking is: \emph{does swapping $\max$ for soft max break the guarantees of ordinary policy iteration?}
+    \item[$\Rightarrow$] \textcolor{red}{It does not.} And once we know that, we can go build the deep version (SAC) without worrying
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Step 1 --- Soft Policy Evaluation}
+\begin{itemize}
+    \item \textbf{Goal:} given a fixed $\pi$, compute its value \emph{under the MaxEnt objective}. Same Bellman backup as usual, with the entropy bonus folded into the value:
+\end{itemize}
+\begin{align*}
+\mathcal{T}^{\pi} Q(\mathbf{s}_t, \mathbf{a}_t) &= r(\mathbf{s}_t, \mathbf{a}_t) + \gamma\, \mathbb{E}_{\mathbf{s}_{t+1} \sim p}\!\left[\, V(\mathbf{s}_{t+1})\, \right] \\[0.3em]
+V(\mathbf{s}_t) &= \mathbb{E}_{\mathbf{a}_t \sim \pi}\!\big[\, Q(\mathbf{s}_t, \mathbf{a}_t) \; \textcolor{red}{-\; \alpha \log \pi(\mathbf{a}_t \mid \mathbf{s}_t)} \,\big]
+\;=\; \mathbb{E}_{\pi}[Q] + \alpha\,\mathcal{H}(\pi(\cdot\mid\mathbf{s}_t))
+\end{align*}
+\begin{itemize}
+    \item \textbf{Does repeating this converge?} Yes --- and for a boring reason. Compare with the standard case:
+    \begin{itemize}
+        \item The standard proof only needed the backup to \emph{shrink differences} between value estimates by a factor $\gamma$ each sweep. That is what makes repeated application settle on one answer
+        \item The single new term $-\alpha\log\pi$ does not depend on $Q$ at all. It is just \textbf{an extra piece of reward}, and that proof never cared what the reward was
+    \end{itemize}
+    \item[$\Rightarrow$] \textbf{Nothing new to prove.} Soft policy evaluation is ordinary policy evaluation on the reward $r + \alpha\mathcal{H}$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Step 2 --- Soft Policy Improvement}
+\small
+\begin{itemize}
+    \item \textbf{Standard RL:} improve $\pi$ by making it greedy, $\pi \leftarrow \arg\max_a Q(s,a)$
+    \item \textbf{Today:} improve $\pi$ by moving it toward the \emph{softmax} of $Q$, $\;\pi \propto \exp(\tfrac1\alpha Q)$ --- the distribution we showed is optimal for ``value $+\,\alpha\,$entropy''
+    \vspace{0.4em}
+    \item \textcolor{red}{One practical snag:} $\exp(\tfrac1\alpha Q)$ can come out \emph{any shape at all}, and no network can output an arbitrary distribution. Whatever actor we build will only produce distributions from some limited family --- call it $\Pi$
+    \item So we settle for \emph{the closest member of $\Pi$}, and ``closest'' between two distributions means the KL divergence you met in TRPO:
+\end{itemize}
+\[
+\pi_{\text{new}} = \arg\min_{\pi' \in \Pi} \; D_{\mathrm{KL}}\!\Big( \pi'(\,\cdot \mid \mathbf{s}_t) \,\Big\|\, \underbrace{\exp\!\big( \tfrac{1}{\alpha} Q^{\pi_{\text{old}}}(\mathbf{s}_t, \cdot)\big) \big/ Z(\mathbf{s}_t)}_{\text{the softmax policy we are aiming at}} \Big)
+\]
+\vspace{-0.3em}
+\begin{itemize}
+    \item[] {\footnotesize $\Pi$ stays abstract for now --- the theory works for \emph{any} choice; we pick a concrete one when we build SAC. $Z(\mathbf{s}_t)$ just makes the target sum to one, and drops out of the $\arg\min$ because it does not depend on $\pi'$.}
+    \vspace{0.4em}
+    \item \textbf{Does this actually improve anything?} Yes, and again for a simple reason: \emph{$\pi_{\text{old}}$ is itself one of the candidates} in the $\arg\min$. So $\pi_{\text{new}}$ is by construction no worse --- the soft value can only go up
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Putting It Together}
+\begin{itemize}
+    \item \textbf{Soft policy iteration} $=$ alternate the two steps: evaluate $\longleftrightarrow$ improve
+    \vspace{0.4em}
+    \item \textbf{Why it lands somewhere:} improvement means the values only ever go \emph{up}; rewards and entropy are bounded so they cannot go up forever. Something that only climbs and cannot climb past a ceiling has to settle --- and where it settles is the best MaxEnt policy the network family can express
+    \vspace{0.6em}
+    \item \textcolor{red}{But we cannot run this loop as written.} It assumes we can sweep over \emph{every} state and action --- fine for a small gridworld, hopeless for a robot with continuous joints
+    \vspace{0.4em}
+    \item[$\Rightarrow$] Replace the two exact steps with two \textbf{neural networks trained by gradient descent}:
+    \begin{itemize}
+        \item evaluation $\;\to\;$ a critic $Q_\phi$ fitting the soft Bellman target
+        \item improvement $\;\to\;$ an actor $\pi_\theta$ taking gradient steps on that KL
+    \end{itemize}
+    \item[] \textcolor{red}{That is Soft Actor-Critic.}
+\end{itemize}
+\vspace{0.1em}
+{\footnotesize The two ``does it work'' arguments above are Lemmas 1--2 in the paper \rref{1}, and the last one is its Theorem 1 --- look there if you want them stated formally.}
+\end{frame}
+% Soft Actor-Critic: algorithm derivation
+% ---- sections/continuous-control-2/sac_parameterization ----
+\begin{frame}{SAC --- The Two Networks}
+\renewcommand{\arraystretch}{1.8}
+\begin{center}
+\small
+\begin{tabular}{|c|p{0.36\textwidth}|p{0.30\textwidth}|}
+\hline
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Example} \\
+\hline
+$Q_\phi(\mathbf{s}_t, \mathbf{a}_t)$
+    & parameterized soft $Q$-function (the \textbf{critic})
+    & neural network \\
+\hline
+$\pi_\theta(\mathbf{a}_t \mid \mathbf{s}_t)$
+    & parameterized tractable policy (the \textbf{actor})
+    & Gaussian, $\mu_\theta$ and $\sigma_\theta$ from a network \\
+\hline
+$J_Q(\phi),\ \hat{\nabla}_\phi J_Q(\phi)$
+    & critic objective \& its stochastic gradient
+    & minimize soft Bellman residual \\
+\hline
+$J_\pi(\theta),\ \hat{\nabla}_\theta J_\pi(\theta)$
+    & actor objective \& its stochastic gradient
+    & KL to $\exp(Q/\alpha)$, reparameterized \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.4em}
+{\footnotesize \textcolor{red}{This is where we finally pick $\Pi$:} the actor's family is the \textbf{Gaussians} --- one mean and one spread per action dimension. That is the concrete choice policy improvement was left waiting on. Otherwise these are the same two networks as DDPG: the critic now carries the entropy term, and the actor outputs a \emph{distribution} $(\mu_\theta,\sigma_\theta)$ instead of a single action $\mu_\theta$.}
+\end{frame}
+% ---- sections/continuous-control-2/sac_objectives ----
+\begin{frame}{SAC: Objectives and Optimization --- Critic}
+\small
+\begin{itemize}
+    \item \textbf{Critic --- soft $Q$-function:} minimise the squared soft Bellman error, exactly as in DQN/DDPG. $\phi^{-}$ is the slow-moving target copy of the critic weights (as in DQN)
+\end{itemize}
+\[
+J_Q(\phi) = \mathbb{E}_{(\mathbf{s}_t, \mathbf{a}_t) \sim \mathcal{D}}\!\left[\, \tfrac{1}{2}\Big( Q_\phi(\mathbf{s}_t, \mathbf{a}_t) - \big( r(\mathbf{s}_t, \mathbf{a}_t) + \gamma\, \mathbb{E}_{\mathbf{s}_{t+1} \sim p}\!\left[ V_{\phi^{-}}(\mathbf{s}_{t+1}) \right] \big) \Big)^{2} \,\right]
+\]
+\[
+V_{\phi^{-}}(\mathbf{s}_t) = \mathbb{E}_{\mathbf{a}_t \sim \pi_\theta}\!\big[\, Q_{\phi^{-}}(\mathbf{s}_t, \mathbf{a}_t) \; \textcolor{red}{-\; \alpha \log \pi_\theta(\mathbf{a}_t \mid \mathbf{s}_t)} \,\big]
+\]
+\[
+\resizebox{\linewidth}{!}{$\displaystyle
+\hat{\nabla}_\phi J_Q(\phi) = \nabla_\phi Q_\phi(\mathbf{s}_t, \mathbf{a}_t)\,\Big(\, Q_\phi(\mathbf{s}_t, \mathbf{a}_t) - \big(\, r(\mathbf{s}_t, \mathbf{a}_t) + \gamma\big[\, Q_{\phi^{-}}(\mathbf{s}_{t+1}, \mathbf{a}_{t+1}) \; \textcolor{red}{-\; \alpha \log\pi_\theta(\mathbf{a}_{t+1} \mid \mathbf{s}_{t+1})} \,\big]\, \big) \,\Big)
+$}
+\]
+\vspace{-0.3em}
+\begin{itemize}
+    \item[$\Rightarrow$] {\footnotesize \textbf{This is the soft max sitting in the TD target.} DQN bootstrapped with $\max_{a'}Q(s',a')$; here the same slot holds $\mathbb{E}_{a'\sim\pi_\theta}[Q_{\phi^{-}} \textcolor{red}{- \alpha\log\pi_\theta}]$, which is the soft max evaluated with the actor. Cover the \textcolor{red}{red} and this is the DDPG critic update, unchanged.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{SAC: Objectives and Optimization --- Actor}
+\small
+\begin{itemize}
+    \item \textbf{Actor:} the KL from the previous slide, $\displaystyle \arg\min_{\pi' \in \Pi} D_{\mathrm{KL}}\!\left( \pi' \,\big\|\, \exp(\tfrac{1}{\alpha} Q_\phi)/Z \right)$. Multiply through by $\alpha$ and drop $Z$ (constant in $\pi'$) and it becomes something you can just call \texttt{.backward()} on:
+\end{itemize}
+\[
+J_\pi(\theta) = \mathbb{E}_{\mathbf{s}_t \sim \mathcal{D},\, \mathbf{a}_t \sim \pi_\theta}\!\big[\, \textcolor{red}{\alpha \log\pi_\theta(\mathbf{a}_t \mid \mathbf{s}_t)} \;-\; Q_\phi(\mathbf{s}_t, \mathbf{a}_t) \,\big]
+\]
+\vspace{-0.2em}
+\begin{itemize}
+    \item \textbf{In words:} \emph{climb the critic} (the $-Q_\phi$ term) \emph{but stay spread out} (the $+\alpha\log\pi_\theta$ term, which is $-\alpha\mathcal{H}$). DDPG's actor had only the first of those
+    \vspace{0.4em}
+    \item \textbf{Where the pieces came from:}
+    \begin{itemize}
+        \item the $\arg\min$ over $\Pi$ is soft policy improvement, now done by \emph{gradient descent} instead of exactly
+        \item multiplying by $\alpha$ is cosmetic --- it does not move the $\arg\min$
+        \item $Z(\mathbf{s}_t)$ is the intractable normaliser, and this is precisely where it disappears: it does not depend on $\pi'$, so its gradient is zero. \textbf{We never have to compute it}
+    \end{itemize}
+    \vspace{0.4em}
+    \item[$\Rightarrow$] One snag remains before we can actually differentiate this --- next slide
+\end{itemize}
+\end{frame}
+
+\begin{frame}{SAC: What the Actor Network Actually Outputs}
+\small
+\begin{itemize}
+    \item \textbf{The actor is one network, and it does \emph{not} output an action.} Feed it a state and it returns \textbf{two vectors}, each with one number per action dimension:
+    \begin{itemize}
+        \item $\mu_\theta(\mathbf{s})$ --- the \textbf{mean}: where to aim
+        \item $\sigma_\theta(\mathbf{s})$ --- the \textbf{spread}: how much to vary around that aim
+    \end{itemize}
+    That is the entire output. For a 6-joint arm, the actor emits 6 means and 6 spreads.
+    \vspace{0.4em}
+    \item \textbf{An action is then built from them in three steps:}
+\end{itemize}
+\vspace{-0.2em}
+\[
+\underbrace{\epsilon \sim \mathcal{N}(0, I)}_{\text{1. draw noise}}
+\qquad
+\underbrace{\mathbf{u} = \mu_\theta(\mathbf{s}) + \sigma_\theta(\mathbf{s}) \odot \epsilon}_{\text{2. scale and shift it}}
+\qquad
+\underbrace{\mathbf{a} = \tanh(\mathbf{u})}_{\text{3. squash into range}}
+\]
+\vspace{-0.2em}
+\begin{itemize}
+    \item \textbf{Why the $\tanh$?} Step 2 can return \emph{any} real number --- $+500$ is a perfectly legal Gaussian sample. A robot joint cannot accept a torque of $500$. $\tanh$ folds the whole real line into $(-1,1)$, so every action is in the actuator's range \emph{by construction}, and unlike clipping it stays differentiable everywhere
+    \vspace{0.2em}
+    \item \textbf{At evaluation time} drop step 1 and act with $\mathbf{a} = \tanh(\mu_\theta(\mathbf{s}))$ --- the mean, no noise
+    \vspace{0.2em}
+    \item[$\Rightarrow$] $\pi_\theta(\mathbf{a}\mid\mathbf{s})$ is the \emph{distribution} these three steps induce. $\mu_\theta$ and $\sigma_\theta$ are the only things the network learns
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Why That Form? It Is What Makes the Actor Trainable}
+\small
+\begin{itemize}
+    \item \textbf{The snag:} the actor objective is an average over actions \emph{sampled from the very network we are differentiating}. You cannot backpropagate through a random draw --- ``sample from $\pi_\theta$'' has no derivative with respect to $\theta$
+    \vspace{0.4em}
+    \item \textbf{The fix is already in the three steps.} Look at where the randomness entered: step 1, as $\epsilon \sim \mathcal{N}(0,I)$ --- a \emph{fixed} noise source that does not depend on $\theta$ at all. Steps 2 and 3 are just multiply, add and $\tanh$: an ordinary differentiable function
+    \begin{itemize}
+        \item so the randomness is an \textbf{input}, not an operation we have to differentiate through
+        \item gradients flow from the action back into $\mu_\theta$ and $\sigma_\theta$ as usual
+    \end{itemize}
+    \vspace{0.4em}
+    \item This is the \textbf{reparameterization trick}. We give the three steps a single name:
+\end{itemize}
+\vspace{-0.2em}
+\[
+\mathbf{a}_t \;=\; f_\theta(\epsilon_t;\, \mathbf{s}_t) \;=\; \tanh\!\big(\mu_\theta(\mathbf{s}_t) + \sigma_\theta(\mathbf{s}_t)\odot\epsilon_t\big),
+\qquad \epsilon_t \sim \mathcal{N}(0,I)
+\]
+\vspace{-0.2em}
+\begin{itemize}
+    \item[] {\footnotesize $f_\theta$ is not a new network --- it is just shorthand for ``run the actor, then steps 2 and 3''. Wherever you see $f_\theta(\epsilon_t;\mathbf{s}_t)$ from here on, read it as ``the action''.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Squash Changes the Probabilities}
+\small
+\begin{itemize}
+    \item Every SAC equation needs one number: $\log\pi_\theta(\mathbf{a}\mid\mathbf{s})$, \emph{how likely was the action we just played}. The Gaussian gives us the likelihood of $\mathbf{u}$ --- but we did not play $\mathbf{u}$, we played $\mathbf{a}=\tanh(\mathbf{u})$. \textbf{Those are two different numbers.}
+    \vspace{0.5em}
+    \item \textbf{Why they differ.} A density is \emph{probability per unit width}. $\tanh$ crushes wide stretches of $\mathbf{u}$ into narrow slivers of $\mathbf{a}$: the probability inside a stretch is unchanged, but the width is not --- so the density goes up.
+\end{itemize}
+\vspace{0.4em}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{ccc}
+\hline
+this range of $\mathbf{u}$ & becomes this range of $\mathbf{a}$ & density multiplied by \\
+\hline
+$[0,\,1]$ & $[0.00,\;0.76]$   & $\times 1.3$ \\
+$[1,\,2]$ & $[0.76,\;0.96]$   & $\times 4.9$ \\
+$[3,\,4]$ & $[0.995,\;0.999]$ & $\times 234$ \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.5em}
+\begin{itemize}
+    \item[$\Rightarrow$] Whatever chance $\mathbf{u}$ had of landing in $[3,4]$, $\mathbf{a}$ has \emph{exactly} that chance of landing in a sliver $234\times$ narrower. Same probability, $234\times$ less room. \textbf{Near the edge of the action range the true density is hundreds of times the Gaussian's.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Correction --- and Why You Cannot Skip It}
+\small
+\begin{itemize}
+    \item \textbf{The fix.} Divide by how much the width shrank. That factor is just the slope of $\tanh$, namely $1-\tanh^2(u)$ --- and in logs, dividing becomes subtracting:
+\end{itemize}
+\vspace{-0.2em}
+\[
+\log \pi_\theta(\mathbf{a}\mid\mathbf{s}) \;=\; \underbrace{\log \mathcal{N}(\mathbf{u};\,\mu_\theta,\sigma_\theta)}_{\text{plain Gaussian --- easy}} \;-\; \underbrace{\textstyle\sum_i \log\!\big(1 - \tanh^2(u_i)\big)}_{\text{the correction}}
+\]
+\vspace{-0.2em}
+\begin{itemize}
+    \item[] {\footnotesize \emph{Check it against the table:} at $u=3.4$ the slope is $0.0044$, so the correction is $-\log(0.0044)=5.4$ --- a factor of $e^{5.4}\approx 225$.}
+    \vspace{0.6em}
+    \item \textbf{Why you cannot skip it.} The correction is \textbf{not a constant}: near $0$ in the middle of the range, around $5.4$ at the edges. Leave it out and two things break at once:
+    \begin{itemize}
+        \vspace{0.2em}
+        \item saturated actions look \emph{less} likely than they really are, so the agent collects an inflated bonus $-\alpha\log\pi_\theta$ simply for slamming the actuator to its limit
+        \vspace{0.2em}
+        \item the reported entropy comes out too high, so SAC v2's tuner believes its target is already met and drives $\alpha$ down --- quietly killing the exploration the whole method exists for
+    \end{itemize}
+    \vspace{0.4em}
+    \item[$\Rightarrow$] \emph{One line of code, and a classic silent bug if you forget it.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{SAC: The Reparameterized Actor Objective}
+\small
+\begin{itemize}
+    \item Substituting $\mathbf{a}_t = f_\theta(\epsilon_t;\mathbf{s}_t)$ into the actor objective, the expectation is now over \emph{noise} --- which does not depend on $\theta$ --- so we can differentiate straight through it:
+\end{itemize}
+\[
+J_\pi(\theta) = \mathbb{E}_{\mathbf{s}_t \sim \mathcal{D},\, \epsilon_t \sim \mathcal{N}}\!\left[ \alpha \log \pi_\theta(f_\theta(\epsilon_t; \mathbf{s}_t) \mid \mathbf{s}_t) - Q_\phi(\mathbf{s}_t, f_\theta(\epsilon_t; \mathbf{s}_t)) \right]
+\]
+\[
+\resizebox{0.96\linewidth}{!}{$\displaystyle
+\hat{\nabla}_\theta J_\pi(\theta) = \nabla_\theta\, \alpha \log\pi_\theta(\mathbf{a}_t \mid \mathbf{s}_t) + \Big(\, \nabla_{\mathbf{a}_t} \alpha \log\pi_\theta(\mathbf{a}_t \mid \mathbf{s}_t) - \nabla_{\mathbf{a}_t} Q_\phi(\mathbf{s}_t, \mathbf{a}_t) \,\Big)\, \nabla_\theta f_\theta(\epsilon_t; \mathbf{s}_t)
+$}
+\]
+\vspace{-0.2em}
+\begin{itemize}
+    \item[$\Rightarrow$] The gradient flows \emph{through the critic into the actor}, exactly like DDPG's $\nabla_\theta Q_\phi(s,\mu_\theta(s))$ --- now for a stochastic actor instead of a deterministic one
+    \item[] {\footnotesize In code this is one line: sample $\epsilon$, build the action, evaluate $\alpha\log\pi_\theta - Q_\phi$, call \texttt{.backward()}.}
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-2/sac_algorithm ----
+% ---------------------------------------------------------------------------
+% SAC deck review: this frame used to show the SAC v2 loop with BOTH the
+% automatic-temperature line and the clipped double-Q highlighted, before
+% either had been motivated. It now shows the base algorithm with a FIXED
+% alpha; the single extra v2 line is introduced in auto_temp_derivation.tex,
+% straight after the dual derivation that justifies it.
+% ---------------------------------------------------------------------------
+\begin{frame}{SAC: Algorithm}
+\begin{center}
+{\scriptsize\textbf{\textcolor{red}{Red}} $=$ the \textbf{two} things that differ from TD3: the actor is \emph{stochastic}, so actions are \textbf{sampled} from it, and the TD target carries the \emph{entropy term}.\\
+Shorthand: $Q^{\min}_{\phi^{-}}$ means $\min_{i=1,2} Q_{\phi^{-}_i}$.\quad $\alpha$ is a \textbf{fixed hyperparameter} here.\quad
+$\lambda_Q,\lambda_\pi$ are \textbf{learning rates} (Adam step sizes) for critic and actor; $\tau$ is the target-network mixing rate from DDPG.}
+\end{center}
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{minipage}{1.06\textwidth}
+\begin{algorithm}[H]
+\scriptsize
+\DontPrintSemicolon
+\LinesNotNumbered
+\setlength{\algomargin}{0pt}
+Initialize actor $\theta$, critics $\phi_1,\phi_2$;\ \ targets $\phi^{-}_i\!\leftarrow\!\phi_i$;\ \ replay $\mathcal{D}\leftarrow\emptyset$;\ \ choose $\alpha$\;
+\For{each iteration}{
+  \For{each environment step}{
+    \textcolor{red}{$\mathbf{a}_t\sim\pi_\theta(\,\cdot\mid\mathbf{s}_t)$}\ \ \emph{(sampled --- no injected noise)};\ \ $\mathbf{s}_{t+1}\sim p$;\ \
+    $\mathcal{D}\leftarrow\mathcal{D}\cup\{(\mathbf{s}_t,\mathbf{a}_t,r_t,\mathbf{s}_{t+1})\}$\;
+  }
+  \For{each gradient step}{
+    sample minibatch from $\mathcal{D}$;\ \ \textcolor{red}{$\tilde{\mathbf{a}}_{t+1}\sim\pi_\theta(\,\cdot\mid\mathbf{s}_{t+1})$}\ \ \emph{(sampled from the current actor)}\;
+    $y = r_t + \gamma\big( Q^{\min}_{\phi^{-}}(\mathbf{s}_{t+1},\tilde{\mathbf{a}}_{t+1}) \textcolor{red}{\;-\; \alpha\log\pi_\theta(\tilde{\mathbf{a}}_{t+1}\mid\mathbf{s}_{t+1})}\big)$\;
+    $\phi_i \leftarrow \phi_i - \lambda_Q\,\hat\nabla_{\phi_i}\big[\tfrac12(Q_{\phi_i}(\mathbf{s}_t,\mathbf{a}_t)-y)^2\big]$,\ \ $i\in\{1,2\}$\;
+    $\theta \leftarrow \theta - \lambda_\pi\,\hat\nabla_\theta J_\pi(\theta)$ \ \ ($J_\pi$ critic term uses $Q^{\min}_{\phi}$)\;
+    $\phi^{-}_i \leftarrow \tau\phi_i+(1-\tau)\phi^{-}_i$,\ \ $i\in\{1,2\}$\;
+  }
+}
+\end{algorithm}
+\end{minipage}%
+}
+\end{center}
+\vspace{-0.2em}
+{\scriptsize Black $=$ unchanged from TD3: replay buffer, twin critics, clipped double-$Q$ target, Polyak target critics. \textbf{But the actor is not TD3's} --- it outputs a distribution $(\mu_\theta,\sigma_\theta)$, never a bare action, which is why SAC needs \emph{no target actor} and \emph{no smoothing noise}: TD3 needed both only because its actor was deterministic.}
+\end{frame}
+
+% Experimental Results
+% ---- sections/continuous-control-2/experimental_results ----
+\section{Experimental Results}
+\begin{frame}{SAC: Results}
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.66\textheight,keepaspectratio]{images/soft-actor-critic/figures/sac-results-grid.jpg}
+\end{figure}
+\begin{itemize}
+    \item[] {\footnotesize \textbf{Tasks:} OpenAI gym continuous-control suite + the 21-dim rllab Humanoid (exceptionally hard for off-policy methods).\quad \textbf{Baselines:} DDPG \rref{4}, SQL \rref{7}, PPO, TD3 (concurrent) \rref{5}.}
+    \item[$\Rightarrow$] {\footnotesize SAC matches or beats DDPG/PPO/TD3/SQL on every benchmark, and is the \emph{only} off-policy method to make real progress on Humanoid (rllab) --- the headline win.}
+\end{itemize}
+\end{frame}
+\begin{frame}{Experimental Results: Hyperparameter Sensitivity}
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{images/soft-actor-critic/figures/sac-hyperparam.jpg}
+\end{figure}
+\begin{itemize}
+    \item[] {\footnotesize \textbf{Reward scale} (left): performance is \emph{dramatically} sensitive --- too small $\to$ no exploration signal, too large $\to$ near-deterministic; the right scale is task-specific. \textbf{Target smoothing $\tau$} (right): mild sensitivity, the usual stability/speed trade-off.}
+    \item[$\Rightarrow$] {\footnotesize Reward scale is just a hand-tuned proxy for the entropy temperature $\alpha$ --- \emph{this} is the problem automatic temperature tuning solves.}
+\end{itemize}
+\begin{flushright}
+    \tiny\url{https://arxiv.org/abs/1801.01290}
+\end{flushright}
+\end{frame}
+\begin{frame}{Experimental Results: Ablation Study}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\small
+\begin{itemize}
+    \item How does policy stochasticity and entropy maximization affect performance?
+    \vspace{0.4em}
+    \item Compared with a deterministic SAC variant (no entropy) that closely resembles DDPG
+    \vspace{0.4em}
+    \item[$\Rightarrow$] {\footnotesize Stochastic+entropy is far more \emph{stable across seeds}; the deterministic variant has DDPG-like high variance.}
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/soft-actor-critic/figures/sac-ablation.jpg}
+\end{figure}
+\end{column}
+\end{columns}
+\begin{flushright}
+    \tiny\url{https://arxiv.org/abs/1801.01290}
+\end{flushright}
+\end{frame}
+
+% Automatic Temperature Tuning extension
+% ---- sections/continuous-control-2/limitation ----
+\section{Automatic Temperature Tuning}
+\begin{frame}{Limitation}
+\begin{itemize}
+    \item SAC v1 fixed many of DDPG's issues, but inherited one: it is brittle to the temperature hyperparameter $\alpha$ that controls exploration (and $\alpha$ must be tuned per task)
+    \begin{itemize}
+        \item $\to$ automatic temperature tuning (SAC v2) \rref{2}
+    \end{itemize}
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-2/auto_temp_contributions ----
+\begin{frame}{Contributions}
+\begin{itemize}
+    \item Adaptive temperature coefficient
+\end{itemize}
+\[
+\sum_{t} \mathbb{E}_{(\mathbf{s}_t, \mathbf{a}_t) \sim \rho_\pi}\!\left[ r(\mathbf{s}_t, \mathbf{a}_t) + \underbrace{\alpha}_{\textcolor{gray}{\text{temperature}}} \mathcal{H}(\pi(\,\cdot \mid \mathbf{s}_t)) \right]
+\]
+\begin{itemize}
+    \item Extend to real-world tasks such as locomotion for a quadrupedal robot and robotic manipulation with a dexterous hand
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-2/real_world_robots ----
+\begin{frame}{Real World Robots}
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\small
+\textbf{Minitaur quadruped} learning forward locomotion end-to-end with SAC on \emph{real hardware} \rref{2}.
+\vspace{0.4em}
+\begin{itemize}
+    \item No simulator, no curriculum
+    \item Video overlays: ``54 min'' = elapsed real-world training; ``$5\times$'' = playback speed
+    \item Walks reliably within $\approx$2 h of real-world experience
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{images/soft-actor-critic/figures/real-robot-1.jpg}\\[0.4em]
+\includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{images/soft-actor-critic/figures/real-robot-2.jpg}
+\end{column}
+\end{columns}
+\begin{flushright}
+    \tiny\url{https://arxiv.org/abs/1812.05905}
+\end{flushright}
+\end{frame}
+\begin{frame}{Real World Robots}
+\begin{itemize}
+    \item \textbf{Task:} a multi-fingered hand opens a valve to a target angle, learning from raw joint sensors \rref{2}
+    \item End-to-end real-world learning in $\approx$20 hours wall-clock
+    \item With valve angle exposed as input: \textbf{SAC 3 hours vs.\ PPO 7.4 hours} --- the off-policy, entropy-regularised advantage shows clearly in sample efficiency
+\end{itemize}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.55\textwidth,height=0.5\textheight,keepaspectratio]{images/soft-actor-critic/figures/dexterous-hand.jpg}
+\end{figure}
+\begin{flushright}
+    \tiny\url{https://sites.google.com/view/sac-and-applications}
+\end{flushright}
+\end{frame}
+% ---- sections/continuous-control-2/auto_temp_derivation ----
+\begin{frame}{Automatic Temperature Tuning}
+\small
+\textbf{Constrained problem} --- maximise return subject to a minimum policy entropy $\bar{\mathcal{H}}$ (so we set a \emph{target entropy} instead of a temperature):
+\[
+\max_{\pi_{0:T}} \mathbb{E}_{\rho_\pi}\!\left[ \sum_{t} r(\mathbf{s}_t, \mathbf{a}_t) \right] \;\; \text{s.t.}\;\; \mathbb{E}_{(\mathbf{s}_t, \mathbf{a}_t) \sim \rho_\pi}\!\left[ -\log \pi_t(\mathbf{a}_t \mid \mathbf{s}_t) \right] \geq \bar{\mathcal{H}}\;\; \forall t
+\]
+
+\textbf{Dual.} Introduce a Lagrange multiplier $\alpha_t\!\ge\!0$ per constraint (Levine \rref{3}). Each inner problem is the usual MaxEnt objective with $\alpha_t$ as temperature; the multiplier itself minimises the dual:
+\[
+\alpha_t^{*} = \arg\min_{\alpha_t \geq 0}\; \mathbb{E}_{\mathbf{a}_t \sim \pi_t^{*}}\!\left[\, -\alpha_t\big(\log \pi_t^{*}(\mathbf{a}_t \mid \mathbf{s}_t) + \bar{\mathcal{H}}\big) \,\right]
+\]
+
+\textbf{In practice} --- one SGD step on a single scalar, jointly with the actor/critic updates:
+\[
+J(\alpha) = \mathbb{E}_{\mathbf{a}_t \sim \pi_\theta}\!\left[\, -\alpha\big(\log\pi_\theta(\mathbf{a}_t\mid\mathbf{s}_t) + \bar{\mathcal{H}}\big) \,\right],\quad
+\alpha \leftarrow \alpha - \lambda_\alpha\,\hat\nabla_\alpha J(\alpha)
+\]
+\vspace{-0.4em}
+\begin{itemize}
+    \item[] {\footnotesize $\lambda_\alpha$ is just the learning rate for that one scalar --- same Adam step size as the actor and critic.}
+\end{itemize}
+\end{frame}
+\begin{frame}{SAC v2: The Same Loop, One Extra Line}
+\begin{center}
+{\scriptsize\textbf{\textcolor{red}{Red}} $=$ everything SAC v2 adds to the algorithm you already saw. $\alpha$ is now a \emph{learned} scalar, not a hyperparameter.\\
+$\lambda_Q,\lambda_\pi,\lambda_\alpha$ are \textbf{learning rates} (Adam step sizes) for the critic, the actor and the temperature --- all $3\times10^{-4}$ in the paper.}
+\end{center}
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{minipage}{1.06\textwidth}
+\begin{algorithm}[H]
+\scriptsize
+\DontPrintSemicolon
+\LinesNotNumbered
+\setlength{\algomargin}{0pt}
+Initialize actor $\theta$, critics $\phi_1,\phi_2$;\ \ targets $\phi^{-}_i\!\leftarrow\!\phi_i$;\ \ replay $\mathcal{D}\leftarrow\emptyset$;\ \ \textcolor{red}{initialize $\alpha$;\ \ set target entropy $\bar{\mathcal{H}} = -\dim(\mathcal{A})$}\;
+\For{each iteration}{
+  \For{each environment step}{
+    $\mathbf{a}_t\sim\pi_\theta(\,\cdot\mid\mathbf{s}_t)$;\ \ $\mathbf{s}_{t+1}\sim p$;\ \
+    $\mathcal{D}\leftarrow\mathcal{D}\cup\{(\mathbf{s}_t,\mathbf{a}_t,r_t,\mathbf{s}_{t+1})\}$\;
+  }
+  \For{each gradient step}{
+    sample minibatch from $\mathcal{D}$;\ \ $\tilde{\mathbf{a}}_{t+1}\sim\pi_\theta(\,\cdot\mid\mathbf{s}_{t+1})$\;
+    $y = r_t + \gamma\big( Q^{\min}_{\phi^{-}}(\mathbf{s}_{t+1},\tilde{\mathbf{a}}_{t+1}) - \alpha\log\pi_\theta(\tilde{\mathbf{a}}_{t+1}\mid\mathbf{s}_{t+1})\big)$\;
+    $\phi_i \leftarrow \phi_i - \lambda_Q\,\hat\nabla_{\phi_i}\big[\tfrac12(Q_{\phi_i}(\mathbf{s}_t,\mathbf{a}_t)-y)^2\big]$,\ \ $i\in\{1,2\}$\;
+    $\theta \leftarrow \theta - \lambda_\pi\,\hat\nabla_\theta J_\pi(\theta)$ \ \ ($J_\pi$ critic term uses $Q^{\min}_{\phi}$)\;
+    \textcolor{red}{$\alpha \leftarrow \alpha - \lambda_\alpha\,\hat\nabla_\alpha\big[\,-\alpha\big(\log\pi_\theta(\mathbf{a}_t\mid\mathbf{s}_t)+\bar{\mathcal{H}}\big)\,\big]$}\;
+    $\phi^{-}_i \leftarrow \tau\phi_i+(1-\tau)\phi^{-}_i$,\ \ $i\in\{1,2\}$\;
+  }
+}
+\end{algorithm}
+\end{minipage}%
+}
+\end{center}
+\vspace{-0.5em}
+{\footnotesize \textbf{Read the new line:} if the actor is more decisive than the target ($\log\pi_\theta > -\bar{\mathcal{H}}$), $\alpha$ is pushed \emph{up} and exploration is bought back; if it is too random, $\alpha$ falls. One scalar, one gradient step, and the last brittle hyperparameter is gone.}
+\begin{flushleft}
+    \tiny Haarnoja et al.\ 2018b, \url{https://arxiv.org/abs/1812.05905}
+\end{flushleft}
+\end{frame}
+
+\begin{frame}{Implementation Cheatsheet}
+\renewcommand{\arraystretch}{1.6}
+\begin{center}
+\small
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Setting} & \textbf{Default (Haarnoja 2018b)} \rref{2} \\
+\hline
+Policy parameterization & Squashed Gaussian:\ $\mathbf{a}=\tanh(\mu_\theta+\sigma_\theta\!\odot\!\epsilon)$ \\
+\hline
+Critic & Twin soft $Q_{\phi_1}, Q_{\phi_2}$; clipped double-$Q$ target \\
+\hline
+Target network update & Polyak: $\phi^{-}_i \leftarrow \tau\phi_i + (1-\tau)\phi^{-}_i$,\ \ $\tau = 0.005$ \\
+\hline
+Target entropy $\bar{\mathcal{H}}$ & $\bar{\mathcal{H}} = -\dim(\mathcal{A})$ (one nat per action dim) \\
+\hline
+Optimizer & Adam, learning rate $3\!\times\!10^{-4}$ for $Q$, $\pi$, and $\alpha$ \\
+\hline
+Discount $\gamma$ & $0.99$ \\
+\hline
+Replay buffer / batch & $|\mathcal{D}| = 10^{6}$,\ \ batch size $256$ \\
+\hline
+Reward scale (v1 only) & task-specific (replaced by auto-$\alpha$ in v2) \\
+\hline
+\end{tabular}
+\end{center}
+\vspace{0.3em}
+{\footnotesize These are the defaults that ship with most SAC implementations (SB3, rlpyt, the authors' code). Tune only $\bar{\mathcal{H}}$ and network sizes per task.}
+\end{frame}
+% ---- sections/continuous-control-2/experimental_results_full ----
+\begin{frame}{Experimental Results: RL Lab}
+\begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.64\textheight,keepaspectratio]{images/soft-actor-critic/figures/sac-rllab-grid.jpg}
+    \caption*{\footnotesize Figure 1: Training curves on continuous control benchmarks. Soft actor-critic (blue and yellow) performs consistently across all tasks and outperforming both on-policy and off-policy methods in the most challenging tasks.}
+\end{figure}
+\begin{flushright}
+    \tiny\url{https://arxiv.org/abs/1801.01290}
+\end{flushright}
+\end{frame}
+\begin{frame}{Experimental Results: Robustness}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\small
+\textbf{Task:} Sawyer arm trained with SAC to stack a block.
+\vspace{0.4em}
+\begin{itemize}
+    \item Evaluated under \emph{perturbations unseen at training time} (a human pushes the block / arm)
+    \item The stochastic, entropy-regularised policy adapts to off-distribution states
+    \item A deterministic policy would freeze on the trained trajectory
+\end{itemize}
+\end{column}
+\begin{column}{0.45\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{images/soft-actor-critic/figures/sac-robustness-robot.jpg}
+\end{column}
+\end{columns}
+\begin{flushright}
+    \tiny\url{https://sites.google.com/view/sac-and-applications}
+\end{flushright}
+\end{frame}
+
+% Limitations / open issues
+% ---- sections/continuous-control-2/limitations_open_issues ----
+\begin{frame}{Limitations / Open Issues}
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\begin{itemize}
+    \setlength{\itemsep}{0.5em}
+    \item Lack of experiments on hard-exploration problems (entropy is undirected --- $\to$ the exploration lecture)
+    \item Approximating a multi-modal Boltzmann distribution with a \emph{unimodal} Gaussian collapses modes
+    \item High-variance gradients when using automatic temperature tuning on hard tasks (e.g.\ Humanoid rllab)
+\end{itemize}
+\end{column}
+\begin{column}{0.43\textwidth}
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/soft-actor-critic/figures/limitations-boltzmann-gauss.jpg}\\
+    \vspace{0.4em}
+    \includegraphics[width=0.75\linewidth,height=0.32\textheight,keepaspectratio]{images/soft-actor-critic/figures/limitations-humanoid-rllab.jpg}
+\end{figure}
+\end{column}
+\end{columns}
+\end{frame}
+
+% Wrap
+% ---- sections/continuous-control-2/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Soft Actor-Critic: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{The Algorithm Family Tree}
+\begin{center}
+DQN $\;+\;$ DPG $\;\rightarrow\;$ \textbf{DDPG} $\;\rightarrow\;$ +clipped double-Q $\;\rightarrow\;$ \textbf{TD3} \\[0.4em]
+$\rightarrow\;$ +max-entropy / stochastic actor $\;\rightarrow\;$ \textbf{SAC v1} $\;\rightarrow\;$ +automatic temperature $\;\rightarrow\;$ \textbf{SAC v2}
+\end{center}
+\vspace{0.6em}
+\begin{table}[]
+    \centering
+    \renewcommand{\arraystretch}{1.8}
+    \small
+    \begin{tabular}{lcccc}
+        \hline
+        \textbf{Algorithm} & \textbf{Off-policy?} & \textbf{Policy} & \textbf{Exploration} & \textbf{Stability} \\
+        \hline
+        DDPG     & Yes (replay) & Deterministic & Injected noise      & Brittle \\
+        TD3      & Yes (replay) & Deterministic & Injected noise      & Improved \\
+        SAC v1   & Yes (replay) & Stochastic    & Entropy bonus       & Robust ($\alpha$ tuned) \\
+        SAC v2   & Yes (replay) & Stochastic    & Entropy bonus       & Robust (auto $\alpha$) \\
+        \hline
+    \end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}{Summary: SAC}
+\begin{itemize}
+    \item An \textbf{off-policy maximum-entropy} deep RL algorithm: sample-efficient, scales to high-dimensional observation/action spaces, robust to seeds and noise
+    \item \textbf{``Soft'' in one line:} every hard $\max_a Q$ is replaced by $\alpha\log\sum_a\exp(Q/\alpha)$ --- equivalently, the greedy policy becomes the softmax policy $\pi \propto \exp(Q/\alpha)$, and the objective picks up $+\,\alpha\mathcal{H}$. Set $\alpha\to0$ and you are back to standard RL
+    \item \textbf{Theory:} soft policy iteration is ordinary policy iteration on the reward $r + \alpha\mathcal{H}$; the SAC objectives are its function-approximation instantiation
+    \item \textbf{Algorithm:} soft critic (clipped double-Q) + reparameterised stochastic actor + automatic temperature --- everything from DDPG/TD3 reused
+    \item \textbf{Empirically:} outperforms DDPG, PPO, TD3 and Soft Q-Learning in optimality, sample complexity and robustness
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Beyond SAC}
+\begin{itemize}
+    \item SAC (2018) is \emph{still} the de facto default for continuous control in simulation and real-world robotics
+    \item Direct descendants improved sample efficiency $5$--$10\times$:
+\end{itemize}
+\renewcommand{\arraystretch}{1.6}
+\begin{center}
+\small
+\begin{tabular}{l l}
+\hline
+\textbf{Method} & \textbf{Idea} \\
+\hline
+TQC (2020) \rref{9}    & truncated quantile critics --- controls overestimation \\
+REDQ (2021) \rref{10}  & randomized ensemble of $Q$-functions, high update-to-data ratio \\
+DroQ (2021) \rref{11}  & dropout-regularized critics --- REDQ's efficiency, fewer nets \\
+\hline
+\end{tabular}
+\end{center}
+\end{frame}
+% ---- sections/continuous-control-2/whats_next ----
+\section{What's Next}
+\begin{frame}{What's Next}
+\begin{itemize}
+    \item SAC's entropy bonus \emph{is} exploration via a stochastic policy --- but it is undirected
+    \item \textbf{Exploration:} directed strategies beyond entropy
+    \begin{itemize}
+        \item UCB / optimism, count-based bonuses, curiosity / intrinsic motivation
+        \item the answer for hard-exploration, sparse-reward tasks SAC struggles on
+    \end{itemize}
+    \item \textbf{Further out:}
+    \begin{itemize}
+        \item \textbf{Offline RL:} on a fixed buffer the entropy bonus does \emph{not} save you --- SAC suffers DDPG's OOD-action extrapolation error (motivates BCQ/CQL)
+        \item \textbf{Real-world robot learning:} SAC is the workhorse for from-scratch robots (quadrupeds, dexterous hands) --- revisited there
+    \end{itemize}
+    \item Takeaway: entropy is \emph{one} answer to exploration; the next lecture covers the rest
+\end{itemize}
+\end{frame}
+% ---- sections/continuous-control-2/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Soft Actor-Critic: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+\footnotesize
+\begin{thebibliography}{99}
+
+\bibitem{haarnoja2018saca}\hypertarget{ref:1}{}
+Haarnoja, T., Zhou, A., Abbeel, P., \& Levine, S. (2018).
+\newblock Soft Actor-Critic: Off-Policy Maximum Entropy Deep RL with a Stochastic Actor (SAC v1).
+\newblock \emph{ICML} 2018, PMLR 80, 1861--1870; arXiv:1801.01290.
+
+\bibitem{haarnoja2018sacb}\hypertarget{ref:2}{}
+Haarnoja, T., Zhou, A., Hartikainen, K., et al.\ (2018).
+\newblock Soft Actor-Critic Algorithms and Applications (SAC v2 / automatic temperature).
+\newblock arXiv:1812.05905.
+
+\bibitem{levine2018control}\hypertarget{ref:3}{}
+Levine, S. (2018).
+\newblock Reinforcement Learning and Control as Probabilistic Inference: Tutorial and Review.
+\newblock arXiv:1805.00909.
+
+\bibitem{lillicrap2015ddpg}\hypertarget{ref:4}{}
+Lillicrap, T. P., Hunt, J. J., Pritzel, A., et al.\ (2015).
+\newblock Continuous Control with Deep Reinforcement Learning (DDPG).
+\newblock arXiv:1509.02971; \emph{ICLR} 2016.
+
+\bibitem{fujimoto2018td3}\hypertarget{ref:5}{}
+Fujimoto, S., van Hoof, H., \& Meger, D. (2018).
+\newblock Addressing Function Approximation Error in Actor-Critic Methods (TD3).
+\newblock \emph{ICML} 2018, PMLR 80, 1587--1596; arXiv:1802.09477.
+
+\bibitem{mnih2015dqn}\hypertarget{ref:6}{}
+Mnih, V., Kavukcuoglu, K., Silver, D., et al.\ (2015).
+\newblock Human-Level Control through Deep Reinforcement Learning (DQN).
+\newblock \emph{Nature}, 518(7540), 529--533.
+
+\bibitem{haarnoja2017sql}\hypertarget{ref:7}{}
+Haarnoja, T., Tang, H., Abbeel, P., \& Levine, S. (2017).
+\newblock Reinforcement Learning with Deep Energy-Based Policies (Soft Q-Learning).
+\newblock \emph{ICML} 2017, PMLR 70, 1352--1361; arXiv:1702.08165.
+
+\bibitem{levine2016grasping}\hypertarget{ref:8}{}
+Levine, S., Pastor, P., Krizhevsky, A., \& Quillen, D. (2016).
+\newblock Learning Hand-Eye Coordination for Robotic Grasping with Deep Learning and Large-Scale Data Collection.
+\newblock arXiv:1603.02199.
+
+\bibitem{kuznetsov2020tqc}\hypertarget{ref:9}{}
+Kuznetsov, A., Shvechikov, P., Grishin, A., \& Vetrov, D. (2020).
+\newblock Controlling Overestimation Bias with Truncated Mixture of Continuous Distributional Quantile Critics (TQC).
+\newblock \emph{ICML} 2020, PMLR 119, 5556--5566; arXiv:2005.04269.
+
+\bibitem{chen2021redq}\hypertarget{ref:10}{}
+Chen, X., Wang, C., Zhou, Z., \& Ross, K. (2021).
+\newblock Randomized Ensembled Double Q-Learning: Learning Fast Without a Model (REDQ).
+\newblock \emph{ICLR} 2021; arXiv:2101.05982.
+
+\bibitem{hiraoka2021droq}\hypertarget{ref:11}{}
+Hiraoka, T., Imagawa, T., Hashimoto, T., Onishi, T., \& Tsuruoka, Y. (2021).
+\newblock Dropout Q-Functions for Doubly Efficient Reinforcement Learning (DroQ).
+\newblock \emph{ICLR} 2022; arXiv:2110.02034.
+
+\bibitem{garg_csc2621}\hypertarget{ref:12}{}
+Garg, A. CSC2621: Reinforcement Learning in Robotics, University of Toronto.
+\newblock \url{https://animesh.garg.tech/CSC2621-W20/}
+
+\end{thebibliography}
+\end{frame}
+
+\begin{frame}{References}
+These slides have been adapted from
+\begin{itemize}
+    \item Animesh Garg, \href{https://animesh.garg.tech/CSC2621-W20/}{CSC2621: Reinforcement Learning in Robotics}, University of Toronto \textbf{\rref{12}}
+    \item Primary papers: Haarnoja 2018a \textbf{\rref{1}} (SAC v1), Haarnoja 2018b \textbf{\rref{2}} (SAC v2), Levine 2018 \textbf{\rref{3}} (control as inference)
+\end{itemize}
+\end{frame}
+
+\end{document}

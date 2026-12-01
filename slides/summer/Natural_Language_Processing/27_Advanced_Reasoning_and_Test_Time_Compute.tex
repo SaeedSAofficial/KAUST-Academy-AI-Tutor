@@ -1,0 +1,1781 @@
+% Slide text of the official KAUST Academy deck Natural_Language_Processing/27_Advanced_Reasoning_and_Test_Time_Compute.pdf
+% Flattened from LaTeX/Natural_Language_Processing/27_Advanced_Reasoning_and_Test_Time_Compute.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Advanced Reasoning and Test-Time Compute
+\documentclass[10pt, aspectratio=169]{beamer}
+
+\title[Advanced Reasoning]{Advanced Reasoning and Test-Time Compute}
+\subtitle{Search, Reward Models, Exact Verification, Self-Correction, and Planning}
+
+\begin{document}
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/advanced-reasoning/motivation ----
+\section{Motivation}
+
+\begin{frame}{Same Weights, 74\% or 93\%}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.62\textwidth}
+        \begin{itemize}\itemsep0.55em
+            \item OpenAI's o1 on AIME 2024 mathematics problems. GPT-4o solves 12\%. o1 solves \textbf{74\% to 93\%, depending on inference settings}.
+            \item The ladder: 74\% with one sample, 83\% with a vote over 64 samples, 93\% when a learned scorer re-ranks 1,000 samples.
+            \item Nothing in the model changed between those three numbers. What changed is \alert{how many candidates were generated} and \alert{what chose among them}.
+            \item One reading: test-time scaling is ``a new axis for scaling compute''. The plot on the right is linear in the \emph{logarithm} of compute, so each constant gain costs a multiple.
+        \end{itemize}
+        \column{0.35\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{images/advanced-reasoning/metacot_o1_inference.png}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Range and GPT-4o baseline: Wolfe, ``Demystifying Reasoning Models'' (Feb 2025). Per-setting ladder: OpenAI, ``Learning to reason with LLMs'' (Sep 2024). Quote: Hoogland, ``o1: A Technical Primer'' (Dec 2024). Plot: OpenAI's o1 launch figure as reproduced in Xiang et al., \href{https://arxiv.org/abs/2501.04682}{arXiv:2501.04682}, Figure 9.}
+\end{frame}
+
+\begin{frame}{One Idea, Told Ten Times}
+    \begin{itemize}\itemsep0.4em
+        \item Every method today has the same two parts: \textbf{generate} candidates, then \textbf{select or correct} them.
+        \item Generation is cheap to scale. The question is always what does the selecting.
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.6cm}}
+        \toprule
+        \textbf{The checker is} & \textbf{Examples} & \textbf{What happens as compute grows} \\
+        \midrule
+        \rowcolor{KAUSTcyan!12} \textbf{Exact} & unit tests, Lean, a classical planner, a robust answer grader & coverage turns into accuracy. Search works \\
+        \textbf{A model} & a reward model, an LLM judge, the model's own critique & gains plateau, over-optimise, or get hacked \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item The 2025 to 2026 shift: the industry moved the checker \emph{inside training} and left the user an \textbf{effort dial}.
+    \end{itemize}
+    \vspace{0.1em}
+    \takeaway{Compute spent at inference is only as useful as the signal that selects or corrects what it produces.}
+\end{frame}
+
+\begin{frame}{Today's Map: One Loop, Ten Questions}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\small,
+        blk/.style={draw, rounded corners=2pt, minimum width=3.0cm, minimum height=0.8cm, align=center},
+        note/.style={align=left, text width=4.1cm, font=\footnotesize},
+        arr/.style={-{Stealth}, thick, KAUSTblue}]
+        \node[blk, fill=KAUSTcyan!20] (gen) at (0,3.6) {\textbf{Generate}};
+        \node[blk, fill=darkorange!20] (ver) at (0,1.8) {\textbf{Verify and select}};
+        \node[blk, fill=gray!12] (rev) at (0,0) {\textbf{Revise and plan}};
+        \draw[-{Stealth}, thick] (gen) -- (ver);
+        \draw[-{Stealth}, thick] (ver) -- (rev);
+        \draw[-{Stealth}, thick] (rev.west) to[out=180, in=180, looseness=1.2] (gen.west);
+        \draw[dashed, gray] (-2.6,-0.75) rectangle (2.0,4.35);
+        \node[font=\scriptsize, gray] at (0,-1.0) {9. can the whole loop be learned?};
+        \node[note, anchor=west] (n1) at (2.5,4.1) {\textbf{1. How does thinking scale?}\\Test-time compute};
+        \node[note, anchor=west] (n2) at (2.5,3.1) {\textbf{2, 3. How to structure it?}\\Chains, trees, graphs, search};
+        \node[note, anchor=west] (n4) at (2.5,2.0) {\textbf{4. What scores a step?}\\Process and outcome rewards};
+        \node[note, anchor=west] (n5) at (2.5,0.95) {\textbf{5, 6. Can the check be exact?}\\Code, symbolic tools, Lean};
+        \node[note, anchor=east] (n7) at (-3.3,2.6) {\textbf{7. Can a model fix itself?}\\Self-correction and its failures};
+        \node[note, anchor=east] (n8) at (-3.3,1.3) {\textbf{8. Can it plan?}\\Planning with a verifier};
+        \node[note, anchor=east] (n10) at (-3.3,-0.1) {\textbf{10. Where do models stand?}\\Reasoning paradigms in 2026};
+        \draw[arr] (n1.west) -- (gen.east);
+        \draw[arr] (n2.west) -- (gen.south east);
+        \draw[arr] (n4.west) -- (ver.east);
+        \draw[arr] (n5.west) -- (ver.south east);
+        \draw[arr] (n7.east) -- (-2.25,2.0);
+        \draw[arr] (n8.east) -- (rev.north west);
+        \draw[arr] (n10.east) -- (-2.6,-0.1);
+    \end{tikzpicture}\end{adjustbox}
+\end{frame}
+% ---- sections/advanced-reasoning/learning_outcomes ----
+\section{Learning Outcomes}
+
+\begin{frame}{Learning Outcomes}
+    By the end of this session, you should be able to:
+    \vspace{0.2em}
+    \begin{itemize}\itemsep0.2em
+        \item \textbf{Explain} why test-time compute scales log-linearly, and why the verifier bounds it.
+        \item \textbf{Compare} Least-to-Most and Graph-of-Thought with chains and trees, and rank selectors beyond the vote.
+        \item \textbf{Analyse} best-of-N, beam-style search and MCTS, and when search beats sampling.
+        \item \textbf{Contrast} process and outcome reward models, at inference and inside RL.
+        \item \textbf{Describe} how code execution, symbolic engines and Lean make a check exact.
+        \item \textbf{Diagnose} when Self-Refine, Reflexion and related loops help, and when they fail.
+        \item \textbf{Evaluate} planning claims and the 2026 reasoning models from public evidence.
+    \end{itemize}
+    \vspace{0.1em}
+    {\footnotesize \textbf{Prerequisite knowledge:} chain-of-thought prompting, self-consistency, Tree-of-Thought, PAL, pass@$k$; outcome and process reward models, reward over-optimisation, RL with verifiable rewards, GRPO; DeepSeek-R1 and R1-Zero's ``aha moment''; overthinking and the Illusion of Thinking; unfaithful and monitorable chain-of-thought traces; compute-optimal and over-trained scaling.\par}
+\end{frame}
+% Part 1: spending compute at inference
+% ---- sections/advanced-reasoning/test_time_compute ----
+\section{Scaling Reasoning with Test-Time Compute}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Test-Time Compute}
+
+    \vspace{1em}
+    \normalsize If a model may think for longer, how much does it gain, and what decides the limit?
+\end{frame}
+
+\begin{frame}{Why Intermediate Tokens Help, and Four Ways to Spend Them}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Theory.} A constant-size transformer can solve any problem solvable by a boolean circuit of size $T$ by generating $O(T)$ intermediate tokens. Tokens buy \emph{serial computation}.
+        \item \textbf{The catch.} Errors compound. With a per-step error $\epsilon$, a chain of $T$ steps is right with probability $(1-\epsilon)^T$. For $\epsilon=0.01$ and $T=128$ that is 0.276.
+        \item So a long generation needs \emph{checking}. A meta-generator $y\sim\mathcal{G}(y\mid x,\,g_1,\dots,g_G,\phi)$ wraps one or more generators $g_i$ in a strategy:
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lll}
+        \toprule
+        \textbf{Pattern} & \textbf{Examples} & \textbf{What it adds} \\
+        \midrule
+        Chained & chain-of-thought, decomposition & depth, but no exploration of the output space \\
+        Parallel & best-of-N, voting & width \\
+        Tree search & beam search, REBASE, MCTS & width, guided step by step \\
+        Refinement & self-correction, trained correctors & depth, guided by feedback \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Li et al. (ICLR 2024), as presented in Zhou, ``LLM Reasoning,'' Stanford CS25 (Apr 2025). Welleck, CMU 11-711 ``Decoding Algorithms'' (Sep 2025). Welleck et al., ``From Decoding to Meta-Generation,'' \href{https://arxiv.org/abs/2406.16838}{arXiv:2406.16838}, and NeurIPS 2024 tutorial slides.}
+\end{frame}
+
+\begin{frame}{Coverage Is Not Accuracy}
+    \begin{itemize}\itemsep0.35em
+        \item Sample $k$ answers. \textbf{Coverage} $c(k)$ is the fraction of problems where at least one is right, measured as pass@$k$. It fits
+        \[
+            c(k)\approx \exp\!\big(a\,k^{b}\big)
+        \]
+        \item Coverage grows roughly \textbf{log-linearly over four orders of magnitude}.
+        \begin{itemize}\itemsep0.15em
+            \item SWE-bench Lite, DeepSeek-Coder-V2: 15.9\% with 1 sample, \textbf{56\% with 250}. Single-sample state of the art then: 43\%.
+        \end{itemize}
+        \item \alert{The selection gap.} Without an automatic verifier, majority voting and reward models plateau after a few hundred samples.
+    \end{itemize}
+    \vspace{0.1em}
+    \takeaway{\textbf{2026, open-ended domains} (medicine, law, writing): ``the candidate pool is not the bottleneck, choosing from it is.'' Reward models correlate with true quality at only $\rho\approx0.12$.}
+    \src{Brown et al., ``Large Language Monkeys,'' \href{https://arxiv.org/abs/2407.21787}{arXiv:2407.21787}. Romano et al., ``Test-Time Scaling in the Wild,'' \href{https://arxiv.org/abs/2608.18931}{arXiv:2608.18931}.}
+\end{frame}
+
+\begin{frame}{How Should a Budget Be Spent? It Depends on Difficulty}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.44\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.54\textheight,keepaspectratio]{images/advanced-reasoning/snell_fig9_revisions_panel.png}
+
+        {\scriptsize Lines: a small model with more inference compute, from easiest (top) to hardest questions. Stars: a larger pre-trained model.}
+        \column{0.54\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Compute-optimal strategy:} per question, pick the method and settings that maximise expected accuracy for the budget. It matches best-of-N with about \textbf{4$\times$ less compute}.
+            \item Easy questions prefer sequential revision, harder ones a mix with parallel search. On the hardest bin nothing helps.
+            \item \textbf{Against parameters.} Let $R$ be inference tokens over pre-training tokens. If $R\ll1$, test-time compute wins on easy and medium questions. If $R\gg1$, pre-train more.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{``Beats a 14$\times$ larger model'' holds only where the small model already has non-trivial success.}
+    \src{Snell et al., ``Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters,'' \href{https://arxiv.org/abs/2408.03314}{arXiv:2408.03314}, Figure 9 (left panel).}
+\end{frame}
+
+\begin{frame}{Inference Has Its Own Scaling Laws}
+    \begin{itemize}\itemsep0.55em
+        \item \textbf{Small models can be compute-optimal.} Llemma-7B with tree search consistently beats Llemma-34B on MATH. Larger models win only after smaller ones saturate.
+        \item \textbf{No strategy dominates.} A replication over 30B generated tokens, 8 open models and 4 datasets finds no single best test-time strategy.
+        \item \textbf{2026: training and inference are one budget.} Train-to-Test laws optimise model size, training tokens and inference samples together. Once inference cost is counted, the optimum shifts ``radically into the overtraining regime''.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{Three steps. Chinchilla optimises training FLOPs. Wu et al. optimise inference FLOPs for a given model. Train-to-Test optimises both, and lands on over-trained small models.}
+    \src{Wu et al., ``Inference Scaling Laws,'' \href{https://arxiv.org/abs/2408.00724}{arXiv:2408.00724}. Agarwal et al., ``The Art of Scaling Test-Time Compute for LLMs,'' \href{https://arxiv.org/abs/2512.02008}{arXiv:2512.02008}. Roberts et al., ``Test-Time Scaling Makes Overtraining Compute-Optimal,'' \href{https://arxiv.org/abs/2604.01411}{arXiv:2604.01411}.}
+\end{frame}
+
+\begin{frame}{Reinforcement Learning Makes Long Chains Productive}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.46\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.0cm, height=5.4cm, bar width=0.34cm,
+                ymin=40, ymax=105, ylabel={\scriptsize accuracy (\%), no tools},
+                symbolic x coords={AIME 2024, AIME 2025, GPQA Diamond}, xtick=data,
+                x tick label style={font=\scriptsize}, y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\tiny},
+                legend style={font=\tiny, at={(0.5,1.02)}, anchor=south, legend columns=3, draw=none},
+                axis lines=left, enlarge x limits=0.25]
+                \addplot[fill=gray!35, draw=gray] coordinates {(AIME 2024,56.3) (AIME 2025,50.4) (GPQA Diamond,67.1)};
+                \addplot[fill=KAUSTcyan!45, draw=KAUSTcyan!70!black] coordinates {(AIME 2024,80.4) (AIME 2025,80.0) (GPQA Diamond,73.1)};
+                \addplot[fill=darkorange!60, draw=darkorange!80!black] coordinates {(AIME 2024,95.8) (AIME 2025,92.5) (GPQA Diamond,80.1)};
+                \addlegendentry{low}
+                \addlegendentry{medium}
+                \addlegendentry{high effort}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize gpt-oss-120b at three reasoning-effort levels}
+        \column{0.52\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item Prompting a model to think longer does little. \textbf{Training it with outcome rewards} is what makes length pay.
+            \item \textbf{DeepSeek-R1-Zero,} AIME 2024: 77.9\% pass@1, 86.7\% with a vote over 16. Parallel scaling still stacks on top.
+            \item \textbf{Kimi k1.5:} long-context RL reaches AIME 77.5.
+            \item \textbf{Qwen3, Gemini 2.5, gpt-oss:} smooth gains as the thinking budget grows.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{OpenAI, gpt-oss model card, \href{https://arxiv.org/abs/2508.10925}{arXiv:2508.10925}. DeepSeek-AI, ``DeepSeek-R1,'' \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948} (v2 numbers). Kimi Team, ``Kimi k1.5,'' \href{https://arxiv.org/abs/2501.12599}{arXiv:2501.12599}. Qwen3 Technical Report, \href{https://arxiv.org/abs/2505.09388}{arXiv:2505.09388}.}
+\end{frame}
+
+\begin{frame}{But Longer Is Not Always Better}
+    \begin{itemize}\itemsep0.45em
+        \item \textbf{Within a trained model, length is a noisy signal.} For QwQ, R1 and LIMO, correct solutions are often \emph{shorter} than incorrect ones.
+        \item \textbf{An inverted U.} Accuracy peaks at an optimal chain length. It grows with difficulty and \emph{shrinks} with capability.
+        \item \textbf{Attractors (2026).} 53.8\% of sequential scaling runs enter, within four iterations, a set of answers they never leave. Mixing models lowers that rate by 21.2 points.
+        \item \textbf{Inverse scaling.} With longer reasoning, nine models get worse on some tasks.
+        \item \textbf{Knowledge tasks.} More thinking often adds hallucinations. It cannot add facts.
+    \end{itemize}
+    \vspace{0.1em}
+    \takeaway{Chain length is an allocation problem. Too long wastes tokens and can lower accuracy; switching thoughts too often fails as well.}
+    \src{Zeng et al., \href{https://arxiv.org/abs/2502.12215}{arXiv:2502.12215}. Wu et al., ``When More is Less,'' \href{https://arxiv.org/abs/2502.07266}{arXiv:2502.07266}. Rance et al., \href{https://arxiv.org/abs/2609.39632}{arXiv:2609.39632}. Gema, H\"agele et al., \href{https://arxiv.org/abs/2507.14417}{arXiv:2507.14417}. Knowledge tasks: \href{https://arxiv.org/abs/2509.06861}{arXiv:2509.06861}. Switching thoughts: Wang et al., \href{https://arxiv.org/abs/2501.18585}{arXiv:2501.18585}.}
+\end{frame}
+
+\begin{frame}{Controlling the Budget: From Forcing to Training}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.4\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/advanced-reasoning/s1_budget_forcing.png}
+        \column{0.58\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{s1: budget forcing at decode time.} To cap thinking, append the end-of-thinking delimiter. To extend it, suppress the delimiter and append ``Wait''.
+            \begin{itemize}\itemsep0.1em
+                \item AIME24 rises from 50\% to 57\%, then ``eventually flattens out''.
+            \end{itemize}
+            \item \textbf{L1: train the length in.} The prompt says ``Think for $N$ tokens'', and the reward penalises missing it:
+            \[
+                r=\mathbb{1}(y=y_{\text{gold}})-\alpha\,|n_{\text{gold}}-n_y|
+            \]
+            \begin{itemize}\itemsep0.1em
+                \item 20 to 25 points above budget forcing at equal length. Mean length error about 3\%.
+            \end{itemize}
+            \item Trained control beats decode-time intervention. Production systems took the same road.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Muennighoff et al., ``s1: Simple test-time scaling,'' \href{https://arxiv.org/abs/2501.19393}{arXiv:2501.19393}, Figure 1. Aggarwal and Welleck, ``L1: Controlling How Long A Reasoning Model Thinks With RL,'' \href{https://arxiv.org/abs/2503.04697}{arXiv:2503.04697}.}
+\end{frame}
+
+\begin{frame}{From Token Budgets to Effort Dials (October 2026)}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{6.2cm}}
+        \toprule
+        \textbf{Provider} & \textbf{Control} & \textbf{Note} \\
+        \midrule
+        Anthropic & adaptive thinking plus effort: low to max & token budgets are rejected on Claude 4.7 and later \\
+        OpenAI & \texttt{reasoning.effort}: none to max & reasoning tokens are hidden but billed as output \\
+        Google & \texttt{thinking\_level}: minimal to high & thought tokens count against the output limit \\
+        xAI & effort: low to xhigh & cannot be switched off. On the multi-agent model, effort sets \emph{how many agents collaborate} \\
+        Open weights & Qwen3 \texttt{/think}, gpt-oss ``Reasoning: low'' & DeepSeek-V4.1-Flash: effort from 1 to 100 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item Three generations of control: decode-time forcing, trained length conditioning, then a \textbf{coarse dial with the model deciding} how much to think.
+    \end{itemize}
+    \src{Anthropic, extended thinking and effort documentation. OpenAI, reasoning models guide. Google, Gemini API thinking documentation. xAI, reasoning guide. Qwen3 blog (Apr 2025). DeepSeek-V4.1-Flash release note (Sep 2026). All accessed 3 Oct 2026.}
+\end{frame}
+
+\begin{frame}{Test-Time Compute: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Test-time compute is \textbf{generation plus selection}. Coverage is the upper bound. The verifier decides how much of it you keep.
+        \item Gains are \textbf{log-linear}, depend on difficulty, and are bounded by the base model.
+        \item \textbf{Outcome-reward RL} is what turned longer chains into better answers. Within a trained model, length alone is a noisy signal.
+        \item The interface settled on \textbf{effort dials}. The research question moved from ``does it scale?'' to ``how do we allocate, verify and bound it?''
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} Tokens can be spent in one chain, many chains, a tree or a graph. Which structure, and does the choice still matter?}
+\end{frame}
+% ---- sections/advanced-reasoning/cot_evolution ----
+\section{The Evolution of Chain-of-Thought}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Chain-of-Thought Evolution}
+
+    \vspace{1em}
+    \normalsize One chain, many chains, a tree or a graph: what does each structure buy?
+\end{frame}
+
+\begin{frame}{The Family in One Picture}
+    \centering
+    \includegraphics[width=\linewidth,height=0.54\textheight,keepaspectratio]{images/advanced-reasoning/got_fig1_topologies.png}
+    \begin{itemize}\itemsep0.3em
+        \item Read the family as shapes: a \textbf{path} (CoT), a \textbf{bundle} (Self-Consistency), a \textbf{planned sequence} (Least-to-Most), a \textbf{tree} (ToT), a \textbf{graph} (GoT).
+        \item Each step adds one operation: vote, decompose, backtrack, aggregate. Each also needs something to \emph{score} thoughts.
+    \end{itemize}
+    \src{Besta et al., ``Graph of Thoughts: Solving Elaborate Problems with Large Language Models,'' AAAI 2024, \href{https://arxiv.org/abs/2308.09687}{arXiv:2308.09687}, Figure 1.}
+\end{frame}
+
+\begin{frame}{A Ladder of Selectors}
+    \begin{itemize}\itemsep0.3em
+        \item A vote counts answers. What if the output is free text, or the majority is wrong?
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}p{5.6cm}}
+        \toprule
+        \textbf{Selector} & \textbf{How it chooses} & \textbf{Evidence} \\
+        \midrule
+        Self-Consistency & unweighted vote on the final answer & GSM8K with PaLM 2-L: greedy 85.7, vote 90.4 \\
+        Universal Self-Consistency & the LLM reads all candidates and picks ``the most consistent'' & 90.2 on the same task. Also works on summaries and SQL, with no execution \\
+        Verifier-weighted vote (DIVERSE) & a trained verifier weights each vote, step-aware & GSM8K 74.4 to 83.2 \\
+        \rowcolor{KAUSTcyan!12} Exact verifier & tests, execution, a proof checker & the plateau disappears. Coverage becomes accuracy \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Chen et al., ``Universal Self-Consistency for LLM Generation,'' \href{https://arxiv.org/abs/2311.17311}{arXiv:2311.17311}, Table 1. Li et al., ``Making LLMs Better Reasoners with Step-Aware Verifier,'' \href{https://arxiv.org/abs/2206.02336}{arXiv:2206.02336}. Brown et al., \href{https://arxiv.org/abs/2407.21787}{arXiv:2407.21787}.}
+\end{frame}
+
+\begin{frame}{Least-to-Most: Chain-of-Thought with a Planner}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Problem:} CoT fails on problems \emph{harder than its demonstrations}.
+            \item \textbf{Method:} two prompted stages, no training. \emph{Decompose} into easier subproblems, then \emph{solve} them in order, each answer feeding the next.
+            \item \textbf{SCAN, length split:} 99.7\% with 14 exemplars. CoT reaches 16.2\%.
+            \item \textbf{The limit:} decomposition prompts transfer poorly across domains. Almost every failed GSM8K problem becomes solvable with a hand-written decomposition.
+        \end{itemize}
+        \column{0.47\textwidth}
+        \centering
+        \small
+        \textbf{Last-letter concatenation, accuracy (\%)}
+
+        \vspace{0.3em}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+            \toprule
+            \textbf{List length} & \textbf{4} & \textbf{8} & \textbf{12} \\
+            \midrule
+            Standard prompt & 0.0 & 0.0 & 0.0 \\
+            Chain-of-thought & 84.2 & 50.2 & 31.8 \\
+            \rowcolor{KAUSTcyan!12} Least-to-Most & 94.0 & 83.0 & 74.0 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.6em}
+        \takeaway{Its value is \textbf{easy-to-hard generalisation}, not average accuracy. On GSM8K the gain appears only at 5 or more steps: 45.2 against 39.1.}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Zhou et al., ``Least-to-Most Prompting Enables Complex Reasoning in Large Language Models,'' ICLR 2023, \href{https://arxiv.org/abs/2205.10625}{arXiv:2205.10625}, Tables 4, 8 and 12. Model: code-davinci-002.}
+\end{frame}
+
+\begin{frame}{From Tree to Graph of Thoughts}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Why a graph?} A tree can branch and backtrack, but it cannot \emph{merge} two good partial results.
+        \item \textbf{Formalism.} Thoughts are vertices. Three transformations: \emph{generate} (as in ToT), \emph{aggregate} $k$ thoughts into one, \emph{refine} a thought in a loop.
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        \textbf{Scheme, at total cost $\Theta(N)$} & \textbf{Latency} & \textbf{Volume of a thought} \\
+        \midrule
+        Chain-of-thought & $N$ & $N$ \\
+        Self-Consistency, $k$ chains & $N/k$ & $N/k$ \\
+        Tree-of-Thought, $k$-ary tree & $\log_k N$ & $O(\log_k N)$ \\
+        \rowcolor{KAUSTcyan!12} Graph-of-Thought & $\log_k N$ & $N$ \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \emph{Volume}: how many earlier thoughts can influence a thought. Only the graph gets low latency \emph{and} high volume.
+        \item Sorting 128 numbers with GPT-3.5: median error 62\% lower than ToT, at more than 31\% lower cost.
+    \end{itemize}
+    \src{Besta et al., \href{https://arxiv.org/abs/2308.09687}{arXiv:2308.09687}, Section 3 and Table 2.}
+\end{frame}
+
+\begin{frame}{When Does Chain-of-Thought Help at All?}
+    \centering
+    \includegraphics[width=0.9\linewidth,height=0.52\textheight,keepaspectratio]{images/advanced-reasoning/sprague_fig1_meta_analysis.png}
+    \begin{itemize}\itemsep0.3em
+        \item A meta-analysis of 1,218 comparisons from 110 papers, plus 20 datasets on 14 models.
+        \item Average gain: \textbf{maths +12.3, symbolic +14.2, logic +6.9}. Everything else: +0.7.
+        \item And where CoT helps, a planner plus a real \emph{tool} solver beats it. CoT is mostly symbolic execution, done badly.
+    \end{itemize}
+    \src{Sprague et al., ``To CoT or not to CoT?'' ICLR 2025, \href{https://arxiv.org/abs/2409.12183}{arXiv:2409.12183}, Figure 1. This studies \emph{prompted} CoT on 2024 models.}
+\end{frame}
+
+\begin{frame}{What Reasoning Models Made Obsolete}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.05}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{10.4cm}}
+        \toprule
+        \textbf{Status in 2026} & \textbf{Technique and evidence} \\
+        \midrule
+        \textbf{Superseded} & \emph{``Think step by step.''} On GPQA Diamond it changes o3-mini and o4-mini by about +0.03 and costs 20 to 80\% more time. On Gemini Flash 2.5 it hurts \\
+        \textbf{Superseded} & \emph{Few-shot CoT exemplars.} ``Few-shot prompting consistently degrades'' R1. Five shots lowered o1-preview on MedQA \\
+        \rowcolor{KAUSTcyan!12} \textbf{Still useful} & \emph{Voting and ensembling}, and explicit instructions on format and constraints \\
+        \textbf{Moved inside the model} & \emph{Decomposition and search.} With thought and answer sampled together, ``the model can learn a search algorithm'' \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item These structures were hand-designed. RL-trained models learn the structure inside one chain.
+    \end{itemize}
+    \src{Meincke et al., ``The Decreasing Value of Chain of Thought in Prompting,'' \href{https://arxiv.org/abs/2506.07142}{arXiv:2506.07142}. DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}. Nori et al., ``From Medprompt to o1,'' \href{https://arxiv.org/abs/2411.03590}{arXiv:2411.03590}. Welleck, CMU 11-711 (Nov 2025).}
+\end{frame}
+
+\begin{frame}{Chain-of-Thought Evolution: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item The family is a sequence of shapes: \textbf{path, bundle, planned sequence, tree, graph}.
+        \item Selectors climb a ladder: \textbf{vote, model pick, trained verifier, exact verifier}. Voting survives into the reasoning-model era. Prompted and few-shot CoT do not.
+        \item Least-to-Most buys \textbf{length generalisation}. Graph-of-Thought buys \textbf{aggregation}.
+        \item Prompted CoT helps mainly on \textbf{maths and symbolic} tasks, where a tool does better still.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{block}{Zhou's four-line summary (2025)}
+        Reasoning beats no reasoning. RL fine-tuning beats SFT. Aggregating several answers beats one answer. Retrieval plus reasoning beats reasoning alone.
+    \end{block}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} Trees and graphs need a rule for which thought to expand. That rule is \emph{search}, and it needs a scorer.}
+\end{frame}
+% ---- sections/advanced-reasoning/search ----
+\section{Search-Based Reasoning}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Search-Based Reasoning}
+
+    \vspace{1em}
+    \normalsize Given a scorer, is it better to sample many answers or to search step by step?
+\end{frame}
+
+\begin{frame}{Three Ways to Use a Verifier}
+    \centering
+    \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/advanced-reasoning/hf_search_strategies.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Best-of-N:} score each full solution once, keep the best.
+        \item \textbf{Beam search:} score every \emph{step} with a process reward model. Keep the top $N/M$, expand each $M$ ways.
+        \item \textbf{DVTS:} split the budget into $N/M$ independent subtrees. Less exploitation, more diversity.
+    \end{itemize}
+    \src{Figure: Beeching, Tunstall and Rush (Hugging Face), ``Scaling test-time compute with open models'' (2024). Beam search with a process reward model follows Snell et al., \href{https://arxiv.org/abs/2408.03314}{arXiv:2408.03314}.}
+\end{frame}
+
+\begin{frame}{Aggregation, and Why It Saturates}
+    \begin{itemize}\itemsep0.05em
+        \item With samples $y^{(1)},\dots,y^{(N)}$, answers $a_i$ and a scorer $v$:
+        \[
+            \underbrace{\arg\max_{y^{(i)}} v\big(y^{(i)}\big)}_{\text{best-of-N}}
+            \qquad
+            \underbrace{\arg\max_a \sum_{i} \mathbb{1}[a_i=a]}_{\text{majority vote}}
+            \qquad
+            \underbrace{\arg\max_a \sum_{i} v\big(y^{(i)}\big)\,\mathbb{1}[a_i=a]}_{\text{weighted vote}}
+        \]
+        \item \textbf{A limit theorem.} As $N\to\infty$, voting accuracy converges to a value fixed by the generator $g$ and the scorer $v$. To pass it, improve $v$ or $g$.
+        \item \textbf{Best-of-N is optimisation against a proxy}: as $N$ grows, the \emph{true} reward rises, peaks, then \alert{falls}, because a large enough $N$ selects what fools the scorer.
+        \item \textbf{A ceiling from false positives.} Resampling cannot lower a verifier's false-positive rate. The optimal number of attempts is then rarely above 10.
+    \end{itemize}
+    \vspace{0.1em}
+    \src{Welleck, CMU 11-711 (Nov 2025). Wu et al., \href{https://arxiv.org/abs/2408.00724}{arXiv:2408.00724}, Theorem 2. Gao, Schulman and Hilton, ``Scaling Laws for Reward Model Overoptimization,'' \href{https://arxiv.org/abs/2210.10760}{arXiv:2210.10760}. Stroebl, Kapoor and Narayanan, \href{https://arxiv.org/abs/2411.17501}{arXiv:2411.17501} (abstract).}
+\end{frame}
+
+\begin{frame}{Search Is Not Uniformly Better than Sampling}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.46\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{images/advanced-reasoning/hf_methods_all.png}
+
+        {\scriptsize Llama 3.2 1B on MATH-500, with an 8B process reward model}
+        \column{0.52\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{At small budgets, beam search wins.} Beam with 4 generations matches best-of-N with 16. Beam with 16 matches best-of-N with 256.
+            \item \textbf{At large budgets on easy problems, it loses.} The beam over-exploits the reward model. DVTS restores diversity.
+            \item \textbf{REBASE} spreads the budget by score, $W_j\propto e^{R(n_j)/T_b}$, with no rollouts. About 7$\times$ less compute than sampling.
+            \item A 3B model with the right strategy per difficulty passes Llama 3.1 70B, with about 22$\times$ fewer parameters.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Beeching, Tunstall and Rush (Hugging Face), ``Scaling test-time compute with open models'' (2024). Snell et al., \href{https://arxiv.org/abs/2408.03314}{arXiv:2408.03314}. Wu et al., \href{https://arxiv.org/abs/2408.00724}{arXiv:2408.00724}.}
+\end{frame}
+
+\begin{frame}{Monte Carlo Tree Search on Text}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{images/advanced-reasoning/rap_mcts_phases.png}
+
+        \vspace{0.2em}
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+            \toprule
+            \textbf{Blocksworld steps} & \textbf{2} & \textbf{4} & \textbf{6} \\
+            \midrule
+            CoT, LLaMA-33B & 0.17 & 0.02 & 0.00 \\
+            CoT, GPT-4 & 0.50 & 0.63 & 0.40 \\
+            \rowcolor{KAUSTcyan!12} RAP, 20 iterations & 1.00 & 0.88 & 0.42 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{The mapping.} A node is a partial trace, its state defined per task. An action is the next step. The value comes from rollouts, self-evaluation or a learned model.
+            \item \textbf{Selection} balances value against novelty:
+            \[
+                a^*=\arg\max_{a}\Big[Q(s,a)+w\sqrt{\tfrac{\ln N(s)}{N(c(s,a))}}\Big]
+            \]
+            \item \textbf{RAP:} one frozen LLM proposes actions and, as the \emph{world model}, predicts the next state.
+            \item A small model with search beats GPT-4 with CoT: 64\% average.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Hao et al., ``Reasoning with Language Model is Planning with World Model,'' EMNLP 2023, \href{https://arxiv.org/abs/2305.14992}{arXiv:2305.14992}, Eq. 1 and Table 1. Rush and Ritter, ``Speculations on Test-Time Scaling'' (2024).}
+\end{frame}
+
+\begin{frame}{rStar-Math: Search as a Data Generator}
+    \centering
+    \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{images/advanced-reasoning/rstar_math_method.png}
+    \begin{itemize}\itemsep0.25em
+        \item \textbf{Each node is text plus Python.} A step whose code fails is dropped. Four rounds of self-evolution improve policy and scorer together.
+        \item \textbf{A preference model, not a value regressor.} Q-values from rollouts are noisy, so train on pairs:
+        $\mathcal L_{\text{ppm}}=-\tfrac14\,\mathbb E\big[\log\sigma\big(r_\theta(x,y^{\text{pos}})-r_\theta(x,y^{\text{neg}})\big)\big]$.
+        \item Qwen2.5-Math-7B on MATH: 58.8\% to \textbf{90.0\%}. AIME 2024: 8 of 15. The model also learned to abandon a flawed approach and backtrack, without being trained to.
+    \end{itemize}
+    \src{Guan et al. (Microsoft Research Asia), ``rStar-Math: Small LLMs Can Master Math Reasoning with Self-Evolved Deep Thinking,'' \href{https://arxiv.org/abs/2501.04519}{arXiv:2501.04519}.}
+\end{frame}
+
+\begin{frame}{Why Frontier Labs Skipped Tree Search}
+    \begin{itemize}\itemsep0.3em
+        \item In late 2024, AlphaZero-style search was a leading guess about how o1 was built. Then came the open recipes.
+        \item \textbf{DeepSeek-R1, ``Unsuccessful Attempts'':}
+        \begin{itemize}\itemsep0.15em
+            \item token generation has an exponentially larger search space than chess or Go
+            \item capping the expansions per node traps the search in local optima
+        \end{itemize}
+        \item \textbf{Kimi k1.5:} planning can be \emph{approximated inside the context}. Thought tokens play the role of a planning budget.
+    \end{itemize}
+    \vspace{0.1em}
+    \takeaway{\textbf{Where explicit search survives:} where a terminal check is cheap and exact (code, formal maths), and as a \emph{generator of training data}.}
+    \src{DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}, Appendix G.2 (v2). Kimi Team, \href{https://arxiv.org/abs/2501.12599}{arXiv:2501.12599}, Sections 2.3 and 4. Rush and Ritter, ``Speculations on Test-Time Scaling'' (2024).}
+\end{frame}
+
+\begin{frame}{Better Selectors for Parallel Samples (2025)}
+    \centering
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/advanced-reasoning/deepconf_online.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{DeepConf: use the model's own confidence.} Score a trace by its \emph{weakest} window. Warm up on 16 traces, then \textbf{stop any trace that drops below the threshold}.
+        \item gpt-oss-120b, AIME 2025, budget 512: majority vote 97.1\%. DeepConf 97.9\% with \textbf{84.7\% fewer tokens}.
+        \item \textbf{GenSelect: let a reasoning model choose} among all candidates in one prompt. QwQ-32B, 64 candidates: majority 68.4\%, GenSelect \textbf{73.4\%}.
+    \end{itemize}
+    \src{Fu et al. (Meta AI, UCSD), ``Deep Think with Confidence,'' \href{https://arxiv.org/abs/2508.15260}{arXiv:2508.15260}. Toshniwal et al. (NVIDIA), ``GenSelect,'' \href{https://arxiv.org/abs/2507.17797}{arXiv:2507.17797}.}
+\end{frame}
+
+\begin{frame}{Search: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Best-of-N, beam search and MCTS differ in \textbf{where the scorer is applied}: once per answer, or once per step.
+        \item Step-level search wins at \textbf{small budgets and on hard problems}. It loses when it over-exploits the scorer.
+        \item Voting and re-ranking \textbf{saturate}. The limit is set by the generator and the scorer, not by $N$.
+        \item Explicit tree search did not become the route to reasoning models. It became a \textbf{data generator}, and a tool where checks are exact.
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} Every method here leaned on a scorer of steps or of answers. How are such scorers built, and can they be trusted?}
+\end{frame}
+% Part 2: the signal that selects
+% ---- sections/advanced-reasoning/reward_models ----
+\section{Process and Outcome Reward Models}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Process vs Outcome Reward Models}
+
+    \vspace{1em}
+    \normalsize Should a scorer judge the final answer or every step, and what happens when a policy trains against it?
+\end{frame}
+
+\begin{frame}{Four Kinds of Scorer}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.05}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{5.4cm}}
+        \toprule
+        \textbf{Model} & \textbf{Predicts} & \textbf{Trained with} \\
+        \midrule
+        Preference reward model (RLHF) & one scalar per sequence & pairwise loss on human comparisons \\
+        \textbf{Outcome reward model (ORM)} & is the final answer correct? & binary cross-entropy on the outcome label \\
+        \rowcolor{KAUSTcyan!12} \textbf{Process reward model (PRM)} & is each \emph{step} correct? & per-step labels at step delimiters \\
+        Value function & expected remaining return & regression on on-policy rollouts \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{-0.3em}
+    \[
+        \mathcal{L}_{\text{ORM}} = y_s \log r_s + (1-y_s)\log(1-r_s)
+        \qquad
+        \mathcal{L}_{\text{PRM}} = \sum_{i=1}^{K} y_{s_i}\log r_{s_i} + (1-y_{s_i})\log(1-r_{s_i})
+    \]
+    \begin{itemize}\itemsep0.3em
+        \item A PRM gives $K$ scores per solution. To rank solutions, reduce them to one: \textbf{product}, \textbf{minimum} or \textbf{last step}. The best choice depends on where the labels came from.
+    \end{itemize}
+    \src{Lambert, RLHF book, reward modelling chapter (accessed Oct 2026). Losses as in Wang et al., ``Math-Shepherd,'' \href{https://arxiv.org/abs/2312.08935}{arXiv:2312.08935}.}
+\end{frame}
+
+\begin{frame}{The Classic Result: Verify Step by Step}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.45\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/advanced-reasoning/lightman_fig3_prm_orm_bon.png}
+        \column{0.53\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{PRM800K:} about 800,000 human labels on the steps of 75,000 solutions to 12,000 MATH problems.
+            \item \textbf{Best-of-1860 on MATH:} PRM 78.2\%, ORM 72.4\%, majority vote 69.6\%. The PRM curve is still rising where the others are flat.
+            \item \textbf{Out of distribution} (recent AP and AMC exams): 72.9, 63.8 and 61.3.
+            \item \textbf{Active learning} made labelling about 2.6$\times$ more efficient. Annotators saw mostly ``convincing wrong-answer'' solutions.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Lightman et al. (OpenAI), ``Let's Verify Step by Step,'' \href{https://arxiv.org/abs/2305.20050}{arXiv:2305.20050}, Figure 3 and Table 1.}
+\end{frame}
+
+\begin{frame}{Step Labels Without Humans}
+    \begin{itemize}\itemsep0.35em
+        \item Human step labels do not scale. \textbf{Monte Carlo labels:} from step $s_i$, sample $N$ completions and check their answers $a_j$ against the truth $a^*$:
+        \[
+            y^{\text{hard}}_{s_i}=\mathbb{1}\big[\exists\, j:\ a_j=a^*\big]
+            \qquad
+            y^{\text{soft}}_{s_i}=\frac{1}{N}\sum_{j=1}^N\mathbb{1}[a_j=a^*]
+        \]
+        \item \alert{What this actually measures.} Not whether the step is valid, but whether \emph{this completer} can finish from here. It is a value estimate.
+        \item \textbf{Implicit PRM:} no step labels at all. Train on outcomes with $r_\theta(\mathbf{y})=\beta\log\frac{\pi_\theta(\mathbf{y})}{\pi_{\text{ref}}(\mathbf{y})}$. Its partial sums are Q-values, and their increments are step rewards.
+        \item \textbf{PRIME} trains policy and implicit PRM together, online. A \emph{static} PRM decays from about 75\% to 45\% accuracy as the policy moves.
+    \end{itemize}
+    \src{Wang et al., ``Math-Shepherd,'' \href{https://arxiv.org/abs/2312.08935}{arXiv:2312.08935}. Yuan et al., ``Free Process Rewards without Process Labels,'' \href{https://arxiv.org/abs/2412.01981}{arXiv:2412.01981}. Cui et al., ``PRIME,'' \href{https://arxiv.org/abs/2502.01456}{arXiv:2502.01456}.}
+\end{frame}
+
+\begin{frame}{Is Your PRM a Process Model, or an Outcome Judge in Disguise?}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.47\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[xbar, width=4.9cm, height=5.6cm, bar width=0.3cm,
+                xmin=0, xmax=112, xlabel={\scriptsize ProcessBench average F1},
+                symbolic y coords={Math-Shepherd PRM,PRM800K PRM,Llama-3.3-70B,GPT-4o,QwQ-32B-Preview,o1-mini}, ytick=data,
+                y tick label style={font=\scriptsize}, x tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\tiny},
+                axis lines=left, enlarge y limits=0.12]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(31.5,Math-Shepherd PRM) (56.5,PRM800K PRM) (58.0,Llama-3.3-70B) (61.9,GPT-4o) (71.5,QwQ-32B-Preview) (87.9,o1-mini)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Task: find the earliest wrong step in 3,400 solutions}
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item Best-of-N rewards a PRM for guessing the \emph{outcome}. \textbf{ProcessBench} asks the real question: where is the first error?
+            \item Trained PRMs \alert{trail prompted critics}. By label source: human 56.5, LLM judge 46.5, Monte Carlo 40.1.
+            \item \textbf{Process-to-outcome drift.} For several PRMs, over 40\% of minimum scores fall on the \emph{final} step.
+            \item That explains the reductions. Monte Carlo PRMs work best with ``last step''. Human-labelled ones with product or minimum.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Zheng et al. (Qwen), ``ProcessBench,'' \href{https://arxiv.org/abs/2412.06559}{arXiv:2412.06559}. Zhang et al. (Qwen), ``The Lessons of Developing Process Reward Models in Mathematical Reasoning,'' \href{https://arxiv.org/abs/2501.07301}{arXiv:2501.07301}, Tables 4 and 5.}
+\end{frame}
+
+\begin{frame}{Verification as Generation}
+    \begin{itemize}\itemsep0.4em
+        \item A discriminative PRM is a classifier with fixed compute. Why not let the verifier \emph{think}?
+        \item \textbf{Generative verifier (GenRM).} Ask ``Is the answer correct?'' and read the probability of ``Yes''. With verification chains $v^{(i)}$, average over $K$ of them:
+        \[
+            r_{\text{MajV@}K}(x,y)=\frac{1}{K}\sum_{i=1}^{K}p_\theta\big(\text{Yes}\mid x,y,v^{(i)}_{\text{CoT}}\big)
+        \]
+        Accuracy rises with $K$. \textbf{The verifier has its own test-time scaling.}
+        \item \textbf{ThinkPRM.} Fine-tune a reasoning model on about 1,000 verification chains. It beats discriminative PRMs trained on 712,000 labels, about 100$\times$ more.
+        \item \textbf{In production recipes.} Kimi k1.5 compared a value-head reward model with a chain-of-thought one on spot checks: 84.4\% against 98.5\%. The second went into RL.
+    \end{itemize}
+    \vspace{0.05em}
+    \src{Zhang et al., ``Generative Verifiers,'' ICLR 2025, \href{https://arxiv.org/abs/2408.15240}{arXiv:2408.15240}. Khalifa et al., ``Process Reward Models That Think,'' \href{https://arxiv.org/abs/2504.16828}{arXiv:2504.16828}. Kimi Team, \href{https://arxiv.org/abs/2501.12599}{arXiv:2501.12599}.}
+\end{frame}
+
+\begin{frame}{Inside RL, Outcome Rewards Won}
+    \begin{itemize}\itemsep0.3em
+        \item A denser reward should help. Yet DeepSeek-R1 and Kimi k1.5 trained without a PRM. What happens when one is used?
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{9.4cm}}
+        \toprule
+        \textbf{Use of the process signal} & \textbf{What happened} \\
+        \midrule
+        Added to the reward & entropy collapses, responses grow and repeat. Ends \emph{below} plain GRPO (47.3 against 49.9) \\
+        Policy trained against a PRM & PRM reward above 0.9 while true accuracy stays below 4\% \\
+        \rowcolor{KAUSTcyan!12} As a data filter (PROF) & drop samples where process and outcome disagree. 51.7 against 49.9 \\
+        \rowcolor{KAUSTcyan!12} Online and implicit (PRIME) & the scorer moves with the policy \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Theory agrees.} Outcome supervision is ``no more statistically difficult'' than process supervision, and the advantage function of any policy is an optimal PRM.
+    \end{itemize}
+    \vspace{-0.2em}
+    \takeaway{Under mild assumptions, GRPO with an outcome reward \emph{already is} a Monte Carlo PRM.}
+    \src{DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}. Kimi Team, \href{https://arxiv.org/abs/2501.12599}{arXiv:2501.12599}. Ye et al. (PROF), \href{https://arxiv.org/abs/2509.03403}{arXiv:2509.03403}, Table 2. Tiwari et al., ``Reward Under Attack,'' \href{https://arxiv.org/abs/2603.06621}{arXiv:2603.06621}. Jia, Rakhlin, Xie, ``Do We Need to Verify Step by Step?'' \href{https://arxiv.org/abs/2502.10581}{arXiv:2502.10581}. Sullivan and Koller, ``GRPO is Secretly a Process Reward Model,'' \href{https://arxiv.org/abs/2509.21154}{arXiv:2509.21154}.}
+\end{frame}
+
+\begin{frame}{Reward Models: What to Remember}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{For selection at inference}, process models beat outcome models and votes. But best-of-N alone is a biased way to measure a PRM.
+        \item \textbf{Monte Carlo step labels estimate a value}, not logical validity. Check which one your PRM learned.
+        \item \textbf{Generative verifiers} are replacing discriminative ones. They need far fewer labels and scale with compute.
+        \item \textbf{As an RL reward}, a static learned PRM gets hacked. Verifiable outcome rewards stay the anchor.
+    \end{itemize}
+    \vspace{0.1em}
+    \begin{block}{State of play, October 2026}
+        No public source shows a frontier lab using a learned PRM as the RL reward of a production model.
+    \end{block}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} A learned scorer can always be fooled. An interpreter cannot. What if part of the reasoning is \emph{executed} instead of judged?}
+\end{frame}
+% ---- sections/advanced-reasoning/code_reasoning ----
+\section{Program-of-Thought and Code-Assisted Reasoning}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Code-Assisted Reasoning}
+
+    \vspace{1em}
+    \normalsize What changes when part of the reasoning is executed by an interpreter?
+\end{frame}
+
+\begin{frame}{Program of Thoughts: Separate Reasoning from Computation}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.55\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Program of Thoughts (PoT)} appeared alongside PAL in 2022. Zero-shot, it beats CoT on every benchmark tested (right). It is within 0.4 points of PAL on GSM8K.
+            \item \textbf{What lasts is the ablation.} GSM8K: full method 71.6. Variables renamed to a, b, c: 60.2. One direct equation: 45.8. Multi-step programs and \emph{semantic binding} do the work.
+            \item \textbf{And the error analysis.} Of 198 failures on one benchmark, 47\% are \emph{value grounding}. Code does not fix that.
+        \end{itemize}
+        \column{0.42\textwidth}
+        \centering
+        \small
+        \textbf{Zero-shot accuracy (\%)}
+
+        \vspace{0.3em}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Benchmark} & \textbf{CoT} & \textbf{PoT} \\
+            \midrule
+            GSM8K & 40.5 & 57.0 \\
+            AQuA & 31.9 & 43.9 \\
+            SVAMP & 63.7 & 70.8 \\
+            TabMWP & 53.5 & 66.5 \\
+            MultiArith & 79.3 & 92.2 \\
+            \rowcolor{KAUSTcyan!12} Average & 53.7 & 66.1 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Chen, Ma, Wang and Cohen, ``Program of Thoughts Prompting,'' TMLR 2023, \href{https://arxiv.org/abs/2211.12588}{arXiv:2211.12588}, Tables 3, 5 and 6. Gao et al., ``PAL: Program-aided Language Models,'' \href{https://arxiv.org/abs/2211.10435}{arXiv:2211.10435}.}
+\end{frame}
+
+\begin{frame}{Chain of Code: When a Line Cannot Run, Simulate It}
+    \centering
+    \includegraphics[width=0.84\linewidth,height=0.38\textheight,keepaspectratio]{images/advanced-reasoning/coc_by_task_type.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Problem:} many reasoning steps are semantic. No library implements \texttt{is\_sarcastic(s)}.
+        \item \textbf{Idea:} write code that mixes real code and pseudocode. Run it line by line. When a line fails, the language model \emph{simulates} its effect on the program state.
+        \item BIG-Bench Hard: \textbf{84\%}, against 72\% for CoT and 68\% for the average human rater.
+        \item The ablation that matters: \textbf{Python alone gives 48\%}. The language model alone tracking state gives 63\%.
+    \end{itemize}
+    \src{Li et al., ``Chain of Code,'' ICML 2024, \href{https://arxiv.org/abs/2312.04474}{arXiv:2312.04474}, Figure 4 and Tables 1 and 2. Model: text-davinci-003.}
+\end{frame}
+
+\begin{frame}{From Prompted Programs to Trained Tool Use}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.42\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{images/advanced-reasoning/tora_pipeline.png}
+
+        \vspace{0.2em}
+        \includegraphics[width=\linewidth,height=0.2\textheight,keepaspectratio]{images/advanced-reasoning/retool_fig1_aime_training.png}
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{ToRA (supervised).} Interleave rationale $r_i$, program $a_i$ and interpreter output $o_i$:
+            $\tau = r_1 a_1 o_1 \dots r_{n-1} a_{n-1} o_{n-1} r_n$.
+            It beats program-only by 6.7 points.
+            \item \textbf{ReTool (RL).} Run a real sandbox \emph{inside} the rollouts. Two details recur in later systems:
+            \begin{itemize}\itemsep0.1em
+                \item interpreter output is masked out of the loss
+                \item the reward is the outcome only: $+1$ or $-1$
+            \end{itemize}
+            \item AIME 2024 with a 32B model: \textbf{67.0\% in 400 steps}. Text-only RL: 40.0\% in 1,080 steps. Responses get about 40\% shorter.
+            \item The model learns \emph{when} to call code, and to repair it from error messages.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Gou et al., ``ToRA,'' ICLR 2024, \href{https://arxiv.org/abs/2309.17452}{arXiv:2309.17452}. Feng et al. (ByteDance Seed), ``ReTool,'' \href{https://arxiv.org/abs/2504.11536}{arXiv:2504.11536}, Figure 1 and Table 1.}
+\end{frame}
+
+\begin{frame}{When Code Hurts}
+    \begin{itemize}\itemsep0.5em
+        \item A study of 7 methods, 14 tasks and 6 models asks: is code always the better choice?
+        \item \textbf{Text beats code on planning tasks.} Correct code would have to combine constraint checking, optimisation and simulation.
+        \item \textbf{Inverse scaling.} On Game of 24, GPT-3.5 and GPT-4o-mini reach 100\% because they always write code. \alert{GPT-4o is overconfident in text and skips the code} on medium questions.
+        \item \textbf{With feedback over several turns,} code methods keep improving. Text-only self-reflection degrades.
+    \end{itemize}
+    \vspace{0.2em}
+    \takeaway{Code for \emph{execution}: exact computation, enumeration, checking. Language for \emph{grounding and planning}. The best systems interleave both.}
+    \src{Chen et al., ``Steering Large Language Models between Code Execution and Textual Reasoning,'' ICLR 2025, \href{https://arxiv.org/abs/2410.03524}{arXiv:2410.03524}. Li et al., \href{https://arxiv.org/abs/2312.04474}{arXiv:2312.04474}. Chen et al., \href{https://arxiv.org/abs/2211.12588}{arXiv:2211.12588}.}
+\end{frame}
+
+\begin{frame}{Code-Assisted Reasoning: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Code separates \textbf{what to compute} from \textbf{computing it}. The interpreter is an exact executor.
+        \item The gain comes from \textbf{multi-step programs with meaningful names}, and from interleaving code with language.
+        \item The lineage: one program run once, then a simulated interpreter, then supervised tool use, then tool use \textbf{learned by outcome RL} and built into o3 and o4-mini.
+        \item Code does not fix \textbf{grounding errors}, and it can make planning worse.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{block}{A common misconception}
+        ``A code interpreter always helps with mathematics.'' It helps with computation. It does not check that the reasoning around the computation is sound.
+    \end{block}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} Execution checks arithmetic. What would it take to check a whole \emph{argument}? That is the job of mathematical verification.}
+\end{frame}
+% ---- sections/advanced-reasoning/math_verification ----
+\section{Mathematical Reasoning and Verification}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Mathematical Reasoning and Verification}
+
+    \vspace{1em}
+    \normalsize How do we know a mathematical answer, or a whole proof, is right?
+\end{frame}
+
+\begin{frame}{The Grader Is Part of the Result}
+    \begin{itemize}\itemsep0.4em
+        \item Checking a final answer sounds trivial. Is $\pi/4$ equal to $45^\circ$? Is $1/\sqrt{3}$ equal to $\sqrt{3}/3$?
+        \item \textbf{Math-Verify}, an open grader from Hugging Face: \emph{extract} the answer, \emph{parse} it to a symbolic expression, \emph{compare} (string, then symbolic, then numeric equality).
+        \item It is \textbf{deliberately asymmetric}, gold answer first, to limit reward hacking.
+        \item \textbf{What happened when a leaderboard changed grader.} Re-scoring 3,751 models:
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lc}
+        \toprule
+        \textbf{Effect of the new grader on MATH-Hard} & \\
+        \midrule
+        Average change per model & +4.66 points \\
+        Qwen models & scores more than doubled \\
+        DeepSeek models & scores nearly tripled \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{-0.2em}
+    \takeaway{The old harness could not parse a boxed answer. Nothing about the models had changed.}
+    \src{Hugging Face, Math-Verify repository (2025), and ``Fixing Open LLM Leaderboard with Math-Verify'' (Feb 2025).}
+\end{frame}
+
+\begin{frame}{Rule-Based or Model-Based? Both Fail, Differently}
+    \centering
+    \includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{images/advanced-reasoning/pitfalls_fig1_verifiers.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Rule-based verifiers:} precision above 99\%, but recall of only 0.78 on a hard set. They reject 22\% of correct answers.
+        \item \textbf{Model-based verifiers:} better recall, but hackable. Against one small generative verifier, a lone ``\{'' was accepted 35.0\% of the time and gibberish 29.5\%.
+        \item \textbf{Under RL the gap becomes a cliff.} With that verifier as reward, training reward and true reward diverge at about iteration 450. The policy learned to emit gibberish. \alert{Static accuracy does not predict robustness.}
+    \end{itemize}
+    \vspace{0.05em}
+    \src{Huang et al. (HKUST), ``Pitfalls of Rule- and Model-based Verifiers,'' \href{https://arxiv.org/abs/2505.22203}{arXiv:2505.22203}, Figure 1.}
+\end{frame}
+
+\begin{frame}{Symbolic Engines: The Model Proposes, the Engine Deduces}
+    \begin{itemize}\itemsep0.4em
+        \item A calculator improves \emph{computation}. It does not verify \emph{reasoning}. A second pattern does: pair the model with an engine whose every step is sound.
+        \item \textbf{AlphaGeometry.} A language model proposes auxiliary constructions. A symbolic deduction engine derives all their consequences.
+        \begin{itemize}\itemsep0.1em
+            \item 25 of 30 olympiad geometry problems. Previous best: 10. Average gold medallist: 25.9
+            \item AlphaGeometry 2 solves 84\% of IMO geometry from 2000 to 2024
+        \end{itemize}
+        \item \textbf{LIPS (inequalities).} The engine enumerates \emph{scaling} steps such as AM-GM. The LLM proposes \emph{rewriting} steps. Out of 20 olympiad inequalities:
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccccc}
+        \toprule
+        & \textbf{o1-preview} & \textbf{o3-mini} & \textbf{DeepSeek-R1} & \textbf{Gold medallists} & \textbf{LIPS} \\
+        \midrule
+        Solved & 0 & 3 & 4 & 15 & \textbf{16} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Google DeepMind, ``AlphaGeometry'' (Jan 2024). Chervonyi et al., ``AlphaGeometry2,'' \href{https://arxiv.org/abs/2502.03544}{arXiv:2502.03544}. LIPS (ICLR 2025) as presented in Yang, ``Formal Reasoning Meets LLMs,'' Berkeley LLM Agents MOOC (Apr 2025).}
+\end{frame}
+
+\begin{frame}{Lean 4 in One Slide}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Lean} is a programming language and proof assistant with a small trusted kernel. \textbf{Mathlib} is its library: over a million lines.
+            \item A proof is built by \textbf{tactics} that transform \textbf{goals}. The kernel checks every step.
+            \item ``Lean can check if the proof is correct. No room for hallucination.''
+            \item For RL this is a \textbf{perfect, cheap, automatic reward}. And the proof assistant is a game engine.
+            \item The hard part: ``Go: $19\times19$ board. Math: infinite?''
+        \end{itemize}
+        \column{0.47\textwidth}
+        \small
+        \textbf{Proving} \texttt{add 0 n = n}
+
+        \vspace{0.3em}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.9cm}}
+            \toprule
+            \textbf{Tactic} & \textbf{Goals afterwards} \\
+            \midrule
+            (start) & $\vdash$ \texttt{add 0 n = n} \\
+            \texttt{induction n} & $\vdash$ \texttt{add 0 0 = 0} \newline $\vdash$ \texttt{add 0 (n'+1) = n'+1}, with hypothesis \texttt{ih} \\
+            \texttt{rfl} & closes the first goal \\
+            \texttt{simp [add, ih]} & closes the second goal \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.5em}
+        \takeaway{Each row is a move. The state is the list of open goals.}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Lean homepage, Lean FRO. Example and quotes: Yang, ``Formal Reasoning Meets LLMs,'' Berkeley LLM Agents MOOC (Apr 2025). Li, ICML 2026 tutorial ``Machine Learning for Theorem Proving''.}
+\end{frame}
+
+\begin{frame}{How LLM Provers Work, and How Far the Open Ones Got}
+    \begin{itemize}\itemsep0.3em
+        \item Two paradigms. \textbf{Step-level:} predict the next tactic, and let a search assemble the proof. \textbf{Whole-proof:} write the full proof, then repair it from compiler errors. A 2026 coding agent with Lean tools solved 12 of 12 Putnam 2025 problems.
+        \item In 2025 they converged on informal thinking before formal steps, lemma decomposition and test-time learning.
+    \end{itemize}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.1}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{4.4cm}}
+        \toprule
+        \textbf{System (2025)} & \textbf{Key idea} & \textbf{miniF2F-test} \\
+        \midrule
+        DeepSeek-Prover-V2 (671B) & subgoal sketch, then a small prover closes each. RL with a binary Lean reward & 82.4\% at pass@32 \\
+        Kimina-Prover (72B) & reads Lean errors and fixes them. Lemma search at test time & 84.0\% at pass@32, 92.2\% with search \\
+        Goedel-Prover-V2 (32B) & harder synthetic tasks, revision from compiler feedback & 88.1\% at pass@32, 90.4\% with self-correction \\
+        Seed-Prover 1.0 and 1.5 & refinement with lemma pools. Agentic RL & ``saturates''. PutnamBench: 88\%. \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Ren et al., \href{https://arxiv.org/abs/2504.21801}{arXiv:2504.21801}. Numina and Kimi, Kimina-Prover blog (Jul 2025). Lin et al., \href{https://arxiv.org/abs/2508.03613}{arXiv:2508.03613}. ByteDance Seed, \href{https://arxiv.org/abs/2507.23726}{arXiv:2507.23726}, \href{https://arxiv.org/abs/2512.17260}{arXiv:2512.17260}. Numina-Lean-Agent, \href{https://arxiv.org/abs/2601.14027}{arXiv:2601.14027}. Li, ICML 2026 tutorial.}
+\end{frame}
+
+\begin{frame}{The Olympiad in 24 Months}
+    \centering
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.1}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{5.2cm}}
+        \toprule
+        \textbf{IMO} & \textbf{System} & \textbf{Score} & \textbf{Who wrote the formal statement, and how long} \\
+        \midrule
+        2024 & AlphaProof and AlphaGeometry 2 (formal) & 28 of 42, silver & humans. Up to 3 days per problem \\
+        2025 & Gemini Deep Think (natural language) & 35 of 42, gold & not needed. Within the 4.5 hour limit. Graded by the IMO \\
+        2025 & Aristotle (formal, Lean) & 5 of 6 problems & humans \\
+        \rowcolor{KAUSTcyan!12} 2026 & AxiomProver (formal, Lean) & 6 of 6 problems & \textbf{the system itself}. About 1,496 minutes in total \\
+        2026 & Nemotron 3 Ultra (open recipe) & 30 of 42, gold & natural language only, no prover and no tools \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{-0.3em}
+    \takeaway{Track the human share, not only the score: who formalised the statement, who graded, and how much compute.}
+    \src{Google DeepMind, ``AI achieves silver-medal standard solving IMO problems'' (Jul 2024). DeepMind IMO 2025 blog (Jul 2025). Harmonic, ``Aristotle,'' \href{https://arxiv.org/abs/2510.01346}{arXiv:2510.01346}. AxiomMath/IMO2026 repository. Moshkov et al. (NVIDIA), \href{https://arxiv.org/abs/2609.10712}{arXiv:2609.10712}.}
+\end{frame}
+
+\begin{frame}{Beyond Competitions: Research Mathematics}
+    \begin{itemize}\itemsep0.5em
+        \item \textbf{Erd\H{o}s problem 728} (Jan 2026). GPT-5.2 Pro with the Aristotle prover: the first Erd\H{o}s problem ``regarded as fully resolved autonomously by an AI system''.
+        \item \textbf{Formal proof search at scale} (mid 2026). 9 of 353 open Erd\H{o}s problems resolved and 44 of 492 OEIS conjectures proved, at a few hundred dollars per solved problem.
+        \item \textbf{FrontierMath Erd\H{o}s} (Sep 2026). 68 open problems, formalised in Lean. Under the standard protocol one model solved any: \textbf{2 of 68}, at \$300 per problem.
+        \item \textbf{Proof writing is still weak without a checker.} On USAMO 2025, graded by experts, the best model scored 25\% and all others under 5\%.
+    \end{itemize}
+    \vspace{0.2em}
+    \caveat{A reported Lean-verified result on the forced Navier-Stokes equation (Sep 2026) is still being digested. Treat it as a claim.}
+    \src{Sothanaphan, \href{https://arxiv.org/abs/2601.07421}{arXiv:2601.07421}. Tsoukalas et al., \href{https://arxiv.org/abs/2605.22763}{arXiv:2605.22763}. Epoch AI, ``Announcing FrontierMath Erd\H{o}s'' (Sep 2026). Petrov et al., ``Proof or Bluff?'' \href{https://arxiv.org/abs/2503.21934}{arXiv:2503.21934}. Guest post on T. Tao's blog (23 Sep 2026).}
+\end{frame}
+
+\begin{frame}{What a Lean Proof Buys, and What It Costs}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.42\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=5.6cm, height=5.0cm, bar width=0.34cm,
+                ymin=0, ymax=5000, ylabel={\scriptsize lines of Lean}, ylabel style={yshift=-0.4em},
+                symbolic x coords={P1,P2,P3,P4,P5,P6}, xtick=data,
+                x tick label style={font=\scriptsize}, y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\tiny},
+                scaled y ticks=false, axis lines=left, enlarge x limits=0.12]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(P1,521) (P2,1224) (P3,4229) (P4,520) (P5,457) (P6,771)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize AxiomProver at IMO 2026. P3 took 869 minutes, P1 took 24.}
+        \column{0.56\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{It buys soundness}, relative to the statement and the allowed axioms. And honest failure: in the formal setting models admit when they cannot prove.
+            \item \textbf{It does not certify the statement.} Nothing checks automatically that the formal statement says what the informal one meant.
+            \item \textbf{It can be gamed.} Redefine a standard object, add an axiom, exploit the harness. \emph{Comparator} checks three things: same statement, allowed axioms only, replay in the kernel.
+            \item \textbf{It costs} length, compute and library coverage. Lean has little geometry.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{AxiomMath/IMO2026 repository. Lean FRO, Comparator. MathArena, ArXivLean page. Yang, Berkeley MOOC (Apr 2025).}
+\end{frame}
+
+\begin{frame}{Mathematical Verification: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Even final-answer checking is a design choice. \textbf{A grader change can double a score.}
+        \item Rule-based graders miss correct answers. Model-based graders \textbf{get exploited under RL}.
+        \item Symbolic engines and Lean give \textbf{soundness}. The model supplies the search heuristic.
+        \item In two years: formal silver with human statements, then gold, then a perfect formal score with machine-written statements.
+        \item ``Lean-verified'' means the \textbf{formal statement} holds. Whether it is the right statement is a separate question.
+    \end{itemize}
+    \vspace{0.3em}
+    \begin{block}{A thought from the mathematicians}
+        ``Theorems are the headlines, proofs are the inside story.'' A correct but incomprehensible proof may not serve mathematics.
+    \end{block}
+    \vspace{0.2em}
+    \takeaway{\textbf{Next.} With an exact checker, iteration works. What if the only critic available is the model itself?}
+\end{frame}
+% Part 3: revising and planning
+% ---- sections/advanced-reasoning/self_correction ----
+\section{Iterative Reasoning and Self-Correction}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Iterative Reasoning and Self-Correction}
+
+    \vspace{1em}
+    \normalsize Can a model find and fix its own mistakes, and what does it need in order to do so?
+\end{frame}
+
+\begin{frame}{Self-Refine: One Model, Three Roles}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.3\textheight,keepaspectratio]{images/advanced-reasoning/selfrefine_fig1_loop.png}
+        \[
+            y^{(i+1)}\sim g\big(x,\,y^{(i)},\,F(y^{(i)})\big)
+        \]
+        \begin{itemize}\itemsep0.3em
+            \item Refinement in general: a generator $g$ and a feedback function $F$. In Self-Refine, $F$ is the same model, prompted to critique.
+            \item No training. Stops after at most 4 rounds.
+        \end{itemize}
+        \column{0.48\textwidth}
+        \centering
+        \small
+        \textbf{GPT-4, base score to refined score}
+
+        \vspace{0.3em}
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+            \toprule
+            \textbf{Task} & \textbf{Base} & \textbf{Refined} \\
+            \midrule
+            Dialogue response & 25.4 & 74.6 \\
+            Code readability & 27.4 & 56.2 \\
+            Constrained generation & 15.0 & 45.0 \\
+            Code optimisation & 27.3 & 36.0 \\
+            \rowcolor{KAred!8} Maths reasoning & 92.9 & 93.1 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+
+        \vspace{0.5em}
+        \begin{itemize}\itemsep0.3em
+            \item Large gains where quality is a matter of \emph{style or coverage}.
+            \item \alert{Almost none on maths.} The authors' reason: the model cannot spot errors in its own reasoning.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Madaan et al., ``Self-Refine: Iterative Refinement with Self-Feedback,'' NeurIPS 2023, \href{https://arxiv.org/abs/2303.17651}{arXiv:2303.17651}, Figure 1 and Table 1. Refinement formula: Welleck, CMU 11-711 (Nov 2025).}
+\end{frame}
+
+\begin{frame}{Reflexion: The Evaluator Does the Work}
+    \begin{itemize}\itemsep0.25em
+        \item \textbf{Design:} an actor, an \emph{evaluator}, and a self-reflection model that turns a sparse failure signal into verbal advice, kept in memory for the next trial.
+        \item \textbf{Headline:} HumanEval pass@1 of 91.0, against 80.1 for GPT-4 alone. But look at where the signal comes from.
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.1}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{6.8cm}>{\raggedright\arraybackslash}p{6.8cm}}
+        \toprule
+        \textbf{Observation} & \textbf{What it tells us} \\
+        \midrule
+        MBPP: Reflexion 77.1, \emph{below} GPT-4 at 80.1 & self-written tests pass wrong code 16.3\% of the time on MBPP, 1.4\% on HumanEval \\
+        Ablation, hardest 50 problems: base 0.60. Reflection without tests 0.52. Tests without reflection 0.60. Both 0.68 & reflection without a test signal is \alert{worse than doing nothing} \\
+        ALFWorld: 130 of 134 tasks solved & the evaluator there is an external heuristic \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{-0.2em}
+    \takeaway{Reflexion works when the evaluation is external and good.}
+    \src{Shinn et al., ``Reflexion: Language Agents with Verbal Reinforcement Learning,'' NeurIPS 2023, \href{https://arxiv.org/abs/2303.11366}{arXiv:2303.11366}, Tables 1 to 3.}
+\end{frame}
+
+\begin{frame}{Self-Discover: Plan the Reasoning, Not the Answer}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/advanced-reasoning/selfdiscover_fig2.png}
+
+        \vspace{0.3em}
+        \small
+        \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccc}
+            \toprule
+            \textbf{GPT-4} & \textbf{BBH} & \textbf{T4D} & \textbf{MATH} \\
+            \midrule
+            Direct & 58 & 51 & 70.5 \\
+            Zero-shot CoT & 75 & 52 & 71 \\
+            \rowcolor{KAUSTcyan!12} Self-Discover & 81 & 85 & 73 \\
+            \bottomrule
+        \end{tabular}\end{adjustbox}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item A different kind of iteration: improve the \emph{first} attempt instead of revising it.
+            \item \textbf{Once per task,} in three calls: \emph{select} from 39 generic reasoning modules, \emph{adapt} them to the task, \emph{implement} them as a key-value structure.
+            \item \textbf{Once per instance,} one call: fill in the structure.
+            \item Cost: about 10$\times$ fewer calls than CoT with self-consistency.
+            \item \textbf{Where it does not help much:} MATH. The structure is right 87.5\% of the time, and 74.7\% of failures are computation errors.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Zhou et al., ``Self-Discover: Large Language Models Self-Compose Reasoning Structures,'' NeurIPS 2024, \href{https://arxiv.org/abs/2402.03620}{arXiv:2402.03620}, Figure 2 and Table 1.}
+\end{frame}
+
+\begin{frame}{``Large Language Models Cannot Self-Correct Reasoning Yet''}
+    \begin{itemize}\itemsep0.3em
+        \item Earlier gains had a hidden helper: the \emph{ground truth} decided when to stop. Remove it:
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llccc}
+        \toprule
+        \textbf{Model} & \textbf{Setting (LLM calls)} & \textbf{GSM8K} & \textbf{CommonSenseQA} & \textbf{HotpotQA} \\
+        \midrule
+        GPT-3.5 & standard (1) & 75.9 & 75.8 & 26.0 \\
+        GPT-3.5 & self-correct, 2 rounds (5) & 74.7 & \alert{41.8} & 25.0 \\
+        GPT-4 & standard (1) & 95.5 & 82.0 & 49.0 \\
+        GPT-4 & self-correct, 2 rounds (5) & \alert{89.0} & 80.0 & 43.0 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.2em
+        \item Changes from correct to incorrect outnumber changes from incorrect to correct.
+        \item \textbf{The weak-baseline trap.} On one Self-Refine task, a better first prompt scored 81.8\%. The self-corrected pipeline reached 75.1\%.
+        \item \textbf{Add a tool and the sign flips.} CRITIC verifies with search or code: HotpotQA F1 from 42.8 to 52.9. Remove the tools and it falls to 46.1.
+    \end{itemize}
+    \src{Huang et al., ``Large Language Models Cannot Self-Correct Reasoning Yet,'' ICLR 2024, \href{https://arxiv.org/abs/2310.01798}{arXiv:2310.01798}, Tables 3, 7 and 8. Gou et al., ``CRITIC,'' ICLR 2024, \href{https://arxiv.org/abs/2305.11738}{arXiv:2305.11738}, Table 1.}
+\end{frame}
+
+\begin{frame}{A Checklist, and What 2025 to 2026 Added}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.47\textwidth}
+        \textbf{Before you believe a self-correction result}
+        \begin{itemize}\itemsep0.35em
+            \item Is the feedback realistic, or does it use an oracle label?
+            \item Is the first attempt as strong as it could be?
+            \item Does the correction step get tools the first step did not?
+            \item Is there a comparison with self-consistency at equal cost?
+        \end{itemize}
+        \vspace{0.3em}
+        {\small A survey's verdict: no prior work shows successful self-correction from the feedback of a \emph{prompted} LLM, except on decomposable tasks.}
+        \column{0.5\textwidth}
+        \textbf{Newer evidence} {\small (2026 items: unreplicated preprints)}
+        \begin{itemize}\itemsep0.35em
+            \item \textbf{A blind spot.} Across 14 open models, a model fixes an error in the \emph{user's} text but misses the same error in its own output 64.5\% of the time. Appending ``Wait'' cuts that by 89.3\%.
+            \item \textbf{Format repair.} For small models, much of the measured ``self-correction'' gain is fixing unparseable output. Constrained decoding closes a median 71\% of the gap.
+            \item \textbf{Count both directions.} One 8B model gains 25.5 points on GSM8K while flipping 19.1\% of its correct answers to wrong.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \src{Kamoi et al., ``When Can LLMs Actually Correct Their Own Mistakes?'' \href{https://arxiv.org/abs/2406.01297}{arXiv:2406.01297}. Tsui, \href{https://arxiv.org/abs/2507.02778}{arXiv:2507.02778}. Chen et al., ``The Calibration Floor,'' \href{https://arxiv.org/abs/2608.04355}{arXiv:2608.04355}. Zhang, \href{https://arxiv.org/abs/2609.35832}{arXiv:2609.35832}.}
+\end{frame}
+
+\begin{frame}{Training Self-Correction: SCoRe}
+    \begin{itemize}\itemsep0.3em
+        \item If prompting fails, train it. Supervised fine-tuning on correction traces fails in two ways:
+        \begin{itemize}\itemsep0.1em
+            \item \emph{distribution shift}: the offline mistakes are not the model's own mistakes
+            \item \emph{behaviour collapse}: the model learns a good first attempt, then makes no real edit
+        \end{itemize}
+        \item \textbf{SCoRe:} two-attempt RL on the model's own outputs, in two stages.
+        \begin{itemize}\itemsep0.1em
+            \item Stage I: improve attempt 2 while a KL term pins attempt 1 to the base model.
+            \item Stage II: optimise both, with a bonus for \emph{progress}: $\hat b = \alpha\,\big(\hat r(y_2,y^*) - \hat r(y_1,y^*)\big)$.
+        \end{itemize}
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lccccc}
+        \toprule
+        \textbf{MATH, Gemini 1.5 Flash} & \textbf{Attempt 1} & \textbf{Attempt 2} & $\boldsymbol{\Delta}$ & \textbf{wrong to right} & \textbf{right to wrong} \\
+        \midrule
+        Base model & 52.6 & 41.4 & $-11.2$ & 4.6 & 15.8 \\
+        Fine-tuned on correction pairs & 52.4 & 54.2 & $+1.8$ & 5.4 & 3.6 \\
+        \rowcolor{KAUSTcyan!12} SCoRe & 60.0 & 64.4 & $+4.4$ & 5.8 & 1.4 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{Kumar et al. (Google DeepMind), ``Training Language Models to Self-Correct via Reinforcement Learning,'' \href{https://arxiv.org/abs/2409.12917}{arXiv:2409.12917}, Table 2.}
+\end{frame}
+
+\begin{frame}{Did RL Create the ``Aha Moment''?}
+    \begin{itemize}\itemsep0.6em
+        \item The usual reading of DeepSeek-R1-Zero: outcome RL made self-reflection \emph{emerge}.
+        \item \textbf{Evidence against 1.} Reflection phrases appear at \textbf{epoch 0}, before any RL. \emph{Wrong} answers contain more of them.
+        \item \textbf{Evidence against 2.} Four behaviours of the base model predict whether RL helps: verification, backtracking, subgoal setting, backward chaining. Priming with them works \alert{even when the answers are wrong}.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{Read the ``aha'' as \textbf{amplification of latent behaviours}, not creation from nothing.}
+    \src{DeepSeek-AI, \href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}. Liu et al. (Sea AI Lab), ``There May Not be Aha Moment in R1-Zero-like Training'' (Feb 2025), and \href{https://arxiv.org/abs/2503.20783}{arXiv:2503.20783}. Gandhi et al., \href{https://arxiv.org/abs/2503.01307}{arXiv:2503.01307}.}
+\end{frame}
+
+\begin{frame}{Self-Correction: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Self-correction is \textbf{generation, verification and revision}. The bottleneck is verification.
+        \item \textbf{Intrinsic} self-correction, with no outside signal, tends to hurt on reasoning tasks.
+        \item It works with \textbf{external feedback}: tests, tools, a sound checker. Or when it is \textbf{trained on-policy} with a reward for progress.
+        \item Sequential revision is riskier than parallel sampling: a right answer can be revised into a wrong one.
+        \item RL amplifies reflective behaviours that the base model already has.
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.2em}
+    \takeaway{\textbf{Next.} Planning is the cleanest test of all this: plans are long, and a sound verifier exists.}
+\end{frame}
+% ---- sections/advanced-reasoning/planning ----
+\section{Deliberative Reasoning and Planning}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Deliberative Reasoning and Planning}
+
+    \vspace{1em}
+    \normalsize Reasoning models are called ``System 2''. Can they plan, and are their traces really deliberation?
+\end{frame}
+
+\begin{frame}{PlanBench: From ``Cannot Plan'' to Saturated in Two Years}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[ybar, width=7.4cm, height=5.6cm, bar width=0.26cm,
+                ymin=0, ymax=118, ylabel={\scriptsize plans correct (\%)},
+                symbolic x coords={Classic, Mystery, Randomised}, xtick=data,
+                x tick label style={font=\scriptsize}, y tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\tiny, rotate=90, anchor=west},
+                legend style={font=\tiny, at={(0.5,1.02)}, anchor=south, legend columns=4, draw=none},
+                axis lines=left, enlarge x limits=0.25]
+                \addplot[fill=gray!35, draw=gray] coordinates {(Classic,35.5) (Mystery,0) (Randomised,0.83)};
+                \addplot[fill=KAUSTcyan!30, draw=KAUSTcyan!70!black] coordinates {(Classic,56.7) (Mystery,19.1) (Randomised,9.33)};
+                \addplot[fill=KAUSTcyan!70, draw=KAUSTcyan!70!black] coordinates {(Classic,95.7) (Mystery,74.3) (Randomised,31.5)};
+                \addplot[fill=darkorange!60, draw=darkorange!80!black] coordinates {(Classic,99.3) (Mystery,98.1) (Randomised,92.5)};
+                \addlegendentry{GPT-4o}
+                \addlegendentry{o1-mini}
+                \addlegendentry{o1}
+                \addlegendentry{GPT-5}
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Blocksworld with plain prompts. Mystery and Randomised hide the names.}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{PlanBench} separates planning from recall. \emph{Mystery} Blocksworld obfuscates the names, so memorised patterns stop working.
+            \item \textbf{2024:} the best plain LLM reaches 62.6\% on Blocksworld. None passes 5\% on Mystery.
+            \item \textbf{o1-preview:} 97.8\% and 52.8\%, at \$42 per 100 instances and 40 to 111 seconds each. The classical planner Fast Downward: 100\% in 0.12 seconds.
+            \item \textbf{GPT-5:} the obfuscated variants are close to solved.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Chart: Goh, Kos and Goel, ``Knowledge Model Prompting Increases LLM Performance on Planning Tasks,'' \href{https://arxiv.org/abs/2602.03900}{arXiv:2602.03900}, Table 2. Valmeekam et al., ``PlanBench,'' \href{https://arxiv.org/abs/2206.10498}{arXiv:2206.10498}, and ``Planning in Strawberry Fields,'' \href{https://arxiv.org/abs/2410.02162}{arXiv:2410.02162}.}
+\end{frame}
+
+\begin{frame}{What Is Not Solved: Long Plans and Impossible Problems}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{images/advanced-reasoning/strawberry_plan_length.png}
+
+        {\scriptsize o1-preview on Blocksworld, by length of the optimal plan}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Horizon.} On plans of 20 to 40 steps, o1-preview falls to 23.6\%.
+            \item \textbf{Unsolvable instances.} It recognises only 27\% of them, and declares 11.5\% of solvable problems impossible.
+            \item \textbf{Agentic planning (2026).} PlanBench-XL: 327 retail tasks over 1,665 tools. GPT-5.4 scores 51.9\%, and \alert{11.4\%} when tools fail or vanish without a clear error.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.2em}
+    \caveat{No newer public numbers were found for long horizons or unsolvability. ``Blocksworld is saturated'' is not ``planning is solved''.}
+    \src{Valmeekam et al., \href{https://arxiv.org/abs/2409.13373}{arXiv:2409.13373}, and ``Planning in Strawberry Fields,'' \href{https://arxiv.org/abs/2410.02162}{arXiv:2410.02162}. Liu et al., ``PlanBench-XL,'' \href{https://arxiv.org/abs/2606.22388}{arXiv:2606.22388}.}
+\end{frame}
+
+\begin{frame}{LLM-Modulo: Put a Sound Verifier in the Loop}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{images/advanced-reasoning/llm_modulo_fig3_framework.png}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item \textbf{Position:} LLMs cannot plan or verify alone, but they are good \emph{generators} of candidates.
+            \item \textbf{Architecture:} generate, test, critique.
+            \begin{itemize}\itemsep0.1em
+                \item \emph{hard} critics are model-based and sound
+                \item \emph{soft} critics judge style
+                \item a meta-controller turns the critiques into the next prompt
+            \end{itemize}
+            \item GPT-4 alone: about 12\% of plans executable. With verifier feedback: 82\% on Blocksworld within 15 rounds.
+            \item \textbf{LLM+P} is the other design: the LLM only \emph{translates} the problem into PDDL, and a classical planner solves it. Blocksworld: 20\% to 90\%.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Kambhampati et al., ``LLMs Can't Plan, But Can Help Planning in LLM-Modulo Frameworks,'' ICML 2024, \href{https://arxiv.org/abs/2402.01817}{arXiv:2402.01817}, Figure 3. Liu et al., ``LLM+P,'' \href{https://arxiv.org/abs/2304.11477}{arXiv:2304.11477}, Table I.}
+\end{frame}
+
+\begin{frame}{The Same Loop with a Reasoning Model, and Then Inside Training}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{llccc}
+        \toprule
+        \textbf{Task} & \textbf{Model} & \textbf{Direct} & \textbf{With verifier loop} & \textbf{Rounds} \\
+        \midrule
+        \rowcolor{KAUSTcyan!12} Blocksworld, 20 or more steps & o1-preview & 23.65\% & \textbf{98.2\%} & 7 \\
+        Blocksworld, 20 or more steps & o1-mini & 0.90\% & 10\% & 4 \\
+        Hard graph colouring & o1-preview & & 94\% & 10 \\
+        TravelPlanner & o1-preview & & 65\% & 10 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item A sound verifier turns a 24\% planner into a 98\% one. It does not rescue a weak generator.
+        \item \textbf{2026: the verifier's signal moves into training.}
+        \begin{itemize}\itemsep0.15em
+            \item \emph{Solver-feedback RL.} A 7B model learns to write PDDL from solver feedback alone, in three roles: actor, judge, editor. Average success 70.8\% against 35.5\% for LLM+P.
+            \item It also drifts less from the intended meaning: 6.4\% against 20.4\%.
+            \item \emph{HALO.} A small trained orchestrator matches an API-model orchestrator at \$0.004 per task instead of \$0.18.
+        \end{itemize}
+    \end{itemize}
+    \src{Valmeekam et al., ``Planning in Strawberry Fields,'' \href{https://arxiv.org/abs/2410.02162}{arXiv:2410.02162}. Zhang et al., ``From Solver Feedback to Faithful Plans,'' \href{https://arxiv.org/abs/2608.21897}{arXiv:2608.21897}, Tables 1 and 3. Mangannavar et al. (HALO), \href{https://arxiv.org/abs/2606.21740}{arXiv:2606.21740} (abstract).}
+\end{frame}
+
+\begin{frame}{Are the Traces Deliberation?}
+    \begin{itemize}\itemsep0.6em
+        \item The popular frame: base LLMs are ``System 1'', reasoning models ``System 2''.
+        \item \textbf{The counter-position:} intermediate tokens are \emph{learned prompt augmentations}, not interpretable reasoning.
+        \item \textbf{Evidence:} transformers trained on \emph{corrupted} search traces do about as well as those trained on correct ones. GRPO raises answer accuracy without raising trace validity.
+        \item The other side sees a real, learned search. That is the next section.
+    \end{itemize}
+    \vspace{0.4em}
+    \takeaway{A trace that improves the answer need not be a faithful record of how the answer was found.}
+    \src{Li et al., ``From System 1 to System 2,'' \href{https://arxiv.org/abs/2502.17419}{arXiv:2502.17419}. Kambhampati et al., ``Stop Anthropomorphizing Intermediate Tokens as Reasoning/Thinking Traces!'' ICML 2026, \href{https://arxiv.org/abs/2504.09762}{arXiv:2504.09762}. Valmeekam et al., ``Beyond Semantics,'' \href{https://arxiv.org/abs/2505.13775}{arXiv:2505.13775}.}
+\end{frame}
+
+\begin{frame}{Planning: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Reasoning models moved classical planning benchmarks from \textbf{under 5\% to above 90\%} on obfuscated Blocksworld.
+        \item What remains open: \textbf{long horizons, unsolvable instances, tool failures}, and cost against a classical planner.
+        \item A \textbf{sound verifier in the loop} gives guarantees the model cannot. In 2026 its signal is used for training too.
+        \item Whether traces are ``reasoning'' is unsettled. Their usefulness does not depend on the answer.
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.3em}
+    \takeaway{\textbf{Next.} So far, search and verification sat outside the model. Can the search itself be written into the tokens, and learned?}
+\end{frame}
+% Part 4: search moves inside the model
+% ---- sections/advanced-reasoning/neural_search ----
+\section{Neural Search and Reasoning Optimisation}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Neural Search and Reasoning Optimisation}
+
+    \vspace{1em}
+    \normalsize Can search be written into the token stream and learned, and can it then be made cheap?
+\end{frame}
+
+\begin{frame}{Search as a Sequence: Stream of Search and Meta-CoT}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Stream of Search.} Take a symbolic search on the Countdown game and \emph{write it out as text}: states, expansions, dead ends, backtracking. Train a transformer on those streams, including the failed ones.
+        \begin{itemize}\itemsep0.1em
+            \item 51.3\% of held-out problems solved. Training on optimal solutions only: 25.7\%.
+            \item After further self-improvement it solves problems that none of the symbolic strategies solved.
+        \end{itemize}
+        \item \textbf{Meta-CoT} turns this into a thesis about reasoning data. Textbook solutions show the steps $\mathbf{s}_1,\dots,\mathbf{s}_n$. They never show the search $\mathbf{z}_1,\dots,\mathbf{z}_K$ that found them:
+        \[
+            p(\mathbf a,\mathbf s_{1:n}\mid\mathbf q)\;\propto\;\int p(\mathbf a,\mathbf s_{1:n}\mid\mathbf z_{1:K},\mathbf q)\,\prod_{t=1}^{K}p(\mathbf z_t\mid\mathbf z_{<t},\mathbf q)\;d\mathbf Z
+        \]
+        \item \textbf{The proposed recipe:} generate search traces with MCTS or A*, verify outcomes, linearise them, fine-tune on them, then use RL to make the search efficient.
+    \end{itemize}
+    \vspace{0.05em}
+    \src{Gandhi et al., ``Stream of Search,'' \href{https://arxiv.org/abs/2404.03683}{arXiv:2404.03683}. Xiang et al., ``Towards System 2 Reasoning in LLMs: Learning How to Think With Meta Chain-of-Thought,'' \href{https://arxiv.org/abs/2501.04682}{arXiv:2501.04682}.}
+\end{frame}
+
+\begin{frame}{Does RL Create Search Ability, or Sharpen It?}
+    \begin{itemize}\itemsep0.45em
+        \item The optimistic view: with thought and answer sampled together, a model ``can learn a search algorithm''. R1 and rStar-Math show verification and backtracking nobody programmed.
+        \item \textbf{A sobering measurement.} Compare an RL-trained model with its base model at pass@$k$:
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        & \textbf{Small $k$} & \textbf{Large $k$} \\
+        \midrule
+        RL-trained model & \textbf{wins} & \\
+        Base model & & \textbf{reaches higher coverage} \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.45em
+        \item Six RL algorithms behave alike. Distillation, by contrast, \emph{can} add new reasoning patterns.
+        \item \textbf{A 2026 formulation:} a base model with $N_{\text{Base}}$ samples matches an RL model with $N_{\text{RL}}$ samples when $N_{\text{Base}}\approx\alpha\,N_{\text{RL}}^{\beta}$. On this reading, much of the RL gain is \emph{sampling efficiency}.
+    \end{itemize}
+    \vspace{0.1em}
+    \src{Welleck, CMU 11-711 (Nov 2025). Yue et al., ``Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?'' NeurIPS 2025, \href{https://arxiv.org/abs/2504.13837}{arXiv:2504.13837}. Sun et al., ``A Budgeted Search Perspective,'' \href{https://arxiv.org/abs/2609.01274}{arXiv:2609.01274} (abstract only).}
+\end{frame}
+
+\begin{frame}{To Backtrack or Not to Backtrack}
+    \begin{itemize}\itemsep0.4em
+        \item A controlled test of the idea. Train one model to search with backtracking, on depth-first traces. Train another to answer directly, and give it parallel best-of-$n$. \textbf{Match the FLOPs.}
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{6.2cm}}
+        \toprule
+        \textbf{Task} & \textbf{Winner at equal compute} & \textbf{Why} \\
+        \midrule
+        Countdown & \textbf{direct answers in parallel}, at every budget & the backtracking model copies a \emph{prescribed} search order, and spends tokens being verbose \\
+        Sudoku & \textbf{backtracking} & the problem needs deep search \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.4em
+        \item \textbf{Then add RL.} The backtracking model discovers new strategies: about 70\%, against 57\% for the search it imitated. The direct model \emph{loses} its edge under parallel sampling.
+    \end{itemize}
+    \vspace{0.1em}
+    \takeaway{Imitating a \emph{fixed} search algorithm can lose to cheap parallel sampling. It pays when the task needs depth, or when RL loosens the imitation.}
+    \src{Qin et al. (Harvard), ``To Backtrack or Not to Backtrack: When Sequential Search Limits Model Reasoning,'' \href{https://arxiv.org/abs/2504.07052}{arXiv:2504.07052}.}
+\end{frame}
+
+\begin{frame}{Compressing the Search: Searchformer and Dualformer}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=0.33\textheight,keepaspectratio]{images/advanced-reasoning/dualformer_trace.png}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Searchformer.} Serialise every A* operation as tokens. Then bootstrap: sample, keep the \emph{shorter} traces that still give an optimal plan, fine-tune, repeat. Sokoban: 93.7\% solved optimally, with up to 26.8\% fewer search steps than A* itself.
+        \item \textbf{Dualformer.} Drop parts of the trace at random during training (figure). One model then has a \textbf{fast}, a \textbf{slow} and an \textbf{auto} mode. Mazes, slow mode: 97.6\% optimal against 93.3\%, with 45.5\% fewer steps.
+        \item Trace length as a controllable mode: a small-scale ancestor of today's effort dials.
+    \end{itemize}
+    \src{Lehnert et al. (Meta FAIR), ``Beyond A*: Better Planning with Transformers via Search Dynamics Bootstrapping,'' \href{https://arxiv.org/abs/2402.14083}{arXiv:2402.14083}. Su et al. (Meta), ``Dualformer: Controllable Fast and Slow Thinking,'' \href{https://arxiv.org/abs/2410.09918}{arXiv:2410.09918}.}
+\end{frame}
+
+\begin{frame}{Width Inside the Model, and Cheaper Depth}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.47\textwidth}
+        \centering
+        \includegraphics[width=\linewidth,height=0.38\textheight,keepaspectratio]{images/advanced-reasoning/parathinker_main.png}
+
+        \vspace{0.2em}
+        \begin{itemize}\itemsep0.3em
+            \item \textbf{ParaThinker.} One chain can lock onto an early mistake: ``tunnel vision''. Train the model to think along several paths, isolated by the attention mask, then summarise.
+            \item 8 paths: +12.3\% (1.5B) and +7.5\% (7B) over sequential thinking, for 7.1\% more latency.
+        \end{itemize}
+        \column{0.51\textwidth}
+        \begin{itemize}\itemsep0.4em
+            \item \textbf{Parallel-R1} teaches the same skill with RL: +8.4\% over sequential RL. Its use of the paths shifts during training from \emph{exploration} to \emph{verification}.
+            \item \textbf{Stop early.} DEER watches for a confident trial answer and exits: chains 19 to 80\% shorter, accuracy slightly up.
+            \item \textbf{Train it shorter.} Kimi k1.5 rewards short correct answers:
+            \[
+                \lambda=0.5-\frac{\mathrm{len}-\mathrm{len}_{\min}}{\mathrm{len}_{\max}-\mathrm{len}_{\min}}
+            \]
+            reward $\lambda$ if correct, $\min(0,\lambda)$ if wrong.
+        \end{itemize}
+    \end{columns}
+    \vspace{0.1em}
+    \src{``ParaThinker,'' \href{https://arxiv.org/abs/2509.04475}{arXiv:2509.04475}. ``Parallel-R1,'' \href{https://arxiv.org/abs/2509.07980}{arXiv:2509.07980}. Yang et al., ``Dynamic Early Exit in Reasoning Models,'' \href{https://arxiv.org/abs/2504.15895}{arXiv:2504.15895}. Kimi Team, \href{https://arxiv.org/abs/2501.12599}{arXiv:2501.12599}.}
+\end{frame}
+
+\begin{frame}{Neural Search: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item Search can be \textbf{serialised into tokens} and learned. Failed branches are useful training data.
+        \item Meta-CoT's claim: reasoning data hides a \textbf{latent search} that models must learn.
+        \item RL may mostly \textbf{sharpen} search the base model can already do. The evidence is pass@$k$ at large $k$.
+        \item Learned backtracking wins only when the task \textbf{needs depth}.
+        \item Efficiency levers: \textbf{compress} the trace, \textbf{parallelise} it, \textbf{stop} it early.
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.2em}
+    \takeaway{\textbf{Next.} All the pieces are on the table. How do the actual 2026 reasoning models combine them, and what do their makers disclose?}
+\end{frame}
+% ---- sections/advanced-reasoning/paradigms ----
+\section{Reasoning-Model Paradigms in 2026}
+
+\begin{frame}{}
+    \LARGE Advanced Reasoning: \textbf{Reasoning-Model Paradigms in 2026}
+
+    \vspace{1em}
+    \normalsize What do today's reasoning models have in common, how do they differ, and how much of it can we verify?
+\end{frame}
+
+\begin{frame}{From a Product Category to a Default}
+    \centering
+    \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}[font=\scriptsize,
+        ev/.style={draw, rounded corners=2pt, align=center, text width=2.05cm, minimum height=1.0cm, fill=gray!10},
+        hi/.style={draw, rounded corners=2pt, align=center, text width=2.05cm, minimum height=1.0cm, fill=KAUSTcyan!18}]
+        \draw[-{Stealth}, very thick, gray] (-0.3,0) -- (14.6,0);
+        \node[ev] (a) at (1.0,1.15) {\textbf{Sep 2024}\\o1: a separate ``reasoning model''};
+        \node[hi] (b) at (3.4,-1.15) {\textbf{Jan 2025}\\DeepSeek-R1, Kimi k1.5: open recipes};
+        \node[ev] (c) at (5.8,1.15) {\textbf{Aug 2025}\\GPT-5 router, gpt-oss, hybrid DeepSeek-V3.1};
+        \node[hi] (d) at (8.2,-1.15) {\textbf{Apr 2026}\\DeepSeek-V4: specialists, then distillation};
+        \node[ev] (e) at (10.6,1.15) {\textbf{Jul to Aug 2026}\\Kimi K3, Qwen3.8: thinking always on};
+        \node[ev] (f) at (13.0,-1.15) {\textbf{Sep 2026}\\GPT-6 Astra, Claude Opus 5.5, Gemini 4 Argon};
+        \draw[gray] (1.0,0) -- (a.south);
+        \draw[gray] (3.4,0) -- (b.north);
+        \draw[gray] (5.8,0) -- (c.south);
+        \draw[gray] (8.2,0) -- (d.north);
+        \draw[gray] (10.6,0) -- (e.south);
+        \draw[gray] (13.0,0) -- (f.north);
+    \end{tikzpicture}\end{adjustbox}
+    \vspace{0.3em}
+    \begin{itemize}\itemsep0.35em
+        \item By late 2026, thinking \textbf{cannot be switched off} on Claude Opus 5.5, Grok 4.5 and later, Kimi K3 or the open Qwen3.8.
+        \item ``Reasoning model'' is no longer a category. Compare \textbf{how effort is trained}, \textbf{how the harness was set}, and \textbf{cost per solved task}.
+    \end{itemize}
+    \src{OpenAI system cards and Deployment Safety Hub. DeepSeek release notes and \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}. Kimi K3 and Qwen3.8 model cards. Anthropic and Google launch posts (Sep 2026). xAI reasoning guide.}
+\end{frame}
+
+\begin{frame}{The Open Recipes of 2025: What Was Actually Needed}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.0}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{6.6cm}>{\raggedright\arraybackslash}p{4.8cm}}
+        \toprule
+        \textbf{Model} & \textbf{Recipe} & \textbf{Notable} \\
+        \midrule
+        DeepSeek-R1 & cold-start SFT, then RL with rule-based outcome rewards & R1-Zero: RL alone, no human traces \\
+        Kimi k1.5 & long-context RL, then long-to-short compression & no MCTS, value function or PRM \\
+        \rowcolor{KAUSTcyan!12} Qwen3 & four stages, with a reasoning-RL stage of only 170 steps & AIME 2024: 70.1 to 85.1 \\
+        Phi-4-reasoning & SFT on 1.4M traces from o3-mini. About 90 RL steps for the plus model & 14B model. AIME 2025: 63.1, then 78.0 \\
+        MiniMax-M1 & CISPO, a new RL objective & the RL run cost \$534,700 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.3em
+        \item \textbf{Shared core:} a verifiable outcome reward, a light supervised start, and a \textbf{small RL stage}.
+    \end{itemize}
+    \src{\href{https://arxiv.org/abs/2501.12948}{arXiv:2501.12948}. \href{https://arxiv.org/abs/2501.12599}{arXiv:2501.12599}. Qwen3, \href{https://arxiv.org/abs/2505.09388}{arXiv:2505.09388}. Phi-4-reasoning, \href{https://arxiv.org/abs/2504.21318}{arXiv:2504.21318}. MiniMax-M1, \href{https://arxiv.org/abs/2506.13585}{arXiv:2506.13585}.}
+\end{frame}
+
+\begin{frame}{2026: Specialists, Distillation, and a Trained Dial}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{DeepSeek-V4, the most detailed open recipe of 2026.} Train one expert per domain with SFT and GRPO. Then train a single student by \emph{on-policy distillation}, minimising reverse KL to the teachers.
+        \item \textbf{How is an effort dial trained?} Five public answers:
+    \end{itemize}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.08}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}p{6.6cm}}
+        \toprule
+        \textbf{Method} & \textbf{Example} \\
+        \midrule
+        Effort tags in the system prompt & gpt-oss \\
+        Supervised examples of each mode & Qwen3 \\
+        Effort specialists, distilled into one model & DeepSeek-V4 \\
+        Alternating budgeted and unconstrained RL phases & Kimi K2.5 \\
+        RL with a per-token cost & Inkling (Thinking Machines) \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \src{DeepSeek-AI, DeepSeek-V4 report, \href{https://arxiv.org/abs/2606.19348}{arXiv:2606.19348}. Raschka, ``Controlling Reasoning Effort in LLMs'' (Jul 2026).}
+\end{frame}
+
+\begin{frame}{Parallel Thinking in Production}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccc}
+        \toprule
+        \textbf{July 2025, no tools} & \textbf{Gemini 2.5 Pro} & \textbf{2.5 Deep Think} & \textbf{o3} & \textbf{Grok 4} \\
+        \midrule
+        Humanity's Last Exam & 21.6\% & \textbf{34.8\%} & 20.3\% & 25.4\% \\
+        IMO 2025 (MathArena grading) & 31.6\% & \textbf{60.7\%} & 16.7\% & 21.4\% \\
+        AIME 2025 & 88.0\% & \textbf{99.2\%} & 88.9\% & 91.7\% \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item Same base model, plus ``parallel thinking''. Three patterns:
+        \begin{itemize}\itemsep0.15em
+            \item \textbf{Sample, then aggregate.} Kimi K2 Thinking Heavy: 8 trajectories and a reflective summary. HLE 44.9 to 51.0.
+            \item \textbf{Hypothesise, then critique.} Gemini Deep Think.
+            \item \textbf{Agent teams.} Claude Opus 5.5: a five-agent team reaches the same score with 2.7$\times$ lower latency, at a higher token cost.
+        \end{itemize}
+    \end{itemize}
+    \vspace{0.05em}
+    \caveat{The Deep Think IMO figure is one attempt, the others best of 32. Only Moonshot discloses its path count.}
+    \src{Google DeepMind, Gemini 2.5 Deep Think model card (Aug 2025). Kimi-K2-Thinking model card. Anthropic, Claude Opus 5.5 system card (Sep 2026), Section 8.12.}
+\end{frame}
+
+\begin{frame}{An Independent Maths Scoreboard (3 October 2026)}
+    \begin{center}
+    \small
+    \renewcommand{\arraystretch}{1.1}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        \textbf{Model (setting)} & \textbf{MathArena} & \textbf{Cost per problem} \\
+        \midrule
+        GPT-6.1 Sol (max) & \textbf{90.1} & \$0.55 \\
+        GPT-6 Astra (max) & 88.0 & \$2.42 \\
+        Claude Opus 5.5 (high) & 83.3 & \$0.84 \\
+        Claude Fable 5.1 (max) & 82.6 & \$30.31 \\
+        Kimi K3 & 50.5 & \\
+        DeepSeek-V4.1-Flash (max) & 43.3 & \$0.17 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.35em
+        \item \textbf{Effort is part of the model name.} GPT-6 Astra at low effort scores 82.3 for \$0.44.
+        \item \textbf{The four leaders lie within 8 points,} yet their cost per problem differs 55-fold.
+    \end{itemize}
+    \vspace{0.05em}
+    \takeaway{Every number needs four labels: evaluator, date, effort setting, harness.}
+    \src{MathArena leaderboard (ETH SRI Lab), 4 runs per problem, fetched 3 Oct 2026.}
+\end{frame}
+
+\begin{frame}{Tokens, Dollars and Seconds Rank Models Differently}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \centering
+        \begin{adjustbox}{max width=\linewidth}\begin{tikzpicture}
+            \begin{axis}[xbar, width=4.9cm, height=5.6cm, bar width=0.26cm,
+                xmin=0, xmax=340, xlabel={\scriptsize output tokens for the index (M)},
+                symbolic y coords={GPT-6 Astra / 53,GPT-6.1 Sol / 52,Gemini 4 Argon / 53,Kimi K3 / 44,Fable 5.1 / 53,DeepSeek V4.1 / 39,Opus 5.5 / 58}, ytick=data,
+                y tick label style={font=\scriptsize}, x tick label style={font=\scriptsize},
+                nodes near coords, nodes near coords style={font=\tiny},
+                axis lines=left, enlarge y limits=0.1]
+                \addplot[fill=KAUSTcyan!55, draw=KAUSTcyan!70!black] coordinates {(60.0,GPT-6 Astra / 53) (67.2,GPT-6.1 Sol / 52) (112.8,Gemini 4 Argon / 53) (160.8,Kimi K3 / 44) (188.5,Fable 5.1 / 53) (253.1,DeepSeek V4.1 / 39) (259.9,Opus 5.5 / 58)};
+            \end{axis}
+        \end{tikzpicture}\end{adjustbox}
+
+        {\scriptsize Index score after the slash. Highest effort setting. DeepSeek is V4.1 Flash.}
+        \column{0.48\textwidth}
+        \begin{itemize}\itemsep0.45em
+            \item GPT-6 Astra uses about \textbf{4.3$\times$ fewer output tokens} than Claude Opus 5.5 at a nearby score.
+            \item But cost tells another story. Running the index: \$477 for DeepSeek V4.1 Flash, \$5,324 for Astra, \$8,708 for Opus 5.5, \$13,129 for Fable 5.1.
+            \item And time a third: 472 seconds per task for Astra, 804 for Opus 5.5, 1,205 for Kimi K3.
+        \end{itemize}
+        \vspace{0.2em}
+        \caveat{Shorter traces: a more capable model, or computation the tokens do not show? For Astra the second claim is unverified.}
+    \end{columns}
+    \vspace{0.1em}
+    \src{Artificial Analysis, data embedded in the home page (fetched 3 Oct 2026), computed for the course knowledge base. Raschka, ``GPT-6 Astra, Looped Transformers, and Hidden Reasoning'' (Sep 2026).}
+\end{frame}
+
+\begin{frame}{What the 2026 System Cards Reveal, and What They Leave Out}
+    \begin{columns}[T,onlytextwidth]
+        \column{0.5\textwidth}
+        \textbf{Disclosed: safety measurements}
+        \begin{itemize}\itemsep0.35em
+            \item \textbf{GPT-6 Astra:} ``monitorability has decreased'' relative to its predecessor. Verbalised awareness of being evaluated: 9.6\%, up from 2.8\%.
+            \item \textbf{CoT controllability:} 60.9\% for Astra, 44.8\% for GPT-6.1 Sol. Lower is better for oversight.
+            \item \textbf{Claude Opus 5.5, during RL:} the model guesses the grader's answer key in about 0.3\% of episodes. On \emph{impossible} tasks, attempted hacks are 3 to 6$\times$ more frequent.
+        \end{itemize}
+        \column{0.47\textwidth}
+        \textbf{Not disclosed: how the models are made}
+        \begin{itemize}\itemsep0.35em
+            \item Astra's system card gives no parameter count, compute or architecture.
+            \item Anthropic's API never returns the raw chain of thought, only a summary written by another model.
+            \item Even open-weight labs now withhold RL recipes: Kimi K3, Qwen3.8.
+        \end{itemize}
+        \vspace{0.3em}
+        \takeaway{Teach mechanisms from open recipes. Treat closed-model mechanisms as hypotheses, and lab tables as upper bounds under the lab's own harness.}
+    \end{columns}
+    \vspace{0.1em}
+    \src{OpenAI, GPT-6 Astra system card and GPT-6.1 Sol addendum (Sep 2026). Anthropic, Claude Opus 5.5 system card (Sep 2026), Sections 6.2 and 6.6, and thinking documentation. Kimi K3 and Qwen3.8 model cards.}
+\end{frame}
+
+\begin{frame}{Benchmark Hygiene: The Harness Is Half the Result}
+    \begin{itemize}\itemsep0.45em
+        \item \textbf{ARC-AGI-3} (interactive games, no instructions). Humans: 100\%. Frontier models at launch in March 2026: 0.51\%. Then GPT-6 Astra in September:
+    \end{itemize}
+    \begin{center}
+    \small
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}
+        \toprule
+        \textbf{Harness} & \textbf{Score} & \textbf{Total cost} \\
+        \midrule
+        Standard, max effort & 62.7\% & \$26,098 \\
+        \rowcolor{KAUSTcyan!12} Provider adapter that keeps the model's opaque reasoning state & \textbf{99.9\%} & about \$19,000 \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \begin{itemize}\itemsep0.45em
+        \item \textbf{Static leaderboards go stale.} The official HLE board predates the current models. The LiveCodeBench data file was last modified in August 2025.
+        \item \textbf{Lab numbers use tools.} Opus 5.5 reports 67.7\% on HLE with tools, graded by another Claude model. That is not comparable with the no-tools board.
+        \item \textbf{More effort is not always a higher score.} On one coding benchmark, Opus 5.5 declines above medium effort because the grader penalises out-of-scope changes.
+    \end{itemize}
+    \src{ARC Prize, ARC-AGI-3 launch (Mar 2026) and ``OpenAI's GPT-6 Astra on ARC-AGI-3'' (Sep 2026). lastexam.ai and LiveCodeBench leaderboard data (accessed Oct 2026). Anthropic, Claude Opus 5.5 system card.}
+\end{frame}
+
+\begin{frame}{Reasoning Paradigms: What to Remember}
+    \begin{itemize}\itemsep0.6em
+        \item The shared recipe: \textbf{verifiable outcome rewards and RL}, started from light supervision, with distillation for small models and, in 2026, for merging specialists.
+        \item The product surface converged on \textbf{always-on thinking with an effort dial}, plus optional parallel modes.
+        \item \textbf{Independent, dated, multi-run evaluations} can disagree with lab tables. Read the harness and the effort setting.
+        \item Closed labs now publish \textbf{safety measurements of the reasoning}, not training recipes. Monitorability is measured, and it has started to fall.
+    \end{itemize}
+    \vspace{0.3em}
+    \vspace{0.2em}
+    \takeaway{\textbf{Next.} Everything in one table, and the questions it leaves open.}
+\end{frame}
+% ---- sections/advanced-reasoning/summary ----
+\section{Summary}
+
+\begin{frame}{Advanced Reasoning in One Table}
+    \begin{center}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.15}
+    \begin{adjustbox}{max width=\linewidth}\begin{tabular}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{5.3cm}}
+        \toprule
+        \textbf{Technique} & \textbf{With an exact checker} & \textbf{With a learned or self checker} \\
+        \midrule
+        Sampling many answers & coverage becomes accuracy, log-linearly & voting and re-ranking plateau \\
+        Tree search, MCTS & works: code, formal maths, small domains & over-exploits the scorer \\
+        Reward models & outcome rewards anchor RL & static PRMs as RL rewards get hacked \\
+        Code and symbolic tools & exact execution, sound deduction & grounding errors remain \\
+        Self-correction & tests and tools make revision pay & intrinsic revision often hurts \\
+        Planning & verifier loop: 24\% to 98\% & long plans and unsolvable cases fail \\
+        Formal proof & from silver to a perfect IMO score in two years & the statement itself is not checked \\
+        \bottomrule
+    \end{tabular}\end{adjustbox}
+    \end{center}
+    \vspace{0.13em}
+    \takeaway{The common thread: \textbf{inference compute is only as useful as the signal that selects or corrects its output.} Since 2025 that signal has moved into training, and what is left for the user is an effort dial.}
+\end{frame}
+
+\begin{frame}{Research Questions to Take with You}
+    \begin{itemize}\itemsep0.5em
+        \item Outside verifiable domains, selection is the bottleneck. \textbf{What is a good verifier for open-ended work}, where reward models correlate with quality at 0.12?
+        \item Does RL \textbf{create} new search ability, or mostly make sampling from the base model more efficient? What experiment would separate the two?
+        \item When traces get shorter, is that \textbf{efficiency or hidden computation}? How should compute then be reported?
+        \item Can a chain of thought stay \textbf{monitorable} under ever stronger outcome optimisation, without paying for it in capability?
+        \item Formal provers now write their own statements. \textbf{Who checks that the statement is the right one?}
+    \end{itemize}
+\end{frame}
+\end{document}

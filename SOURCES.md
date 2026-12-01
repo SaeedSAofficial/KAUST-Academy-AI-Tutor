@@ -38,3 +38,9 @@ The Stage 1 readiness quiz is practice written around the official sample-test t
 
 - **The KAUST Academy Telegram group:** it could not be accessed, so nothing here comes from it.
 - **Mohamed Eltayeb's LinkedIn posts:** LinkedIn blocked automated reading. His GitHub profile and his credits in the notebooks were used instead.
+
+## Summer program files (added 1 Dec 2026)
+
+- `labs/summer/`: 171 notebooks (the 134 labs and homeworks linked from the week guides, plus the 37 `_Solution` notebooks beside them), copied unchanged from [KAUST-Academy/Artificial-Intelligence-Courses](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses) `Labs/`, version 0.2.15, commit `f01cd23` (2026-11-17). Same folder layout as the official `Labs/`.
+- `slides/summer/`: the text of the 67 Summer decks, flattened from the same commit's `LaTeX/<Course>/<deck>.tex` and `LaTeX/sections/` (preamble and figures left out). The built PDFs stay in the official repo and are linked from each week guide.
+- License: GPL-3.0, as the official repo.

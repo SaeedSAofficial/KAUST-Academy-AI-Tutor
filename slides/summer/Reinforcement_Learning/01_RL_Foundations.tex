@@ -1,0 +1,640 @@
+% Slide text of the official KAUST Academy deck Reinforcement_Learning/01_RL_Foundations.pdf
+% Flattened from LaTeX/Reinforcement_Learning/01_RL_Foundations.tex (Artificial-Intelligence-Courses v0.2.15, GPL-3.0).
+% Figures are not included; open the PDF link in the week guide for the visuals.
+
+% Adjust the aspect ratio and font size as needed
+\documentclass[10pt, aspectratio=169]{beamer}
+
+% Include preamble files
+
+\title[RL Foundations]{RL Foundations: MDPs \& Bellman Equations}
+
+\begin{document}
+
+% Include sections
+% ---- sections/cover ----
+% Title page
+\author[KAUST Academy]{
+    \begin{tabular}{c} 
+    \Large
+    Naeemullah Khan\\
+    \footnotesize \href{mailto:naeemullah.khan@kaust.edu.sa}{naeemullah.khan@kaust.edu.sa}
+    \end{tabular}
+    \vspace{-4ex}
+}
+
+\institute{
+    \vskip 20pt
+    % Plain \includegraphics, not figure+subfigure: a subfigure environment steps the
+    % figure counter, which would make the first numbered caption of every deck
+    % that inputs this cover read "Figure 2".
+    {\centering\includegraphics[height=0.5in]{style_files/kaust_logo.png}\par}
+    \vskip 20pt
+    KAUST Academy \\
+    King Abdullah University of Science and Technology\\
+    \vskip 3pt
+}
+
+\date{\today}
+
+\begin{noheadline}
+\begin{frame}\maketitle\end{frame}
+\end{noheadline}% ---- sections/rl-foundations/cover ----
+\begin{frame}[plain]
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://base.vn/wp-content/uploads/2025/05/Nguyen-ly-cua-Reinforcement-Learning-1024x576.webp}{images/intro/cover.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+    \end{figure}
+\end{frame}% ---- sections/toc ----
+% Table of Contents slide
+\begin{frame}[t, allowframebreaks]{Table of Contents}
+    \tableofcontents
+\end{frame}% ---- sections/rl-foundations/motivation ----
+\section{Motivation}
+\begin{frame}[allowframebreaks]{Motivation}
+    \begin{figure}
+        \centering
+        \href{https://www.youtube.com/watch?v=XiigTGKZfks}{
+            \fetchconvertimage{https://i.ytimg.com/vi/XiigTGKZfks/sddefault.jpg?sqp=-oaymwEmCIAFEOAD8quKqQMa8AEB-AH-BIAC4AOKAgwIABABGH8gSygeMA8=&rs=AOn4CLCNAJ8X4Tm9mHE35zdog-2w-rJTYA}{images/intro/cart-pole-swing-up.png}{width=\textwidth,height=0.8\textheight,keepaspectratio}
+        }
+        \caption*{Cart-Pole Swing-Up Task}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \href{https://www.youtube.com/watch?v=qtqubguikMk}{
+            \fetchconvertimage{https://journals.sagepub.com/cms/10.1177/0278364913495721/asset/82d98644-433b-4100-b1bb-e61efa31097f/assets/images/large/10.1177_0278364913495721-fig8.jpg}{images/intro/robot-ball-in-a-cup.png}{width=\textwidth,height=0.8\textheight,keepaspectratio}
+        }
+        \caption*{Robot Ball-in-a-Cup Task (Learning Motor Primitives in Robotics)}
+    \end{figure}
+\framebreak
+    \begin{figure}
+        \centering
+        \href{https://www.youtube.com/watch?v=ZVIxt2rt1_4}{
+            \fetchconvertimage{https://i.ytimg.com/vi/ZVIxt2rt1_4/maxresdefault.jpg}{images/intro/robot-real-world.png}{width=\textwidth,height=0.8\textheight,keepaspectratio}
+        }
+        \caption*{Robot Learning in Real-World Environments}
+    \end{figure}
+\framebreak
+    \begin{itemize}
+        \item Many AI problems involve \textbf{sequential decision-making} under uncertainty.
+        \item Inspired by \textbf{animal learning} (reward-based adaptation).
+        \item Reinforcement Learning (RL) allows agents to learn optimal behaviors by \textbf{trial and error}.
+        \item Real-world success: AlphaGo, Robotics, Game AI, Recommendation Systems.
+        \item RL was the most-appearing keyword at ICLR 2023, reflecting how central it has become to modern AI research.
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://media.licdn.com/dms/image/v2/D4E22AQG2n_hQUJn2rw/feedshare-shrink_800/feedshare-shrink_800/0/1705924820544?e=2147483647&v=beta&t=FXahLSlL7IBugL2N1tvO2tkWkX5lowLcEg7sbaahtWE}{images/intro/baby-learning-reward.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+        \caption*{Baby Learning to Crawl towards a Milk Bottle (Reward)}
+    \end{figure}
+\end{frame}% ---- sections/rl-foundations/learning_outcomes ----
+\section{Learning Outcomes}
+\begin{frame}{Learning Outcomes}
+    \large
+    By the end of this session, you will be able to:
+    \vspace{0.5em}
+    \begin{itemize}
+        \setlength{\itemsep}{1em}
+        \item Understand the fundamental \textbf{principles and structure of RL}.
+        \item Model problems using \textbf{Markov Decision Processes (MDPs)}.
+        \item Implement and apply \textbf{Q-learning} to solve control problems.
+        \item Identify \textbf{practical applications and challenges} in RL.
+        \item Critically analyze the \textbf{limitations and future trends} of RL.
+    \end{itemize}
+\end{frame}% ---- sections/rl-foundations/introduction ----
+\section{Introduction}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Introduction}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Introduction}
+    \textbf{Definition:} RL is a type of machine learning where agents learn to make decisions by interacting with an environment.
+
+\framebreak
+    {
+        \large
+        \textbf{Core Elements:}
+        \begin{itemize}
+            \item<1-> \textbf{Agent}: The learner or decision maker.
+            \item \textbf{Environment}: The external system the agent interacts with.
+            \item \textbf{State}: A representation of the current situation.
+            \item \textbf{Action}: Choices the agent can make.
+            \item \textbf{Reward}: Feedback signal for evaluating actions.
+        \end{itemize}
+    }
+\framebreak
+    {
+        \large
+        \textbf{Key Concepts:}
+        \begin{itemize}
+                \item Agent interacts with environment.
+                \item Learns by trial and error.
+        \end{itemize}
+    }
+
+\framebreak
+    {
+        \large 
+        \textbf{How does it work?}
+        \begin{itemize}
+            \item Agent gets rewards or penalties.
+            \item Goal: Maximize cumulative reward (a.k.a. return).
+        \end{itemize}
+    }
+\end{frame}
+
+\begin{frame}[allowframebreaks]{}
+    \foreach \i in {11,...,14} {
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/intro/step-\i.png}
+        \end{figure}
+
+        \framebreak
+    }
+    \foreach \i in {16,...,18} {
+        \begin{figure}
+            \centering
+            \includegraphics[height=0.9\textheight,width=1\textwidth,keepaspectratio]{images/intro/step-\i.png}
+        \end{figure}
+
+        \framebreak
+    }
+\end{frame}
+
+\begin{frame}{Supervised Learning vs. Reinforcement Learning}
+    \begin{columns}[T]
+        \column{0.5\textwidth}
+            \textbf{Supervised Learning}
+            \begin{itemize}
+                \setlength{\itemsep}{1.5em}
+                \item Given labeled data: $\{(x_i, y_i)\}$, learn $f(x) \approx y$
+                \item Directly told what to output
+                \item Inputs $x$ are independently, identically distributed (i.i.d.)
+            \end{itemize}
+        \column{0.5\textwidth}
+            \textbf{Reinforcement Learning}
+            \begin{itemize}
+                \setlength{\itemsep}{1.5em}
+                \item Learn behavior $\pi(a|s)$
+                \item Learn from experience, indirect feedback
+                \item Data not i.i.d.: actions affect future observations
+            \end{itemize}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Examples of Reinforcement Learning}
+    % Define arrays of headings and footers
+    \newcommand{\exampleheading}[1]{%
+        \ifcase#1
+            \or ChatGPT%
+            \or Healthcare%
+            \or Multiagent Hide \& Seek%
+            \or Multiagent Hide \& Seek%
+            \or Gran Turismo GTSophie%
+            \or Autonomous Driving%
+            \or AlphaGo%
+            \or Muzero%
+            \or Minecraft%
+            \or More Examples%
+        \fi
+    }
+    \newcommand{\examplefooter}[1]{%
+        \ifcase#1
+            \or \href{https://openai.com/blog/chatgpt}{https://openai.com/blog/chatgpt}%
+            \or \href{https://dl.acm.org/doi/abs/10.1145/3477600}{Yu, et al. Reinforcement Learning in Healthcare: A Survey}%
+            \or %
+            \or %
+            \or \href{https://www.gran-turismo.com/us/gran-turismo-sophy/technology/}{https://www.gran-turismo.com/us/gran-turismo-sophy/technology/}%
+            \or \href{https://ieeexplore.ieee.org/abstract/document/9351818}{Kiran, et al. Deep Reinforcement Learning for Autonomous Driving: A Survey}%
+            \or \href{https://www.tomshardware.com/news/alphago-narrow-win-ke-jie,34486.html}{https://www.tomshardware.com/news/alphago-narrow-win-ke-jie,34486.html}%
+            \or \href{https://www.deepmind.com/blog/muzero-mastering-go-chess-shogi-and-atari-without-rules}{https://www.deepmind.com/blog/muzero-mastering-go-chess-shogi-and-atari-without-rules}%
+            \or \href{https://www.artificialintelligence-news.com/2022/06/29/ai-learns-how-to-play-minecraft-by-watching-videos/}{https://www.artificialintelligence-news.com/2022/06/29/ai-learns-how-to-play-minecraft-by-watching-videos/}%
+            \or \href{https://phys.org/tags/reinforcement+learning/}{https://phys.org/tags/reinforcement+learning/}%
+        \fi
+    }
+
+    \foreach \i in {1,...,10} {
+        \begin{figure}
+            \centering
+            {\large \exampleheading{\i}} \\
+            \includegraphics[height=0.7\textheight,width=1\textwidth,keepaspectratio]{images/intro/example-\i.png}\\
+            \vspace{1em}
+            {\small \examplefooter{\i}}
+        \end{figure}
+        \framebreak
+    }
+\end{frame}
+
+% ---- sections/rl-foundations/types_of_rl ----
+\section{Types of Reinforcement Learning}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Types}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Types of Reinforcement Learning}
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://www.mdpi.com/energies/energies-17-05307/article_deploy/html/images/energies-17-05307-g005.png}{images/intro/types.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+    \end{figure}
+\framebreak
+    \textbf{Model-based vs. Model-free}
+    \begin{itemize}
+        \item \textbf{Model-based:} The agent builds or uses a model of the environment to plan actions.
+        \item \textbf{Model-free:} The agent learns to act without explicitly modeling the environment.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Value-based vs. Policy-based}
+    \begin{itemize}
+        \item \textbf{Value-based:} The agent learns a value function (e.g., Q-learning) to evaluate actions or states.
+        \item \textbf{Policy-based:} The agent directly learns a policy that maps states to actions (e.g., Policy Gradient methods).
+    \end{itemize}
+\framebreak
+    \begin{figure}
+        \centering
+        \fetchconvertimage{https://lh4.googleusercontent.com/o0SP05CZTDEM7Hn3qais336jpq4pAi_IaTzMvT9NDNdIx3tJd53hx-Tng8QWr9BPMkeen_H84G1a--E2Fqq9D1ArG4djyFhE61FP9xFucCoU-VMDFlhzGmzxqQ54Ejs4QvzdM39plrVHJHNbCmIl2l4}{images/intro/types-compare.png}{width=\textwidth,height=0.9\textheight,keepaspectratio}
+    \end{figure}
+\end{frame}% ---- sections/rl-foundations/mdp ----
+\section{Markov Decision Processes (MDPs)}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Markov Decision Processes (MDPs)}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Mathematical Formulation of the RL Problem}
+    \begin{itemize}
+        \item \textbf{Markov property:} The current state completely characterizes the state of the world; that is, the future is independent of the past given the present.
+        \item \textbf{Defined by:} $(\mathcal{S}, \mathcal{A}, R, P, \gamma)$
+        \begin{itemize}
+            \item $\mathcal{S}$: set of possible states
+            \item $\mathcal{A}$: set of possible actions
+\item $R(s,a)$: reward distribution given a (state, action) pair
+        \item $P(s' \mid s, a)$: transition probability, i.e., distribution over next state given a (state, action) pair
+        \item \textit{Notation:} we write $r(s,a) = \mathbb{E}[R(s,a)]$ for the expected reward and $p(s' \mid s,a)$ for the transition density. These lowercase forms appear in the Bellman equations and throughout the rest of the course.
+            \item $\gamma$: discount factor
+        \end{itemize}
+        \item Assumes the \textbf{Markov property}: the next state depends only on the current state and action.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item At time step $t = 0$, the environment samples the initial state $s_0 \sim p(s_0)$.
+        \item Then, for $t = 0$ until termination:
+        \begin{itemize}
+            \item The agent selects action $a_t$.
+            \item The environment samples reward $r_t \sim R(\cdot|s_t, a_t)$.
+            \item The environment samples the next state $s_{t+1} \sim p(\cdot|s_t, a_t)$.
+            \item The agent receives reward $r_t$ and next state $s_{t+1}$.
+        \end{itemize}
+        \item A policy $\pi$ is a function from $\mathcal{S}$ to $\mathcal{A}$ that specifies which action to take in each state.
+        \item \textbf{Objective:} Find a policy $\pi^\star$ that maximizes the cumulative discounted reward: $\sum_{t \geq 0} \gamma^t r_t$.
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item The agent and the environment interact in a time-sequenced loop:
+        \begin{itemize}
+            \item The agent observes the current state and reward, then selects an action.
+            \item The environment responds by producing the next state and a scalar reward.
+        \end{itemize}
+        \item Each state satisfies the \textbf{Markov property}:
+        \begin{itemize}
+            \item The next state and reward depend only on the current state and action.
+            \item The current state captures all relevant information from the history.
+            \item The current state is a sufficient statistic for predicting the future (given the action).
+        \end{itemize}
+        \item The goal of the agent is to maximize the expected sum of all future rewards by controlling the policy function $\pi: \mathcal{S} \rightarrow \mathcal{A}$.
+        \item This setup forms a dynamic, time-sequenced control system under uncertainty.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{When the Markov Property Fails}
+\begin{itemize}
+    \item The Markov property assumes the current state captures everything relevant from history
+    \item Examples where it is violated:
+    \begin{itemize}
+        \item A robot that only has a camera (partial view of the world) --- the image alone does not tell you velocity or what is behind the robot
+        \item A card game where you cannot see the opponent's hand
+        \item A language model generating text --- the ``state'' of recent tokens does not fully capture long-range dependencies
+    \end{itemize}
+    \item When Markov fails we are in a \textbf{Partially Observable MDP (POMDP)} --- the agent receives an observation $o_t$ rather than the true state $s_t$
+    \item Common workaround: stack recent observations, or use recurrent networks to approximate the hidden state
+    \item This will be relevant later in the course when we discuss RLHF for language models
+\end{itemize}
+\end{frame}% ---- sections/rl-foundations/policy ----
+\section{Policy}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Policy}
+\end{frame}
+
+\begin{frame}{Policy}
+\begin{itemize}
+    \item Policy $\pi$ determines how the agent chooses actions
+    \item $\pi : \mathcal{S} \rightarrow \mathcal{A}$, mapping from states to actions
+    \item Deterministic Policy: $$\pi(s) = a$$
+    \item Stochastic Policy: $$\pi(a|s) = Pr(a_t = a | s_t = s)$$
+\end{itemize}
+    
+\end{frame}
+
+\begin{frame}{Parameterized Policies}
+\begin{itemize}
+    \item In tabular settings, we can store $\pi(a|s)$ for every state explicitly
+    \item In large or continuous state spaces this is infeasible --- the \textbf{curse of dimensionality}: the number of states grows explosively (e.g., raw-pixel or continuous-control problems), so a table is impossible and we must approximate
+    \item Instead, represent the policy as a parameterized function: $\pi_\theta(a|s)$
+    \item $\theta$ are learnable parameters (e.g., weights of a neural network)
+    \item The network takes state $s$ as input and outputs a probability distribution over actions
+    \item Learning RL then becomes: find $\theta^*$ that maximizes expected return
+    \item Two broad approaches:
+    \begin{itemize}
+        \item Learn a value function and derive the policy from it (e.g.\ DQN, DDPG, SAC)
+        \item Directly optimize $\theta$ to maximize return --- Policy Gradient methods (REINFORCE, PPO, and beyond)
+    \end{itemize}
+\end{itemize}
+\end{frame}% ---- sections/rl-foundations/value_function ----
+\section{Value Function}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Value Function}
+\end{frame}
+
+\begin{frame}{Value Function}
+\begin{itemize}
+    \item How good is a state?
+    \pause
+    \item The \textbf{value function} at state s, is the expected cumulative reward from following the policy from state s:
+    $$V^{\pi}(s) = \mathbb{E} \left [ \sum_{t \geq 0} \gamma^t r_t \mid s_0=s, \pi \right ]$$
+    \item Computing the value function is generally impractical, but we can try
+to approximate (learn) it
+    \item The benefit is credit assignment: see directly how an action affects
+future returns rather than wait for rollouts
+
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{The Discount Factor $\gamma$}
+\begin{itemize}
+    \item $\gamma \in [0,1]$ controls how much the agent values future rewards
+    \item $\gamma = 0$: agent is completely myopic, only cares about immediate reward
+    \item $\gamma \rightarrow 1$: agent values future rewards almost as much as immediate ones
+    \item Practical implication: $\gamma = 0.99$ means a reward 100 steps away is worth $\sim$37\% of its face value
+    \item Why not $\gamma = 1$? In continuing tasks (no terminal state), the sum of rewards can diverge to infinity, making the objective undefined
+    \item Rule of thumb: use $\gamma$ closer to 1 for long-horizon tasks, smaller $\gamma$ for tasks where short-term feedback is reliable
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Episodic vs.\ Continuing Tasks}
+\begin{itemize}
+    \item \textbf{Episodic}: interaction breaks into episodes with a clear terminal state (e.g., a chess game ends in win/loss/draw, a robot falls over). Each episode starts fresh from an initial state distribution
+    \item \textbf{Continuing}: interaction goes on indefinitely with no natural endpoint (e.g., a stock trading agent, a power grid controller). Discounting is essential here to keep returns finite
+    \item Most benchmark environments (CartPole, Atari, MuJoCo) are episodic
+    \item This distinction affects how we compute returns and will matter when we derive policy gradient methods
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Value Function}
+\begin{figure}
+\centering
+\includegraphics[width=0.9\textwidth,height=0.9\textheight,keepaspectratio]{images/intro/value.png}
+\end{figure}
+
+\end{frame}
+
+\section{Q-Value Function}
+\begin{frame}{Q-Value Function}
+\begin{itemize}
+    \item Can we use a value function to choose actions?
+    $$\arg \max_a r(s_t,a) + \gamma \mathbb{E}_{p(s_{t+1}|s_t, a_t)}\left [ V^{\pi}(s_{t+1}) \right ]$$
+    \pause
+    \item \textbf{Problem:} this requires taking the expectation with respect to the environment’s dynamics, which we don’t have direct access to!
+    \item Instead, learn a Q-value function.
+
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Q-Value Function}
+\begin{itemize}
+    \item The Q-value function at state s and action a, is the expected cumulative reward from taking action a in state s and then following the policy:
+    $$Q^{\pi}(s,a) = \mathbb{E} \left [ \sum_{t \geq 0} \gamma^t r_t \mid s_0=s, a_0=a, \pi \right ]$$
+    \item Relationship: $$V^{\pi}(s) = \sum_a \pi(a|s) Q^{\pi}(s,a)$$
+    \item Optimal Action: $$\arg \max_a Q^{\pi}(s,a)$$
+\end{itemize}
+    
+\end{frame}
+
+\begin{frame}{The Advantage Function}
+\begin{itemize}
+    \item Recall: $V^{\pi}(s) = \sum_a \pi(a|s)\, Q^{\pi}(s,a)$
+    \item The advantage function measures how much better action $a$ is compared to the average action in state $s$ under policy $\pi$:
+    $$A^{\pi}(s,a) = Q^{\pi}(s,a) - V^{\pi}(s)$$
+    \item Intuition: if $A^{\pi}(s,a) > 0$, action $a$ is better than what the policy would do on average --- we should do it more
+    \item If $A^{\pi}(s,a) < 0$, action $a$ is worse than average --- we should do it less
+    \item $A^{\pi}(s,a) = 0$ for all $a$ when the policy is already optimal in that state
+    \item This function will be central to Actor-Critic methods and PPO
+\end{itemize}
+\end{frame}
+
+\section{Bellman Equation}
+\begin{frame}{Bellman Equation}
+\begin{itemize}
+    \item The Bellman Equation is a recursive formula for the Q-value function:
+$$Q^{\pi}(s,a) =  r(s,a) + \gamma \mathbb{E}_{p(s'|s, a)\pi(a'|s')}\left [ Q^{\pi}(s',a') \right ]$$
+    \item There are various Bellman equations, and most RL algorithms are based on repeatedly applying one of them.
+\end{itemize}
+
+\vspace{1em}
+\begin{quote}
+\small The key insight is that the value of a state can be expressed in terms of the values of the states you might end up in next. This recursion is what makes the Bellman equation powerful --- and computable. You do not need to look infinitely far into the future; you only need to look one step ahead and trust your current value estimate for the rest.
+\end{quote}
+    
+\end{frame}
+
+\begin{frame}{Bellman Equations in Detail}
+\begin{itemize}
+    \item For the value function $V^{\pi}(s)$:
+    $$
+    V^{\pi}(s) = \sum_{a} \pi(a|s) \sum_{s'} p(s'|s,a) \left[ r(s,a) + \gamma V^{\pi}(s') \right]
+    $$
+    \item For the Q-value function $Q^{\pi}(s,a)$:
+    $$
+    Q^{\pi}(s,a) = \sum_{s'} p(s'|s,a) \left[ r(s,a) + \gamma \sum_{a'} \pi(a'|s') Q^{\pi}(s',a') \right]
+    $$
+    \item Most RL algorithms are based on repeatedly applying one of these equations.
+\end{itemize}
+\end{frame}
+
+\subsection{Optimal Bellman Equation}
+\begin{frame}{Optimal Bellman Equation}
+\begin{itemize}
+    \item The optimal policy $\pi^{\star}$ is the one that maximizes the expected discounted reward, and the optimal Q-value function $Q^{\star}$ is the Q-value function for $\pi^{\star}$
+    \item The Optimal Bellman Equation gives a recursive formula for $Q^{\star}$:
+    $$Q^{\star}(s,a) = r(s,a) + \gamma \mathbb{E}_{p(s'|s, a)}\left [\max_{a'} Q^{\star}(s',a') \right ]$$
+    \item This system of equations characterizes the optimal Q-value function. So maybe we can approximate $Q^{\star}$ by trying to solve the optimal Bellman equation!
+    \item \textbf{Intuition}: If the optimal state-action values for the next time-step $Q^{\star}(s',a')$ are known, then the optimal strategy is to take the action that maximizes the expected value of $r(s,a) + \gamma Q^{\star}(s',a')$
+\end{itemize}
+\end{frame}% ---- sections/rl-foundations/q_learning ----
+\section{Q-Learning}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Q-Learning}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Q-Learning}
+    \begin{itemize}
+        \item Q-learning is a \textbf{model-free} reinforcement learning algorithm
+        \item It \textbf{learns the value of actions in states}, known as the \textbf{Q-value function}
+        \item The goal is to find the optimal policy that maximizes the expected cumulative reward
+        \item It can be used in environments with unknown dynamics, making it suitable for a wide range of problems
+    \end{itemize}
+\framebreak
+    \begin{itemize}
+        \item Let $Q$ be an action-value function which hopefully approximates $Q^{\star}$
+        \item Q-learning is an algorithm that repeatedly adjusts Q to minimize the Bellman error
+        \item Each time we sample consecutive states and actions $(s_t, a_t, s_{t+1})$
+    \end{itemize}
+
+    $$Q(s_t,a_t) \leftarrow Q(s_t,a_t) + \alpha \underbrace{\left [ r_t + \gamma \max_{a'} Q(s_{t+1},a') - Q(s_t,a_t) \right ]}_{\text{Bellman Error}}$$
+    
+\end{frame}
+
+\begin{frame}{From Bellman Equation to Q-Learning: The Bridge (1/2)}
+\begin{itemize}
+    \item The optimal Bellman equation tells us what $Q^{\star}$ must satisfy:
+    $$Q^{\star}(s,a) = r(s,a) + \gamma \max_{a'} Q^{\star}(s',a')$$
+    \item We do not know $Q^{\star}$ --- but we can define a target for any current estimate $Q$:
+    $$\text{Target} = r(s,a) + \gamma \max_{a'} Q(s',a')$$
+    \item If $Q = Q^{\star}$ then Target $= Q(s,a)$ --- there is no error
+    \item If $Q \neq Q^{\star}$ then (Target $- Q(s,a)$) is the \textbf{Bellman error} --- the gap between what our estimate predicts and what the Bellman equation says it should be
+\end{itemize}
+\end{frame}
+
+\begin{frame}{From Bellman Equation to Q-Learning: The Bridge (2/2)}
+\begin{itemize}
+    \item Q-learning works by repeatedly sampling transitions and nudging $Q$ toward the target using gradient descent (or a simple update rule)
+    \item The learning rate $\alpha$ controls the size of each nudge
+    \item This same principle --- define a Bellman target, minimize the error --- underlies DQN, Double DQN, and most value-based methods later in the course
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Exploration-Exploitation Tradeoff}
+\begin{itemize}
+    \item Why does a purely greedy policy fail? If the agent always exploits its current best estimate of $Q$, it will never visit state-action pairs it has not tried yet. Those unvisited pairs might have higher Q-values, but the agent will never discover this. In the worst case, the agent gets stuck in a local optimum --- a decent but suboptimal strategy it never escapes.
+    \item Notice: Q-learning only learns about the states and actions it visits.
+    \item Exploration-exploitation tradeoff: the agent should sometimes pick suboptimal actions in order to visit new states and actions.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{$\varepsilon$-Greedy Policy}
+\begin{itemize}
+    \item Simple solution: $\varepsilon$-greedy policy
+    \begin{itemize}
+        \item With probability $1 - \varepsilon$, choose the optimal action according to Q
+        \item With probability $\varepsilon$, choose a random action
+    \end{itemize}
+    \item $\varepsilon$-greedy policy still widely used today regardless of simplicity
+    \item Key practical consideration: $\varepsilon$ is often annealed over training --- starting high (lots of exploration early on) and decaying toward a small value (mostly exploitation once $Q$ is well-estimated). We will revisit exploration more rigorously later, with multi-armed bandits.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Q-Learning Algorithm}
+\begin{figure}
+\centering
+\includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{images/intro/q_learning.png}
+\end{figure}
+\end{frame}
+
+\begin{frame}{Convergence Properties}
+    \begin{itemize}
+        \item Q-learning converges to the optimal action-value function $Q^{\star}$ under certain conditions:
+        \begin{itemize}
+            \item \textbf{Sufficient exploration:} Every state-action pair is visited infinitely often.
+            \item \textbf{Learning rate:} The learning rate $\alpha$ decays appropriately, i.e., $\alpha \to 0$ as the number of visits increases, but $\sum_t \alpha_t = \infty$ and $\sum_t \alpha_t^2 < \infty$.
+            \item \textbf{Finite MDP:} The environment is a finite Markov Decision Process.
+        \end{itemize}
+        \item In plain terms: $\alpha$ must be large enough that the agent keeps learning ($\sum \alpha_t = \infty$, so it does not stop updating), but must shrink fast enough that the random noise in updates averages out ($\sum \alpha_t^2 < \infty$). In practice, a constant small $\alpha$ (e.g., 0.001) is almost always used instead --- convergence guarantees are lost but the algorithm works well empirically.
+        \item Under these conditions, Q-learning is guaranteed to converge to $Q^{\star}$ with probability 1.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{}
+\begin{figure}
+\centering
+\includegraphics[width=\textwidth,height=0.9\textheight,keepaspectratio]{images/intro/q+deepQ.png}
+\end{figure}
+
+\end{frame}% ---- sections/rl-foundations/limitations ----
+\section{Limitations}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Limitations}
+\end{frame}
+
+\begin{frame}{Limitations of Reinforcement Learning}
+    \begin{itemize}
+        \item \textbf{Sample inefficiency}: Requires a large number of interactions with the environment to learn effectively.
+        \item \textbf{Stability issues with function approximation}: Training with neural networks can be unstable and sensitive to hyperparameters.
+        \item \textbf{Sparse or delayed rewards}: Learning is difficult when rewards are infrequent or delayed.
+        \item \textbf{Requires careful reward design}: Poorly designed rewards can lead to unintended behaviors.
+        \item \textbf{Poor generalization across tasks}: Policies often do not transfer well to new or slightly different tasks.
+    \end{itemize}
+\end{frame}% ---- sections/rl-foundations/summary ----
+\section{Summary}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{Summary}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item Reinforcement Learning (RL) is a powerful paradigm for \textbf{sequential decision-making}.
+        \item Markov Decision Processes (MDPs) provide a \textbf{mathematical foundation}.
+        \item Q-learning enables \textbf{model-free control}.
+        \item Despite its power, RL has \textbf{significant limitations}.
+        \item Research is ongoing to make RL \textbf{scalable, robust, and safe}.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Course Road Map: Where Today Fits}
+    \centering
+    \begin{tabular}{l l}
+    \hline
+    \textbf{Topic} & \textbf{Builds on Today's\ldots} \\
+    \hline
+    DQN & Q-learning + parameterized $Q_\theta$ + Bellman error \\
+    Policy Gradient & Parameterized policy $\pi_\theta$ + return objective \\
+    Actor-Critic / PPO & Advantage function + both $V$ and $\pi$ \\
+    DDPG & Q-learning extended to continuous actions \\
+    SAC & Bellman equation + entropy term added to reward \\
+    Exploration & $\varepsilon$-greedy extended + bandit formalisation \\
+    Model-Based & MDP transition model $P(s'|s,a)$ made explicit \\
+    RLHF & Policy $\pi_\theta$ + reward design + partial observability \\
+    Frontiers & All of the above \\
+    \hline
+    \end{tabular}
+\end{frame}% ---- sections/rl-foundations/references ----
+\section{References}
+\begin{frame}{}
+    \LARGE Reinforcement Learning: \textbf{References}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \begin{thebibliography}{99}
+        \bibitem{SuttonBarto2018}
+            Sutton, R. S., \& Barto, A. G. (2018). \emph{Reinforcement Learning: An Introduction} (2nd ed.).
+
+        \bibitem{Mnih2015}
+            Mnih, V., Kavukcuoglu, K., Silver, D., et al. (2015). Human-level control through deep reinforcement learning. \emph{Nature}.
+
+        \bibitem{Silver2016}
+            Silver, D., Huang, A., Maddison, C. J., et al. (2016). Mastering the game of Go with deep neural networks and tree search. \emph{Nature}.
+
+        \bibitem{Levine2020}
+            Levine, S., Kumar, A., Tucker, G., \& Fu, J. (2020). Offline Reinforcement Learning: Tutorial, Review, and Perspectives. \emph{arXiv:2005.01643}.
+
+        \bibitem{SilverCourse}
+            David Silver’s RL Course: \url{http://www0.cs.ucl.ac.uk/staff/d.silver/web/Teaching.html}
+
+        \bibitem{BerkeleyCS285}
+            Berkeley CS285: Deep RL \url{https://rail.eecs.berkeley.edu/deeprlcourse/}
+
+        \bibitem{BrunskillCS234}
+            Emma Brunskill, Stanford CS234: Reinforcement Learning \url{https://web.stanford.edu/class/cs234/}
+    \end{thebibliography}
+\end{frame}
+\end{document} 
