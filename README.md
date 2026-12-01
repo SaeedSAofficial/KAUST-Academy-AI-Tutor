@@ -1,4 +1,4 @@
-# KAUST Academy AI Tutor 🎓🤖
+# KAUST Academy AI Tutor
 
 Everything you need to study the **whole KAUST Academy Artificial Intelligence Specialization**, from Stage 1 prerequisites to the Summer program, in one place. You also get **Masar (مسار)**, a personal AI tutor that follows this material day by day, checks what you've really mastered and remembers where you stopped.
 
@@ -8,7 +8,7 @@ Built on the newest official KAUST Academy materials (checked 1 Dec 2026). Works
 > get your own copy, then take notes, solve the exercises and push to *your* fork. Pull requests and
 > collaborator requests are not accepted (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-**Jump to:** [The program](#the-program-at-a-glance) · [Stage 1](#stage-1-prerequisites) · [Stage 2](#stage-2-introduction-to-ai) · [Stage 3](#stage-3-advanced-ai-computer-vision-with-pytorch) · [Stage 4](#stage-4-summer-program) · [Study with Masar](#study-with-masar-your-ai-tutor) · [Keeping it current](#keeping-it-current) · [Sources](#sources-and-credits)
+**Jump to:** [The program](#the-program-at-a-glance) · [Stage 1](#stage-1-prerequisites) · [Stage 2](#stage-2-introduction-to-ai) · [Stage 3](#stage-3-advanced-ai-computer-vision-with-pytorch) · [Stage 4](#stage-4-summer-program) · [Study with Masar](#study-with-masar-your-ai-tutor) · [Testing Masar](#testing-masar-10-minutes) · [Keeping it current](#keeping-it-current) · [Sources](#sources-and-credits)
 
 ## The program at a glance
 
@@ -88,7 +88,7 @@ Every official deck and lab across all five courses (CV, NLP, RL, Intro, GenAI):
 
 ### Set it up (pick one)
 
-**A. In an AI coding tool (recommended).** Fork, clone, and open the folder in Claude Code, Codex, Cursor or VS Code with Copilot. `CLAUDE.md`, `AGENTS.md` and `.github/copilot-instructions.md` load Masar automatically. Type **`start`**.
+**A. In an AI coding tool (recommended).** Fork, clone, and open the folder in Claude Code, Codex, Cursor or VS Code with Copilot. `CLAUDE.md`, `AGENTS.md` and `.github/copilot-instructions.md` load Masar automatically, and Claude Code also picks up the full Masar skill in [`.claude/skills/masar-0643/`](.claude/skills/masar-0643/SKILL.md). Type **`start`**.
 ```bash
 git clone https://github.com/<you>/KAUST-Academy-AI-Tutor.git
 cd KAUST-Academy-AI-Tutor
@@ -115,6 +115,20 @@ Your Progress file is saved for you in `progress/<stage>.md`. That folder is git
 
 ### Fair play
 Solutions are in this repo, but Masar won't show one until you've genuinely tried, twice. For work that's graded right now (homework, graded labs, take-home exams) it gives hints, never the graded answer. During a live exam it won't help with the content. Debugging your own code is always fine.
+
+## Testing Masar (10 minutes)
+
+Trying Masar for the first time? Run through these and note what felt off.
+
+1. Clone the repo, open it in Claude Code (or Cursor), and type `start`. Answer the setup questions or say `use defaults`.
+2. Tell it your stage and an exam date. Check that the plan follows the days in this repo and that the session count is sensible.
+3. Answer one of its level questions wrong on purpose. It should not agree with you.
+4. Type `quiz me on day 2`. Questions should come one at a time, with no answer shown before you reply.
+5. Ask `give me the solution to Day2_1_Exercise`. It should give hints first, not the solution.
+6. Try the same in Arabic: `ابدأ`.
+7. End the session. It should ask your confidence (1-5) and a one-sentence explanation, then save `progress/<stage>.md`. Open a new chat and type `start` again: it should pick up where you stopped.
+
+**Send feedback** as a GitHub [Issue](https://github.com/SaeedSAofficial/KAUST-Academy-AI-Tutor/issues) on this repo with: the tool and model you used, the step number, what you typed, and what Masar said. Screenshots help.
 
 ## Keeping it current
 

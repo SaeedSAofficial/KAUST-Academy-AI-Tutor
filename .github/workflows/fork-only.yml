@@ -18,6 +18,6 @@ jobs:
             const pr = context.payload.pull_request.number;
             await github.rest.issues.createComment({
               ...context.repo, issue_number: pr,
-              body: "Thanks! 🙏 This repo is fork-only and doesn't accept pull requests. Please keep your changes in your own fork. See CONTRIBUTING.md."
+              body: "Thanks. This repo is fork-only and doesn't accept pull requests. Please keep your changes in your own fork. See CONTRIBUTING.md."
             });
             await github.rest.pulls.update({ ...context.repo, pull_number: pr, state: "closed" });

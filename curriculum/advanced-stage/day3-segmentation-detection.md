@@ -101,7 +101,7 @@ Lab [`Day3_2_1_Object_Detection_FasterRCNN`](../../labs/advanced-stage/day3/Day3
 - The head is replaced with `FastRCNNPredictor(in_features, num_classes)`.
 - In `train()` mode the model returns a **dict of losses** (the lab sums them). In `eval()` mode it returns a list of
   `{"boxes", "labels", "scores"}`. The lab keeps predictions with score ≥ 0.8 for plotting.
-- ⚠️ *Beyond the lab:* torchvision detection models reserve **label 0 for background**, so `num_classes`
+- **Note, beyond the lab:** torchvision detection models reserve **label 0 for background**, so `num_classes`
   should be "real classes + 1". The lab maps `aeroplane → 0` and sets `num_classes = 20`, so aeroplanes
   are effectively treated as background. If you reuse this code, shift the labels to 1–20 and use `num_classes = 21`.
 
