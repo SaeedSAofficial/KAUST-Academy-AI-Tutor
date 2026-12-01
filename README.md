@@ -22,6 +22,7 @@ Gemini, Copilot or Cursor.
 | [`curriculum/whats-new.md`](curriculum/whats-new.md) | What changed between the 2025 and 2026 materials (slides and labs) |
 | [`curriculum/full-catalog.md`](curriculum/full-catalog.md) | Every official deck and lab across all 5 courses (CV, NLP, RL, Intro, GenAI), with Colab links |
 | [`curriculum/program-overview.md`](curriculum/program-overview.md) | The 4-stage program and where each course fits |
+| [`SOURCES.md`](SOURCES.md) | Every source used, with exact versions |
 | [`scripts/`](scripts/) | Fetch the newest official sources, check for lab updates, rebuild the catalog |
 
 ## Use it as a tutor (3 ways)
@@ -73,6 +74,8 @@ python3 scripts/build_catalog.py          # refreshes curriculum/full-catalog.md
 `fetch_official.sh` automatically picks the newest `KAUST_Academy_<YEAR>_Advanced_AI` repo, so it will find the 2027 run once it's published.
 
 ## Sources and credits
+
+Full provenance (exact repo versions, which folder came from where, and the web pages used) is in **[SOURCES.md](SOURCES.md)**.
 
 All course content (slides, labs, exercises, exam solutions, summaries) belongs to **KAUST Academy**
 and its instructors and TAs. It is redistributed here under **GPL-3.0**, the license of the official repos:
