@@ -16,10 +16,22 @@ import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOCAL = os.path.join(ROOT, "labs", "advanced-stage")
-STAGE3 = os.path.join(ROOT, "official", "stage3", "Labs")
-COURSES = os.path.join(ROOT, "official", "courses", "Labs", "Computer_Vision")
-FROM_COURSES = {"Day2_3_Extra_Exercise_Smoking_Classifier.ipynb": "Exercise_finetuning.ipynb"}
+OFF = os.path.join(ROOT, "official")
+# (local folder, official folder searched recursively)
+PAIRS = [
+    (os.path.join(ROOT, "labs", "intro-stage"), [os.path.join(OFF, "stage2", "Labs"), os.path.join(OFF, "stage2", "Exercises"),
+                                                  os.path.join(OFF, "courses", "Labs", "Exams")]),
+    (os.path.join(ROOT, "labs", "advanced-stage"), [os.path.join(OFF, "stage3", "Labs"), os.path.join(OFF, "courses", "Labs", "Exams")]),
+]
+COURSES = os.path.join(ROOT, "official", "courses", "Labs")
+# files this repo renamed -> path inside official/courses/Labs
+FROM_COURSES = {
+    "Day2_3_Extra_Exercise_Smoking_Classifier.ipynb": "Computer_Vision/Exercise_finetuning.ipynb",
+    "Q1_2025.ipynb": "Exams/2025/Advanced/Q1.ipynb",
+    "Q2_2025.ipynb": "Exams/2025/Advanced/Q2.ipynb",
+    "Q4_2025_Carbon_Emissions_Regression.ipynb": "Exams/2025/Advanced/Q3_Linear_Exam.ipynb",
+    "Q4_2025_Carbon_Emissions_Regression_Solution.ipynb": "Exams/2025/Advanced/Q3_Linear_Exam_Solution.ipynb",
+}
 
 
 def code_cells(path):
@@ -28,34 +40,42 @@ def code_cells(path):
     return ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
 
 
+def index(dirs):
+    found = {}
+    for d in dirs:
+        for dirpath, _dirs, files in os.walk(d):
+            for f in files:
+                if f.endswith(".ipynb"):
+                    found.setdefault(f, os.path.join(dirpath, f))
+    return found
+
+
 def main():
-    if not os.path.isdir(STAGE3):
+    if not os.path.isdir(os.path.join(OFF, "stage3")):
         sys.exit("Run ./scripts/fetch_official.sh first.")
     sync = "--sync" in sys.argv
-    local = {}
-    for dirpath, _dirs, files in os.walk(LOCAL):
-        for f in files:
-            if f.endswith(".ipynb"):
-                local[f] = os.path.join(dirpath, f)
-
-    differ = 0
-    for name, path in sorted(local.items()):
-        official = (os.path.join(COURSES, FROM_COURSES[name]) if name in FROM_COURSES
-                    else os.path.join(STAGE3, name))
-        if not os.path.exists(official):
-            print(f"?  {name}: not in the newest official release (renamed or dropped)")
-        elif code_cells(path) == code_cells(official):
-            print(f"ok {name}")
-        else:
-            differ += 1
-            print(f"!! {name}: official version differs" + (" -> synced" if sync else ""))
-            if sync:
-                shutil.copyfile(official, path)
-
-    new = sorted(f for f in os.listdir(STAGE3) if f.endswith(".ipynb") and f not in local)
-    for f in new:
-        print(f"+  {f}: new in the official release, not in this repo yet")
-    print(f"\n{differ} lab(s) differ, {len(new)} new official lab(s).")
+    differ = new_total = 0
+    for local_dir, off_dirs in PAIRS:
+        print(f"== {os.path.relpath(local_dir, ROOT)}")
+        official = index(off_dirs)
+        local = index([local_dir])
+        for name, path in sorted(local.items()):
+            off = (os.path.join(COURSES, FROM_COURSES[name]) if name in FROM_COURSES else official.get(name))
+            if not off or not os.path.exists(off):
+                print(f"?  {name}: no official file with this name (renamed by this repo, or dropped upstream)")
+            elif code_cells(path) == code_cells(off):
+                print(f"ok {name}")
+            else:
+                differ += 1
+                print(f"!! {name}: official version differs" + (" -> synced" if sync else ""))
+                if sync:
+                    shutil.copyfile(off, path)
+        stage_dir = off_dirs[0]
+        new = sorted(f for f in index([stage_dir]) if f not in local)
+        for f in new:
+            print(f"+  {f}: new in {os.path.relpath(stage_dir, ROOT)}, not in this repo yet")
+        new_total += len(new)
+    print(f"\n{differ} lab(s) differ, {new_total} new official lab(s).")
 
 
 if __name__ == "__main__":

@@ -48,16 +48,31 @@ Guide: [`day3-segmentation-detection.md`](day3-segmentation-detection.md) · Sli
 
 ## Day 4: Final assessment (exam)
 
-The 2026 exam day linked an answer form and four Colab notebooks (see the [day 4 page](https://kaust-academy.github.io/KAUST_Academy_2026_Advanced_AI/day4.html)).
-The 2025 exam shows the format: coding questions in the same style as the labs (build a `Dataset` → fine-tune or extract features → train/validate → plot).
-The 2025 exam with solutions is below. Attempt each question **without** opening the solution first. Copy the notebook, delete the solution cells, and time yourself.
+The exam is a set of Colab coding questions in the same style as the labs: build a `Dataset` → fine-tune or extract features → train/validate → plot.
+Practise on the official past exams below. Open the **question** notebook, set a timer, and look at the solution only afterwards.
+
+### 2026 exam (from the official course repo)
 
 | Question | Open |
 |---|---|
-| [Q1: fine-tune EfficientNetV2-M for bone-fracture X-rays (12 classes), K-fold bonus](../../labs/advanced-stage/past-exams-2025/Q1_2025_Solution.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q1_2025_Solution.ipynb) |
-| [Q2: Arabic handwritten-character image search (EfficientNet-B3, top-5 cosine)](../../labs/advanced-stage/past-exams-2025/Q2_2025_Solution.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q2_2025_Solution.ipynb) |
-| [Q3: multi-class animal-part segmentation (SMP U-Net, ResNet-18 encoder)](../../labs/advanced-stage/past-exams-2025/Q3_2025_Solution.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q3_2025_Solution.ipynb) |
+| [Q1: EMNIST letters, fine-tune EfficientNetV2-S (+ test-time augmentation bonus)](../../labs/advanced-stage/past-exams-2026/Q1_stage3.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2026/Q1_stage3.ipynb) |
+| [Q2: potato-disease CNN from scratch (+ residual-connection bonus)](../../labs/advanced-stage/past-exams-2026/Q2_stage3.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2026/Q2_stage3.ipynb) |
+| [Q3: SUIM underwater multi-class segmentation (8 classes, pretrained U-Net)](../../labs/advanced-stage/past-exams-2026/Q3_stage3.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2026/Q3_stage3.ipynb) |
+| [Q4: custom Dataset class for image colorization](../../labs/advanced-stage/past-exams-2026/Q4_stage3.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2026/Q4_stage3.ipynb) |
 
-**Exam checklist:** custom `Dataset` (folder / CSV / mask pairs) · `DataLoader` · swap the pretrained head (EfficientNet `classifier[1]`, ResNet `fc`, VGG `classifier[6]`) · `BCEWithLogitsLoss` vs `CrossEntropyLoss` · train/val loops with `model.train()`/`model.eval()` · loss and accuracy plots · feature extraction + cosine top-k · `smp.Unet(encoder_name=..., classes=...)` · masks resized with NEAREST · K-fold with `sklearn.model_selection.KFold`.
+Solutions: `Q*_stage3_Solution.ipynb` in the same folder.
 
-Ask the tutor: `give me a mock exam for Stage 3`. It will write three fresh questions in this style and grade your answers.
+### 2025 exam
+
+| Question | Open |
+|---|---|
+| [Q1: EfficientNetV2-M bone-fracture X-ray classification, 12 classes (+ K-fold bonus)](../../labs/advanced-stage/past-exams-2025/Q1_2025.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q1_2025.ipynb) |
+| [Q2: Arabic handwritten-character image search (EfficientNet-B3, top-5 cosine)](../../labs/advanced-stage/past-exams-2025/Q2_2025.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q2_2025.ipynb) |
+| [Q3 (solution only): multi-class animal-part segmentation (SMP U-Net, ResNet-18)](../../labs/advanced-stage/past-exams-2025/Q3_2025_Solution.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q3_2025_Solution.ipynb) |
+| [Linear/tabular question: Sentinel-5P carbon-emission regression](../../labs/advanced-stage/past-exams-2025/Q4_2025_Carbon_Emissions_Regression.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SaeedSAofficial/KAUST-Academy-AI-Tutor/blob/main/labs/advanced-stage/past-exams-2025/Q4_2025_Carbon_Emissions_Regression.ipynb) |
+
+Solutions: `Q1_2025_Solution`, `Q2_2025_Solution`, `Q4_…_Solution` in the same folder.
+
+**Exam checklist:** custom `Dataset` (folder / CSV / mask pairs / input-target image pairs) · `DataLoader` · swap the pretrained head (EfficientNet `classifier[1]`, ResNet `fc`, VGG `classifier[6]`) · `BCEWithLogitsLoss` vs `CrossEntropyLoss` · train/val loops with `model.train()`/`model.eval()` · loss and accuracy plots · feature extraction + cosine top-k · `smp.Unet(encoder_name=..., classes=...)` · masks resized with NEAREST · test-time augmentation · K-fold with `sklearn.model_selection.KFold`.
+
+Ask the tutor: `give me a mock exam for Stage 3`. It will write fresh questions in this style and grade your answers.

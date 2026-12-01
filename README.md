@@ -1,6 +1,6 @@
 # KAUST Academy AI Tutor 🎓🤖
 
-An AI tutor and study kit for the **KAUST Academy Artificial Intelligence Specialization**. It is built on
+An AI tutor and study kit for the **whole KAUST Academy Artificial Intelligence Specialization**, from Stage 1 prerequisites to the Summer program. It is built on
 the newest official KAUST Academy materials (checked 1 Dec 2026) and is ready to use with Claude, ChatGPT,
 Gemini, Copilot or Cursor.
 
@@ -13,10 +13,11 @@ Gemini, Copilot or Cursor.
 | Folder | Contents |
 |---|---|
 | [`TUTOR.md`](TUTOR.md) | The tutor's instructions: Socratic teaching, shape-tracing, hint ladders for exercises, Arabic/English |
-| [`curriculum/advanced-stage/`](curriculum/advanced-stage/) | **Stage 3 (Advanced AI, Computer Vision)**: day-by-day study guides, slide links and the full schedule |
-| [`labs/advanced-stage/`](labs/advanced-stage/) | All 2026 Stage 3 labs, exercises and solutions, plus the 2025 exam with solutions |
-| [`quizzes/advanced-stage/`](quizzes/advanced-stage/) | 37 self-check questions with hidden answers |
-| [`summaries/advanced-stage/`](summaries/advanced-stage/) | Official one-page summaries for each day |
+| [`curriculum/`](curriculum/) | Study guides for **every stage**: [Stage 1](curriculum/stage1-prerequisites/README.md) · [Stage 2](curriculum/intro-stage/README.md) · [Stage 3](curriculum/advanced-stage/README.md) · [Stage 4 Summer](curriculum/summer/README.md) |
+| [`labs/`](labs/) | All 2026 Stage 2 and Stage 3 labs, exercises and solutions, plus the 2025 and 2026 exams with solutions. Summer labs open from the official repo via Colab |
+| [`slides/`](slides/) | Stage 2 (2026) slide decks and the Python cheat sheet. Other slides are linked to the official repos |
+| [`quizzes/`](quizzes/) | 120+ self-check questions with hidden answers (Stage 1 readiness, Stage 2 & 3 daily quizzes, plus a self-check in every Summer week) |
+| [`summaries/`](summaries/) | Official one-page summaries for each Stage 2 and Stage 3 day |
 | [`cheatsheets/`](cheatsheets/) | Conv/IoU/mAP formulas, loss ↔ label table, PyTorch head-swap snippets |
 | [`curriculum/whats-new.md`](curriculum/whats-new.md) | What changed between the 2025 and 2026 materials (slides and labs) |
 | [`curriculum/full-catalog.md`](curriculum/full-catalog.md) | Every official deck and lab across all 5 courses (CV, NLP, RL, Intro, GenAI), with Colab links |
@@ -33,6 +34,8 @@ quiz me on day 3 segmentation
 walk me through Day3_2_1_Object_Detection_FasterRCNN
 explain transposed convolution with a shape example
 give me a mock exam for Stage 3
+make me a 2-week study plan for Stage 2
+quiz me on summer week 4 (DQN, PPO)
 ```
 
 **2. In an AI coding tool (recommended).** Fork → clone → open the folder in Claude Code, Codex, Cursor or VS Code + Copilot.
@@ -45,16 +48,16 @@ cd KAUST-Academy-AI-Tutor
 ./scripts/fetch_official.sh        # ~1.9 GB: official LaTeX sources + all labs (add --with-pdfs for slide PDFs)
 ```
 
-**3. Just study.** Open [`curriculum/advanced-stage/README.md`](curriculum/advanced-stage/README.md) and press the Colab buttons.
+**3. Just study.** Open the stage you're in (table below) and press the Colab buttons.
 
-## Stage 3 (Advanced AI) at a glance
+## The whole program at a glance
 
-| Day | Topic | Guide | Quiz |
-|---|---|---|---|
-| 1 | Intro to CV: tensors, CNNs, AlexNet, autoencoders | [guide](curriculum/advanced-stage/day1-cv-foundations.md) | [quiz](quizzes/advanced-stage/day1.md) |
-| 2 | Datasets, augmentation, transfer learning, image search | [guide](curriculum/advanced-stage/day2-data-transfer-learning.md) | [quiz](quizzes/advanced-stage/day2.md) |
-| 3 | Segmentation (U-Net, SMP) and detection (Faster R-CNN, YOLOv8) | [guide](curriculum/advanced-stage/day3-segmentation-detection.md) | [quiz](quizzes/advanced-stage/day3.md) |
-| 4 | Exam: practise with the [2025 exam](labs/advanced-stage/past-exams-2025/) | [checklist](curriculum/advanced-stage/README.md#day-4-final-assessment-exam) | — |
+| Stage | What | Start here |
+|---|---|---|
+| **1. Prerequisites** | Python 3 + maths for ML (Coursera), then the placement test | [guide](curriculum/stage1-prerequisites/README.md) · [readiness quiz](quizzes/stage1/placement-readiness.md) |
+| **2. Introduction to AI** | ML foundations · ML algorithms · deep-learning fundamentals · unsupervised learning · exam | [guide + labs](curriculum/intro-stage/README.md) · [2026 exam](labs/intro-stage/exams-2026/) |
+| **3. Advanced AI** | Computer vision with PyTorch: CNNs, transfer learning, segmentation, detection · exam | [guide + labs](curriculum/advanced-stage/README.md) · [2025 & 2026 exams](labs/advanced-stage/) |
+| **4. Summer program** | 8 weeks: CV (generative models, ViT, SSL) · RL (DQN → PPO → SAC → RLHF) · NLP (transformers → LLMs → RAG → agents) | [week-by-week guide](curriculum/summer/README.md) |
 
 ## Keeping it current
 
@@ -74,9 +77,11 @@ python3 scripts/build_catalog.py          # refreshes curriculum/full-catalog.md
 All course content (slides, labs, exercises, exam solutions, summaries) belongs to **KAUST Academy**
 and its instructors and TAs. It is redistributed here under **GPL-3.0**, the license of the official repos:
 
+- [KAUST-Academy/KAUST_Academy_2026_Introduction_To_AI](https://github.com/KAUST-Academy/KAUST_Academy_2026_Introduction_To_AI): Stage 2, Dec 2025–Jan 2026 (slides, labs, exercises, summaries)
 - [KAUST-Academy/KAUST_Academy_2026_Advanced_AI](https://github.com/KAUST-Academy/KAUST_Academy_2026_Advanced_AI): Stage 3, Feb 2026 (labs, summaries, schedule)
-- [KAUST-Academy/Artificial-Intelligence-Courses](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses): master curriculum v0.2.15 (decks, catalog, extra exercise)
-- Lab contributors credited in the notebooks include **Mohamed Eltayeb** ([GitHub](https://github.com/mohammad2012191)) and **Ali Habibullah**. The day summaries were written by **Hassan Mohammed Nasr**.
+- [KAUST-Academy/2025_Artificial-Intelligence-Summer](https://github.com/KAUST-Academy/2025_Artificial-Intelligence-Summer): Summer 2025 schedule
+- [KAUST-Academy/Artificial-Intelligence-Courses](https://github.com/KAUST-Academy/Artificial-Intelligence-Courses): master curriculum v0.2.15 (newest decks and labs, homeworks, 2025/2026 exams)
+- Lab contributors credited in the notebooks include **Mohamed Eltayeb** ([GitHub](https://github.com/mohammad2012191)) and **Ali Habibullah**. Stage 3 day summaries are by **Hassan Mohammed Nasr**; Stage 2 slides are by **Prof. Naeemullah Khan**.
 
 The study guides, quizzes, cheat sheet, tutor prompt and scripts were written for this repo and are released under GPL-3.0 too.
 This is an unofficial student resource and is not affiliated with or endorsed by KAUST or KAUST Academy. When it

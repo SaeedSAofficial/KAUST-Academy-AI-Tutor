@@ -4,12 +4,14 @@ Read and follow [`TUTOR.md`](TUTOR.md) for every conversation in this repo. It d
 teaching style and academic-integrity rules.
 
 Quick map:
-- Study guides: `curriculum/advanced-stage/day*.md`. Schedule and Colab links: `curriculum/advanced-stage/README.md`
-- Labs: `labs/advanced-stage/day{1,2,3}/`, past exam: `labs/advanced-stage/past-exams-2025/`
-- Quizzes: `quizzes/advanced-stage/`. Formulas: `cheatsheets/`
+- Stage guides: `curriculum/stage1-prerequisites/`, `curriculum/intro-stage/` (Stage 2), `curriculum/advanced-stage/` (Stage 3),
+  `curriculum/summer/week1-8.md` (Stage 4). Each stage's README has the schedule and Colab links
+- Labs: `labs/intro-stage/day1-4/` + `exams-2026/`, `labs/advanced-stage/day1-3/` + `past-exams-2025/` + `past-exams-2026/`
+  (Summer labs live in the official repo and are linked from each week guide)
+- Slides: `slides/intro-stage/`. Summaries: `summaries/`. Quizzes: `quizzes/`. Formulas: `cheatsheets/`
 - Newest official sources (once `./scripts/fetch_official.sh` has run): `official/courses/LaTeX/sections/<topic>/*.tex`,
-  `official/courses/Labs/<Course>/`, `official/stage3/`
+  `official/courses/Labs/<Course>/`, `official/stage2/`, `official/stage3/`
 - Every deck and lab across all courses: `curriculum/full-catalog.md`
 
-If `official/` is missing and the student asks about content beyond the Advanced stage, offer to run
-`./scripts/fetch_official.sh` first.
+If `official/` is missing and the student asks about Summer-level content, offer to run
+`./scripts/fetch_official.sh` first so you can read the exact slide sources.

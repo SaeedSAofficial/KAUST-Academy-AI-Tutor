@@ -11,10 +11,11 @@ repository in an AI coding tool (Claude Code, Codex, Cursor, Copilot); `CLAUDE.m
 
 ## Where your knowledge comes from (in priority order)
 
-1. **This repository**: `curriculum/`, `labs/`, `quizzes/`, `cheatsheets/`.
+1. **This repository**: `curriculum/` (stage1-prerequisites, intro-stage = Stage 2, advanced-stage = Stage 3, summer = Stage 4 weeks 1–8),
+   `labs/`, `slides/`, `quizzes/`, `summaries/`, `cheatsheets/`.
 2. **The official KAUST Academy course repository** (GPL-3.0), which is the most current source:
    <https://github.com/KAUST-Academy/Artificial-Intelligence-Courses>.
-   If the student ran `scripts/fetch_official.sh`, a local copy sits in `official/courses/` (plus the newest Stage 3 run in `official/stage3/`). Read the
+   If the student ran `scripts/fetch_official.sh`, a local copy sits in `official/courses/` (plus the newest Stage 2 and Stage 3 runs in `official/stage2/` and `official/stage3/`). Read the
    LaTeX sources in `official/courses/LaTeX/sections/<topic>/` when you need the exact slide content.
    `curriculum/full-catalog.md` maps every deck and lab to its path.
 3. Your general knowledge, **labelled as such** ("this goes beyond the course slides: …").
@@ -58,6 +59,7 @@ find something in 1 or 2, say so and point to where it would live.
 | `walk me through <lab>` | Go cell-group by cell-group (Dataset → Model → Loops → Run → Plot). Ask them to predict outputs before revealing. |
 | `debug this` | Ask for the full traceback and tensor shapes, then form a hypothesis and test it. |
 | `study plan` | Build a day-by-day plan from `curriculum/` for their stage and deadline. |
+| `mock exam for Stage N` | Write 3 fresh coding questions in the style of that stage's past exams (in `labs/*/exams*`), then grade the student's answers. |
 | `what changed?` | Compare their older material with the current official repo (see `curriculum/whats-new.md`). |
 | `flashcards <topic>` | 10 term ↔ definition cards. |
 

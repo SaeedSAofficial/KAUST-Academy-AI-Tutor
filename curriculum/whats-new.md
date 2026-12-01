@@ -48,6 +48,7 @@ All labs in [`labs/advanced-stage/`](../labs/advanced-stage) are the 2026 versio
 | `Day2_2_Exercise` (+ solution) | Transfer learning with a **pretrained VGG-16** on CIFAR-10 (frozen features, new head) |
 | `Day3_1_Exercise` (+ solved) | **Brain-MRI tumour segmentation** (LGG dataset) with an SMP U-Net that uses a pretrained encoder |
 | `Dataset_Class_Summary` | A one-notebook reference for writing `Dataset` classes |
+| `past-exams-2026/Q1–Q4` (+ solutions) | The **2026** exam, from the master repo: EMNIST transfer learning, potato-disease CNN, SUIM underwater segmentation, colorization `Dataset` |
 | `past-exams-2025/Q1–Q3` | The 2025 exam with solutions: EfficientNetV2-M bone-fracture classification (+ K-fold bonus), Arabic handwritten-character image search, multi-class animal-part segmentation |
 
 **Fixes and changes to existing labs**
